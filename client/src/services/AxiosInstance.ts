@@ -1,9 +1,37 @@
 import axios from "axios";
 
-const backendOrigin = (import.meta.env.VITE_BACKEND_URL ?? "").replace(
-  /\/$/,
-  "",
-);
+const configuredBackend = (() => {
+  const value = String(import.meta.env.VITE_BACKEND_URL ?? "")
+    .trim()
+    .replace(/\/$/, "");
+
+  if (!value) return "";
+
+  return /^https?:\/\//i.test(value) ? value : `https://${value}`;
+})();
+
+const configuredHost = (() => {
+  if (!configuredBackend) return "";
+
+  try {
+    return new URL(configuredBackend).host;
+  } catch {
+    return "";
+  }
+})();
+
+const pageHost = typeof window === "undefined" ? "" : window.location.host;
+
+// On the deployed site the API lives on another host. Call /api and
+// /sanctum on this site so the CSRF cookie stays first-party. The host
+// proxies those paths to Laravel.
+const backendOrigin =
+  import.meta.env.PROD &&
+  configuredHost !== "" &&
+  pageHost !== "" &&
+  configuredHost !== pageHost
+    ? ""
+    : configuredBackend;
 
 const AxiosInstance = axios.create({
   baseURL: backendOrigin ? `${backendOrigin}/api` : "/api",
