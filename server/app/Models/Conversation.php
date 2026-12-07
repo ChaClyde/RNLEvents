@@ -13,6 +13,9 @@ class Conversation extends Model
     protected $primaryKey = 'conversation_id';
 
     protected $fillable = [
+        'kind',
+        'title',
+        'created_by_user_id',
         'user_low_id',
         'user_high_id',
         'last_message_at',
@@ -39,9 +42,18 @@ class Conversation extends Model
         return $this->hasMany(Message::class, 'conversation_id', 'conversation_id');
     }
 
+    public function members(): HasMany
+    {
+        return $this->hasMany(ConversationMember::class, 'conversation_id', 'conversation_id');
+    }
+
     public function includes(int $userId): bool
     {
-        return $this->user_low_id === $userId || $this->user_high_id === $userId;
+        if ($this->members()->where('user_id', $userId)->exists()) {
+            return true;
+        }
+
+        return (int) $this->user_low_id === $userId || (int) $this->user_high_id === $userId;
     }
 
     public function otherUserId(int $userId): int

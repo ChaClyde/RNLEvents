@@ -99,6 +99,128 @@ class MessengerApiTest extends TestCase
         $this->assertSame([$this->dean->user_id], collect($matches)->pluck('user_id')->all());
     }
 
+    public function test_archiving_hides_a_chat_until_it_is_restored(): void
+    {
+        $opened = $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations', ['user_id' => $this->dean->user_id])
+            ->assertOk()
+            ->json('data.conversation_id');
+
+        $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations/'.$opened.'/messages', ['body' => 'Keep this'])
+            ->assertCreated();
+
+        $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations/'.$opened.'/archive')
+            ->assertOk();
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations?archived=1')
+            ->assertOk()
+            ->assertJsonPath('data.0.conversation_id', $opened);
+
+        $this->asUser($this->dean)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data.0.conversation_id', $opened);
+
+        $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations/'.$opened.'/restore')
+            ->assertOk();
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data.0.last_message', 'Keep this');
+    }
+
+    public function test_deleting_a_chat_hides_it_only_for_that_user(): void
+    {
+        $opened = $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations', ['user_id' => $this->dean->user_id])
+            ->assertOk()
+            ->json('data');
+
+        $this->assertArrayHasKey('profile_photo_url', $opened['person']);
+
+        $this->asUser($this->faculty)
+            ->deleteJson('/api/messenger/conversations/'.$opened['conversation_id'])
+            ->assertOk();
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+
+        $this->asUser($this->dean)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data.0.conversation_id', $opened['conversation_id']);
+
+        $this->asUser($this->dean)
+            ->postJson('/api/messenger/conversations/'.$opened['conversation_id'].'/messages', [
+                'body' => 'Still here',
+            ])
+            ->assertCreated();
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data.0.last_message', 'Still here');
+    }
+
+    public function test_a_member_can_use_a_group_and_an_outsider_cannot(): void
+    {
+        $third = $this->userFor(Role::EVENT_ADMIN, $this->faculty->office, 'group-msg');
+
+        $group = $this->asUser($this->faculty)
+            ->postJson('/api/messenger/conversations/group', [
+                'title' => 'Trip team',
+                'user_ids' => [$this->dean->user_id, $third->user_id],
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->assertSame('group', $group['kind']);
+        $this->assertCount(3, $group['members']);
+
+        $this->asUser($this->dean)
+            ->postJson('/api/messenger/conversations/'.$group['conversation_id'].'/messages', [
+                'body' => 'Group hello',
+            ])
+            ->assertCreated();
+
+        $this->asUser($third)
+            ->getJson('/api/messenger/conversations/'.$group['conversation_id'].'/messages')
+            ->assertOk()
+            ->assertJsonPath('data.messages.0.body', 'Group hello');
+
+        $outsider = $this->userFor(Role::VEHICLE_ADMIN, $this->faculty->office, 'outside-msg');
+        $this->asUser($outsider)
+            ->getJson('/api/messenger/conversations/'.$group['conversation_id'].'/messages')
+            ->assertNotFound();
+    }
+
+    public function test_the_guide_answers_a_booking_question(): void
+    {
+        $reply = $this->asUser($this->faculty)
+            ->postJson('/api/messenger/assistant', ['body' => 'How do I book a venue?'])
+            ->assertCreated()
+            ->json('data.messages.1.body');
+
+        $this->assertStringContainsString('letter of request', $reply);
+
+        $this->asUser($this->faculty)
+            ->getJson('/api/messenger/conversations')
+            ->assertOk()
+            ->assertJsonPath('data.0.kind', 'assistant');
+    }
+
     public function test_inactive_users_cannot_be_messaged(): void
     {
         $this->asUser($this->faculty)

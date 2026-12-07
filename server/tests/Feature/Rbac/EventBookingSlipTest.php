@@ -5,6 +5,7 @@ namespace Tests\Feature\Rbac;
 use App\EventBookings\EventBookingSlip;
 use App\Models\EventBooking;
 use App\Models\EventBookingApproval;
+use App\Models\EventBookingAttachment;
 use App\Models\EventBookingResource;
 use App\Models\EventBookingSchedule;
 use App\Models\Office;
@@ -12,10 +13,12 @@ use App\Models\Role;
 use App\Models\User;
 use App\Models\Venue;
 use App\Permissions\ApprovalStage;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Database\Seeders\RoleSeeder;
 use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class EventBookingSlipTest extends TestCase
@@ -98,24 +101,20 @@ class EventBookingSlipTest extends TestCase
             'slip' => EventBookingSlip::data($booking->fresh()),
         ])->render();
 
-        $this->assertStringContainsString('Filamer Christian University Inc.', $html);
-        $this->assertStringContainsString('Event Booking Slip', $html);
+        $this->assertStringContainsString('Filamer Christian University , Inc.', $html);
+        $this->assertStringContainsString('EVENT BOOKING SLIP', $html);
         $this->assertStringContainsString('Chapel recital', $html);
-        $this->assertStringContainsString('No description recorded.', $html);
         $this->assertStringContainsString('University Chapel', $html);
         $this->assertStringContainsString('Slip Office A', $html);
         $this->assertStringContainsString('Sound system', $html);
         $this->assertStringContainsString('With microphones', $html);
         $this->assertStringContainsString('No fee breakdown is recorded on this booking.', $html);
-        $this->assertStringContainsString('No letter of request is attached.', $html);
-        $this->assertStringContainsString('Signature placeholder', $html);
+        $this->assertStringContainsString('No Letter attached.', $html);
         $this->assertStringContainsString('Office Head', $html);
         $this->assertStringContainsString('Event Admin', $html);
         $this->assertStringContainsString('Event Approval Admin', $html);
         $this->assertStringContainsString('Super Admin', $html);
-        $this->assertStringContainsString('Endorsed for the chapel', $html);
-        $this->assertStringContainsString('Flow '.Role::DEAN_OFFICE_HEAD, $html);
-        $this->assertStringContainsString('Awaiting decision', $html);
+        $this->assertStringContainsString('FLOW '.strtoupper(Role::DEAN_OFFICE_HEAD), $html);
         $this->assertStringNotContainsString('stored_path', $html);
 
         $preview = $this->asRole(Role::FACULTY_STAFF)
@@ -138,6 +137,29 @@ class EventBookingSlipTest extends TestCase
         $this->assertStringStartsWith('%PDF', $download->getContent());
         $this->assertSame(1, $booking->approvals()->count());
         $this->assertSame(ApprovalStage::EVENT_ADMIN, $booking->fresh()->approval_stage);
+    }
+
+    public function test_the_slip_adds_the_request_letter_after_it(): void
+    {
+        Storage::fake('event_booking_attachments');
+
+        $booking = $this->makeBooking($this->users[Role::FACULTY_STAFF], 'Letter recital');
+        $plain = EventBookingSlip::response($booking, 'inline')->getContent();
+        $plainPages = $this->pageCount($plain);
+
+        $this->attachLetter($booking, 'letter.png', 'image/png', base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+        ));
+        $booking->unsetRelation('attachments');
+        $withImage = EventBookingSlip::response($booking->fresh(), 'inline')->getContent();
+        $this->assertSame($plainPages + 1, $this->pageCount($withImage));
+
+        $letterPdf = Pdf::loadHTML('<p>Attached request letter</p>')->setPaper('a4')->output();
+        $booking->attachments()->delete();
+        $this->attachLetter($booking, 'letter.pdf', 'application/pdf', $letterPdf);
+        $booking->unsetRelation('attachments');
+        $withPdf = EventBookingSlip::response($booking->fresh(), 'inline')->getContent();
+        $this->assertSame($plainPages + 1, $this->pageCount($withPdf));
     }
 
     public function test_student_owner_and_event_admin_can_generate_the_slip(): void
@@ -206,6 +228,29 @@ class EventBookingSlipTest extends TestCase
             'approval_stage' => ApprovalStage::OFFICE_HEAD,
             'is_deleted' => false,
         ]);
+    }
+
+    private function attachLetter(EventBooking $booking, string $name, string $mime, string $bytes): void
+    {
+        $path = $booking->event_booking_id.'/'.$name;
+        Storage::disk('event_booking_attachments')->put($path, $bytes);
+
+        EventBookingAttachment::create([
+            'event_booking_id' => $booking->event_booking_id,
+            'uploaded_by' => $booking->requested_by_user_id,
+            'original_filename' => $name,
+            'stored_path' => $path,
+            'mime_type' => $mime,
+            'file_size' => strlen($bytes),
+            'attachment_type' => EventBookingAttachment::TYPE_LETTER,
+        ]);
+    }
+
+    private function pageCount(string $pdf): int
+    {
+        preg_match_all('/\/Type\s*\/Page(?!s)/', $pdf, $pages);
+
+        return count($pages[0]);
     }
 
     private function asRole(string $slug)

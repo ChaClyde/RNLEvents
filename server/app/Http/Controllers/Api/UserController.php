@@ -85,11 +85,13 @@ class UserController extends Controller
         ];
     }
 
-    private function assignmentRules(): array
+    private function assignmentRules(bool $actorChooses = true): array
     {
+        $presence = $actorChooses ? 'required' : 'nullable';
+
         return [
             'role_id' => [
-                'required',
+                $presence,
                 'integer',
                 Rule::exists('tbl_roles', 'role_id')
                     ->where(fn ($query) => $query
@@ -98,7 +100,7 @@ class UserController extends Controller
             ],
 
             'office_id' => [
-                'required',
+                $presence,
                 'integer',
                 Rule::exists('tbl_offices', 'office_id')
                     ->where(fn ($query) => $query
@@ -176,7 +178,33 @@ class UserController extends Controller
         return $validated;
     }
 
-    private function assertAssignableRole(Request $request, int $roleId): void
+    private function assignOfficeFacultyRole(Request $request, array $validated, string $ability): array
+    {
+        if ($this->canChooseOffice($request->user(), $ability)) {
+            return $validated;
+        }
+
+        $role = Role::query()
+            ->where('slug', Role::FACULTY_STAFF)
+            ->where('is_deleted', false)
+            ->where('status', 'active')
+            ->first();
+
+        abort_unless($role, 422, 'The Faculty/Staff role is unavailable.');
+
+        if (
+            isset($validated['role_id'])
+            && (int) $validated['role_id'] !== (int) $role->role_id
+        ) {
+            abort(403, 'You cannot assign this role.');
+        }
+
+        $validated['role_id'] = $role->role_id;
+
+        return $validated;
+    }
+
+    private function assertAssignableRole(Request $request, int $roleId, ?User $existing = null): void
     {
         $role = Role::query()
             ->where('role_id', $roleId)
@@ -190,14 +218,12 @@ class UserController extends Controller
             return;
         }
 
-        $officeAssignable = [
-            Role::DEAN_OFFICE_HEAD,
-            Role::FACULTY_STAFF,
-            Role::STUDENT_REPUBLIC,
-        ];
+        if ($existing && (int) $existing->role_id === $roleId) {
+            return;
+        }
 
         abort_unless(
-            in_array($role->slug, $officeAssignable, true),
+            $role->slug === Role::FACULTY_STAFF,
             403,
             'You cannot assign this role.',
         );
@@ -303,10 +329,15 @@ class UserController extends Controller
 
     public function storeUser(Request $request)
     {
+        $actorChoosesAssignment = $this->canChooseOffice(
+            $request->user(),
+            Permission::USERS_CREATE,
+        );
+
         $validated = $request->validate(
             array_merge(
                 $this->personalRules(),
-                $this->assignmentRules(),
+                $this->assignmentRules($actorChoosesAssignment),
                 [
                     'password' => [
                         'required',
@@ -340,6 +371,11 @@ class UserController extends Controller
         unset($validated['password_confirmation']);
 
         $validated = $this->assignAuthorizedOffice(
+            $request,
+            $validated,
+            Permission::USERS_CREATE,
+        );
+        $validated = $this->assignOfficeFacultyRole(
             $request,
             $validated,
             Permission::USERS_CREATE,
@@ -387,7 +423,7 @@ class UserController extends Controller
             $validated,
             Permission::USERS_EDIT,
         );
-        $this->assertAssignableRole($request, (int) $validated['role_id']);
+        $this->assertAssignableRole($request, (int) $validated['role_id'], $user);
 
         $willLoseSuperAdminAccess =
             (int) $user->role_id !== (int) $validated['role_id'] ||

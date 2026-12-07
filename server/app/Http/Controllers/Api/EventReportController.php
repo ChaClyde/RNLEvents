@@ -42,6 +42,21 @@ class EventReportController extends Controller
         return $this->payload($request, fn ($user, $filters) => $this->reports->bookings($user, $filters), false);
     }
 
+    public function analytics(Request $request)
+    {
+        return $this->payload($request, fn ($user, $filters) => $this->reports->analytics($user, $filters));
+    }
+
+    public function finance(Request $request)
+    {
+        return $this->payload($request, fn ($user, $filters) => $this->reports->finance($user, $filters));
+    }
+
+    public function approvals(Request $request)
+    {
+        return $this->payload($request, fn ($user, $filters) => $this->reports->approvals($user, $filters));
+    }
+
     public function exportPdf(Request $request)
     {
         return $this->export($request, fn ($user, $filters) => $this->exporter->pdf($user, $filters));

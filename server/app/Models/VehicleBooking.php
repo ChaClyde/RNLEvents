@@ -26,6 +26,7 @@ class VehicleBooking extends Model
 
         // Trip
         'destination',
+        'destination_address',
         'purpose',
         'remarks',
 
@@ -60,7 +61,9 @@ class VehicleBooking extends Model
         // Status and Approval
         'status',
         'approval_stage',
+        'emergency_bypass',
         'approval_remarks',
+        'return_reason',
         'cancellation_reason',
 
         'is_deleted',
@@ -82,6 +85,7 @@ class VehicleBooking extends Model
             'office_id' => 'integer',
             'vehicle_id' => 'integer',
             'driver_id' => 'integer',
+            'emergency_bypass' => 'boolean',
             'is_deleted' => 'boolean',
         ];
     }
@@ -156,7 +160,7 @@ class VehicleBooking extends Model
     {
         return $query
             ->where('is_deleted', false)
-            ->whereIn('status', ['pending', 'approved']);
+            ->whereIn('status', ['pending', 'approved', 'returned']);
     }
 
     /*
@@ -167,8 +171,16 @@ class VehicleBooking extends Model
 
     public function isRequesterEditable(): bool
     {
+        if ($this->status === 'returned') {
+            return true;
+        }
+
+        $firstStage = $this->emergency_bypass
+            ? ApprovalStage::VEHICLE_APPROVAL
+            : ApprovalStage::OFFICE_HEAD;
+
         return $this->status === 'pending'
-            && $this->approval_stage === ApprovalStage::OFFICE_HEAD
+            && $this->approval_stage === $firstStage
             && !$this->approvals()->exists();
     }
 

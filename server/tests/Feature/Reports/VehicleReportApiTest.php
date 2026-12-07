@@ -110,7 +110,7 @@ class VehicleReportApiTest extends TestCase
         $this->assertSame(3, $cards['approved']);
         $this->assertSame(1, $cards['rejected']);
         $this->assertSame(1, $cards['cancelled']);
-        $this->assertSame(1, $cards['completed']);
+        $this->assertSame(0, $cards['completed']);
         $this->assertSame(2, $cards['upcoming']);
 
         $offices = $this->asRole(Role::SUPER_ADMIN)
@@ -141,6 +141,15 @@ class VehicleReportApiTest extends TestCase
         $this->assertSame('Van Alpha', $utilization['most_frequent'][0]['label']);
         $this->assertSame(4, $utilization['most_frequent'][0]['value']);
 
+        $usage = $this->asRole(Role::VEHICLE_ADMIN)
+            ->getJson('/api/reports/vehicles/utilization?report=usage&start_date='.now()->subDays(30)->toDateString().'&end_date='.now()->toDateString())
+            ->assertOk()
+            ->json('data.usage');
+
+        $this->assertSame('days', $usage['measurement']);
+        $this->assertSame(4, $this->cardValue($usage['cards'], 'total_assignments'));
+        $this->assertSame(2, $this->cardValue($usage['cards'], 'total_vehicles'));
+
         $drivers = $this->asRole(Role::VEHICLE_ADMIN)
             ->getJson('/api/reports/vehicles/drivers')
             ->assertOk()
@@ -152,6 +161,9 @@ class VehicleReportApiTest extends TestCase
         $this->assertTrue($drivers['licenses'][0]['expired']);
         $this->assertSame('Driver Alpha', $drivers['assignments'][0]['label']);
         $this->assertSame(3, $drivers['assignments'][0]['value']);
+        $this->assertSame(1, $this->cardValue($drivers['cards'], 'expired_licenses'));
+        $this->assertFalse($drivers['license_number_recorded']);
+        $this->assertArrayNotHasKey('license_number', $drivers['profiles'][0]);
     }
 
     public function test_vehicle_approval_admin_can_access_limited_vehicle_reports(): void
@@ -189,13 +201,25 @@ class VehicleReportApiTest extends TestCase
         $this->assertNotContains('Bravo approved', $purposes);
         $this->assertStringNotContainsString('@example.com', (string) json_encode($bookings));
         $this->assertStringNotContainsString('passenger_details', (string) json_encode($bookings));
+
+        $driverReport = $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->getJson('/api/reports/vehicles/drivers?report=driver')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertFalse($driverReport['can_view_drivers']);
+        $this->assertSame([], $driverReport['profiles']);
+        $this->assertStringNotContainsString('contact_number', (string) json_encode($driverReport['assignment_history']));
     }
 
     public function test_unauthorized_roles_cannot_access_vehicle_reports(): void
     {
+        $this->asRole(Role::ADMIN_APPROVALS)
+            ->getJson('/api/reports/vehicles/summary')
+            ->assertOk();
+
         foreach ([
             Role::EVENT_ADMIN,
-            Role::ADMIN_APPROVALS,
             Role::FACULTY_STAFF,
             Role::STUDENT_REPUBLIC,
         ] as $slug) {

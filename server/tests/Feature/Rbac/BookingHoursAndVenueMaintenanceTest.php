@@ -73,9 +73,17 @@ class BookingHoursAndVenueMaintenanceTest extends TestCase
     public function test_same_day_and_next_day_bookings_are_rejected(): void
     {
         $this->asRole(Role::FACULTY_STAFF)
-            ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, now()->toDateString(), '09:00', '10:00'))
+            ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, '2026-08-31', '09:00', '10:00'))
             ->assertStatus(422)
             ->assertJsonValidationErrors('date_start');
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, '2026-09-01', '09:00', '10:00'))
+            ->assertCreated();
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, now()->toDateString(), '09:00', '10:00'))
+            ->assertCreated();
 
         $this->asRole(Role::FACULTY_STAFF)
             ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, now()->addDay()->toDateString(), '09:00', '10:00'))
@@ -84,6 +92,12 @@ class BookingHoursAndVenueMaintenanceTest extends TestCase
 
         $this->asRole(Role::FACULTY_STAFF)
             ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, now()->addDays(2)->toDateString(), '09:00', '10:00'))
+            ->assertCreated();
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/event-bookings/storeEventBooking', $this->payload($this->hall, '2026-09-01', '14:00', '15:00', [
+                'date_end' => now()->addDays(10)->toDateString(),
+            ]))
             ->assertCreated();
     }
 

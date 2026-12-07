@@ -14,6 +14,7 @@ class Message extends Model
     protected $fillable = [
         'conversation_id',
         'sender_user_id',
+        'from_assistant',
         'body',
         'read_at',
     ];
@@ -21,6 +22,7 @@ class Message extends Model
     protected $casts = [
         'conversation_id' => 'integer',
         'sender_user_id' => 'integer',
+        'from_assistant' => 'boolean',
         'read_at' => 'datetime',
     ];
 

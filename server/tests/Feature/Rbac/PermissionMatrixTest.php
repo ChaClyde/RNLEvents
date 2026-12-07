@@ -107,9 +107,9 @@ class PermissionMatrixTest extends TestCase
             Permission::EVENT_APPROVALS_VIEW => [$yes, $yes, $no, $yes, $no, $yes, $yes, $yes, $yes, $yes],
             Permission::VEHICLE_APPROVALS_VIEW => [$yes, $no, $yes, $yes, $yes, $yes, $yes, $no, $no, $no],
             Permission::REPORTS_VIEW => [$yes, $yes, $yes, $yes, $yes, $yes, $no, $no, $no, $no],
-            Permission::SYSTEM_HISTORY_VIEW => [$yes, $no, $no, $no, $no, $no, $no, $no, $no, $no],
+            Permission::SYSTEM_HISTORY_VIEW => [$yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes],
             Permission::AUDIT_LOGS_VIEW => [$yes, $no, $no, $no, $no, $no, $no, $no, $no, $no],
-            Permission::SETTINGS_VIEW => [$yes, $no, $no, $no, $no, $no, $no, $no, $no, $no],
+            Permission::SETTINGS_VIEW => [$yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes, $yes],
             Permission::EMERGENCY_BYPASS => [$yes, $no, $no, $no, $no, $no, $no, $no, $no, $no],
         ];
 

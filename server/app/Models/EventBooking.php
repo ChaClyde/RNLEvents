@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Permissions\ApprovalStage;
+use App\Models\EventBookingApproval;
 use App\Scheduling\TimeFormat;
 use App\Signatures\SignatureStorage;
 use Illuminate\Database\Eloquent\Model;
@@ -39,7 +40,9 @@ class EventBooking extends Model
         'requester_signer_position',
         'status',
         'approval_stage',
+        'emergency_bypass',
         'approval_remarks',
+        'return_reason',
         'cancellation_reason',
         'university_wide_activity',
         'university_wide_designated_by',
@@ -66,6 +69,7 @@ class EventBooking extends Model
         'university_wide_designated_at' => 'datetime',
         'gym_responsibilities_acknowledged' => 'boolean',
         'gym_responsibilities_acknowledged_at' => 'datetime',
+        'emergency_bypass' => 'boolean',
         'is_deleted' => 'boolean',
     ];
 
@@ -109,6 +113,13 @@ class EventBooking extends Model
     public function requester(): BelongsTo
     {
         return $this->belongsTo(User::class, 'requested_by_user_id', 'user_id');
+    }
+
+    public function isStudentRepublicRequest(): bool
+    {
+        $this->loadMissing('requester.role');
+
+        return $this->requester?->role?->slug === Role::STUDENT_REPUBLIC;
     }
 
     public function universityWideDesignator(): BelongsTo
@@ -158,14 +169,28 @@ class EventBooking extends Model
             EventBookingApproval::class,
             'event_booking_id',
             'event_booking_id'
-        )->orderBy('event_booking_approval_id');
+        )->orderBy('created_at')->orderBy('event_booking_approval_id');
     }
 
     public function isRequesterEditable(): bool
     {
-        return $this->status === 'pending'
-            && $this->approval_stage === ApprovalStage::OFFICE_HEAD
-            && !$this->approvals()->exists();
+        $firstStage = $this->emergency_bypass
+            ? ApprovalStage::EVENT_ADMIN
+            : ApprovalStage::OFFICE_HEAD;
+
+        $firstDecided = $this->approvals()
+            ->where('approval_stage', $firstStage)
+            ->whereIn('action', [
+                EventBookingApproval::ACTION_APPROVED,
+                EventBookingApproval::ACTION_REJECTED,
+            ])
+            ->exists();
+
+        if ($firstDecided || $this->approval_stage !== $firstStage) {
+            return false;
+        }
+
+        return in_array($this->status, ['pending', 'returned'], true);
     }
 
     /** The booking's dates as plain arrays (used by the conflict checker). */

@@ -106,7 +106,7 @@ class RoleController extends Controller
 
     public function loadTrashRoles()
     {
-        $roles = Role::deleted()
+        $roles = Role::query()->deleted()
             ->withCount('users')
             ->orderBy('name')
             ->get();

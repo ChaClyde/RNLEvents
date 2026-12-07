@@ -357,6 +357,8 @@ class BookingConflictAndCalendarTest extends TestCase
             fn (array $item) => $item['type'] === 'event_booking'
                 && $item['title'] === 'Conflict lecture'
                 && (int) $item['venue_id'] === $this->hallA->venue_id
+                && $item['venue'] === 'Hall A'
+                && $item['venue_location'] === 'Campus'
         ));
 
         $this->asRole(Role::VEHICLE_ADMIN)

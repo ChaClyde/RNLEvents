@@ -134,6 +134,86 @@ class NotificationApiTest extends TestCase
             ->assertJsonPath('data.0.title', 'Event booking approved');
     }
 
+    public function test_each_approval_action_notifies_the_requester_and_a_resend_notifies_the_approver(): void
+    {
+        $this->withoutMiddleware(ValidateCsrfToken::class);
+        $this->seed(RoleSeeder::class);
+
+        $office = $this->office('ND', 'Notify D');
+        $faculty = $this->userFor(Role::FACULTY_STAFF, $office, 'faculty-step');
+        $dean = $this->userFor(Role::DEAN_OFFICE_HEAD, $office, 'dean-step');
+        $eventAdmin = $this->userFor(Role::EVENT_ADMIN, $office, 'event-step');
+
+        $venue = Venue::create([
+            'venue' => 'Step Hall',
+            'capacity' => 20,
+            'location' => 'Campus',
+            'status' => 'available',
+            'is_deleted' => false,
+        ]);
+
+        $booking = EventBooking::create([
+            'venue_id' => $venue->venue_id,
+            'purpose' => 'Step notice',
+            'date_start' => now()->toDateString(),
+            'date_end' => now()->toDateString(),
+            'time_start' => '08:00:00',
+            'time_end' => '10:00:00',
+            'number_of_days' => 1,
+            'expected_attendees' => 5,
+            'requested_by' => 'Faculty Step',
+            'requested_by_user_id' => $faculty->user_id,
+            'office_id' => $office->office_id,
+            'email' => $faculty->email,
+            'tel_number' => '1234567',
+            'status' => 'pending',
+            'approval_stage' => ApprovalStage::EVENT_ADMIN,
+            'is_deleted' => false,
+        ]);
+
+        app(SystemNotifier::class)->bookingDecided($booking, $dean);
+
+        $this->actingAs($faculty, 'web')
+            ->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Event booking moved forward');
+
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+
+        $this->actingAs($eventAdmin, 'web')
+            ->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Event booking needs your review');
+
+        $booking->forceFill([
+            'status' => 'returned',
+            'return_reason' => 'Fix the date.',
+            'approval_stage' => ApprovalStage::EVENT_ADMIN,
+        ])->save();
+
+        app(SystemNotifier::class)->bookingReturned($booking, $eventAdmin);
+
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+
+        $this->actingAs($faculty, 'web')
+            ->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Event booking returned');
+
+        $booking->forceFill(['status' => 'pending'])->save();
+        app(SystemNotifier::class)->bookingResubmitted($booking, $faculty);
+
+        $this->flushHeaders();
+        $this->app['auth']->forgetGuards();
+
+        $this->actingAs($eventAdmin, 'web')
+            ->getJson('/api/notifications')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Event booking resent');
+    }
+
     private function office(string $code, string $name): Office
     {
         return Office::create([

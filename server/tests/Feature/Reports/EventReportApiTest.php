@@ -88,6 +88,7 @@ class EventReportApiTest extends TestCase
         $this->assertSame(1, $summary['rejected']);
         $this->assertSame(1, $summary['cancelled']);
         $this->assertSame(1, $summary['completed']);
+        $this->assertSame(2, $summary['upcoming']);
 
         $offices = $this->asRole(Role::SUPER_ADMIN)
             ->getJson('/api/reports/events/offices')
@@ -162,7 +163,7 @@ class EventReportApiTest extends TestCase
 
         $this->asRole(Role::ADMIN_APPROVALS)
             ->getJson('/api/reports/events/venues')
-            ->assertForbidden();
+            ->assertOk();
     }
 
     public function test_date_and_combined_filters(): void
@@ -245,6 +246,11 @@ class EventReportApiTest extends TestCase
         $this->assertSame('Alpha Hall', $data['most_frequent'][0]['label']);
         $this->assertSame(2, $data['most_frequent'][0]['value']);
         $this->assertSame('Beta Hall', $data['least_utilized'][0]['label']);
+        $this->assertSame('Reports Office A', $data['department_use']['top_department']['label']);
+        $this->assertSame(2, $data['department_use']['top_department']['value']);
+        $this->assertSame('Reports Office A', $data['department_use']['leaders'][0]['office_name']);
+        $this->assertSame('Alpha Hall', $data['department_use']['leaders'][0]['venue']);
+        $this->assertSame('Venue use by department', $data['department_use']['chart']['title']);
     }
 
     public function test_pagination_and_sorting(): void

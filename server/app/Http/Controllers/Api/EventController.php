@@ -16,9 +16,10 @@ class EventController extends Controller
     public function loadEvents(Request $request)
     {
         $events = $this->visibleEvents($request)
-            ->with(['venue', 'office', 'letters:attachment_id,event_booking_id,original_filename,mime_type,file_size,attachment_type'])
+            ->with($this->eventRelations())
             ->orderBy('date_start', 'desc')
-            ->get();
+            ->get()
+            ->each(fn (Event $event) => $this->attachApprovals($event));
 
         return response()->json([
             'events' => $events,
@@ -28,13 +29,44 @@ class EventController extends Controller
     public function getEvent(Request $request, $event_id)
     {
         $event = $this->visibleEvents($request)
-            ->with(['venue', 'office', 'letters:attachment_id,event_booking_id,original_filename,mime_type,file_size,attachment_type'])
+            ->with($this->eventRelations())
             ->whereKey($event_id)
             ->firstOrFail();
+        $this->attachApprovals($event);
 
         return response()->json([
             'event' => $event,
         ], 200);
+    }
+
+    private function eventRelations(): array
+    {
+        return [
+            'venue',
+            'office',
+            'letters:attachment_id,event_booking_id,original_filename,mime_type,file_size,attachment_type',
+            'booking.approvals.approver:user_id,first_name,last_name',
+        ];
+    }
+
+    private function attachApprovals(Event $event): void
+    {
+        $approvals = $event->booking?->approvals ?? collect();
+        $event->unsetRelation('booking');
+        $event->setAttribute('approvals', $approvals->map(function ($approval) {
+            return [
+                'event_booking_approval_id' => $approval->event_booking_approval_id,
+                'approver_user_id' => $approval->approver_user_id,
+                'action' => $approval->action,
+                'approval_stage' => $approval->approval_stage,
+                'remarks' => $approval->remarks,
+                'created_at' => $approval->created_at?->toIso8601String(),
+                'approver' => $approval->approver ? [
+                    'first_name' => $approval->approver->first_name,
+                    'last_name' => $approval->approver->last_name,
+                ] : null,
+            ];
+        })->values());
     }
 
     private function visibleEvents(Request $request)

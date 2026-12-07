@@ -105,6 +105,8 @@ class EventBookingApprovalWorkflowTest extends TestCase
             'vehicle-approval-admin' => [Role::ADMIN_APPROVALS],
             'faculty-staff' => [Role::FACULTY_STAFF],
             'student-republic' => [Role::STUDENT_REPUBLIC],
+            'adviser' => [Role::ADVISER],
+            'vp-finance' => [Role::VP_FINANCE],
         ];
     }
 
@@ -141,10 +143,19 @@ class EventBookingApprovalWorkflowTest extends TestCase
             ])
             ->assertOk()
             ->assertJsonPath('data.status', 'pending')
-            ->assertJsonPath('data.approval_stage', ApprovalStage::SUPER_ADMIN)
+            ->assertJsonPath('data.approval_stage', ApprovalStage::VP_FINANCE)
             ->assertJsonPath('data.approvals.2.decision_slot', null)
             ->assertJsonPath('data.approvals.2.has_signature', true)
             ->assertJsonMissingPath('data.approvals.2.signature_path');
+
+        $this->asRole(Role::VP_FINANCE)
+            ->putJson('/api/event-bookings/updateStatus/' . $booking->event_booking_id, [
+                'status' => 'approved',
+                'approval_remarks' => 'Financial review complete',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.approval_stage', ApprovalStage::SUPER_ADMIN);
 
         $this->asRole(Role::SUPER_ADMIN)
             ->putJson('/api/event-bookings/updateStatus/' . $booking->event_booking_id, [
@@ -156,18 +167,19 @@ class EventBookingApprovalWorkflowTest extends TestCase
             ->assertJsonPath('data.approval_stage', ApprovalStage::SUPER_ADMIN);
 
         $history = $booking->fresh()->approvals;
-        $this->assertCount(4, $history);
+        $this->assertCount(5, $history);
         $this->assertEquals(
             [
                 ApprovalStage::OFFICE_HEAD,
                 ApprovalStage::EVENT_ADMIN,
                 ApprovalStage::EVENT_APPROVAL,
+                ApprovalStage::VP_FINANCE,
                 ApprovalStage::SUPER_ADMIN,
             ],
             $history->pluck('approval_stage')->all(),
         );
         $this->assertSame(
-            [null, null, null, null],
+            [null, null, null, null, null],
             $history->pluck('decision_slot')->all(),
         );
         $this->assertTrue($history->every(
@@ -271,6 +283,7 @@ class EventBookingApprovalWorkflowTest extends TestCase
                 ApprovalStage::OFFICE_HEAD => Role::DEAN_OFFICE_HEAD,
                 ApprovalStage::EVENT_APPROVAL => Role::ADMIN_APPROVALS,
                 ApprovalStage::EVENT_ADMIN => Role::EVENT_ADMIN,
+                ApprovalStage::VP_FINANCE => Role::VP_FINANCE,
                 default => Role::SUPER_ADMIN,
             };
 
@@ -317,6 +330,42 @@ class EventBookingApprovalWorkflowTest extends TestCase
                 $booking->fresh()->approvals->last()->approver_user_id,
             );
         }
+    }
+
+    public function test_an_approver_can_return_a_booking_and_the_requester_can_resend_it(): void
+    {
+        $booking = $this->makeBooking($this->users[Role::FACULTY_STAFF]);
+
+        $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->putJson('/api/event-bookings/updateStatus/'.$booking->event_booking_id, [
+                'status' => 'returned',
+            ])
+            ->assertStatus(422);
+
+        $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->putJson('/api/event-bookings/updateStatus/'.$booking->event_booking_id, [
+                'status' => 'returned',
+                'approval_remarks' => 'Please correct the venue.',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'returned')
+            ->assertJsonPath('data.return_reason', 'Please correct the venue.')
+            ->assertJsonPath('data.approval_stage', ApprovalStage::OFFICE_HEAD);
+
+        $this->asRole(Role::STUDENT_REPUBLIC)
+            ->putJson('/api/event-bookings/updateStatus/'.$booking->event_booking_id, [
+                'status' => 'resubmitted',
+            ])
+            ->assertForbidden();
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->putJson('/api/event-bookings/updateStatus/'.$booking->event_booking_id, [
+                'status' => 'resubmitted',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.approval_stage', ApprovalStage::OFFICE_HEAD)
+            ->assertJsonPath('data.return_reason', 'Please correct the venue.');
     }
 
     public function test_requester_can_cancel_own_pending_booking_and_cannot_cancel_another(): void
@@ -369,6 +418,93 @@ class EventBookingApprovalWorkflowTest extends TestCase
                 'status' => 'approved',
             ])
             ->assertForbidden();
+
+        $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->putJson('/api/event-bookings/updateStatus/' . $created['event_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertForbidden();
+
+        $this->asRole(Role::ADVISER)
+            ->putJson('/api/event-bookings/updateStatus/' . $created['event_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.approval_stage', ApprovalStage::EVENT_ADMIN);
+    }
+
+    public function test_super_admin_emergency_event_starts_with_event_admin(): void
+    {
+        $payload = [
+            'venue_id' => $this->venue->venue_id,
+            'purpose' => 'Emergency assembly',
+            'schedule_type' => 'range',
+            'date_start' => now()->addDays(2)->toDateString(),
+            'date_end' => now()->addDays(2)->toDateString(),
+            'time_start' => '09:00',
+            'time_end' => '10:00',
+            'expected_attendees' => 12,
+            'requested_by' => 'Super Admin',
+            'office_id' => $this->officeA->office_id,
+            'email' => $this->users[Role::SUPER_ADMIN]->email,
+            'tel_number' => '5550000',
+        ];
+
+        $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/event-bookings/storeEventBooking', $payload)
+            ->assertForbidden();
+
+        $this->giveSignature($this->users[Role::SUPER_ADMIN]);
+
+        $created = $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/event-bookings/storeEventBooking', $payload + [
+                'emergency_bypass' => true,
+            ])
+            ->assertCreated()
+            ->json('data');
+
+        $this->assertTrue($created['emergency_bypass']);
+        $this->assertSame(ApprovalStage::EVENT_ADMIN, $created['approval_stage']);
+        $this->assertTrue($created['has_requester_signature']);
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/event-bookings/storeEventBooking', [
+                'venue_id' => $this->venue->venue_id,
+                'purpose' => 'Ordinary class',
+                'schedule_type' => 'range',
+                'date_start' => now()->addDays(3)->toDateString(),
+                'date_end' => now()->addDays(3)->toDateString(),
+                'time_start' => '11:00',
+                'time_end' => '12:00',
+                'expected_attendees' => 10,
+                'requested_by' => 'Faculty User',
+                'office_id' => $this->officeA->office_id,
+                'email' => $this->users[Role::FACULTY_STAFF]->email,
+                'tel_number' => '5550001',
+                'emergency_bypass' => true,
+            ])
+            ->assertCreated()
+            ->assertJsonPath('data.approval_stage', ApprovalStage::OFFICE_HEAD)
+            ->assertJsonPath('data.emergency_bypass', false);
+
+        $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->putJson('/api/event-bookings/updateStatus/' . $created['event_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertForbidden();
+
+        $this->asRole(Role::SUPER_ADMIN)
+            ->putJson('/api/event-bookings/updateStatus/' . $created['event_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertForbidden();
+
+        $this->asRole(Role::EVENT_ADMIN)
+            ->putJson('/api/event-bookings/updateStatus/' . $created['event_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.approval_stage', ApprovalStage::EVENT_APPROVAL);
     }
 
     public function test_unreviewed_bookings_can_be_edited_but_in_pipeline_bookings_cannot(): void
@@ -495,6 +631,7 @@ class EventBookingApprovalWorkflowTest extends TestCase
             ApprovalStage::OFFICE_HEAD => Role::DEAN_OFFICE_HEAD,
             ApprovalStage::EVENT_ADMIN => Role::EVENT_ADMIN,
             ApprovalStage::EVENT_APPROVAL => Role::ADMIN_APPROVALS,
+            ApprovalStage::VP_FINANCE => Role::VP_FINANCE,
             ApprovalStage::SUPER_ADMIN => Role::SUPER_ADMIN,
         ];
 

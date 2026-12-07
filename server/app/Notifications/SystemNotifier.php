@@ -16,11 +16,12 @@ class SystemNotifier
     public function bookingSubmitted(EventBooking|VehicleBooking $booking, User $actor): void
     {
         $module = $booking instanceof EventBooking ? 'event' : 'vehicle';
+        $stage = $this->openingStage($booking);
         $this->notify(
-            $this->recipients(ApprovalStage::OFFICE_HEAD, $booking->office_id, $actor->user_id),
+            $this->recipients($stage, $booking->office_id, $actor->user_id, $booking),
             'booking_submitted',
             $module === 'event' ? 'New event booking' : 'New vehicle booking',
-            $this->summary($booking).' is waiting for the office head.',
+            $this->summary($booking).' is waiting for '.$this->stageLabel($stage, $booking).'.',
             $this->approverLink($module),
         );
     }
@@ -30,12 +31,14 @@ class SystemNotifier
         $module = $booking instanceof EventBooking ? 'event' : 'vehicle';
         $summary = $this->summary($booking);
 
+        $by = $this->actorLabel($actor);
+
         if ($booking->status === 'approved') {
             $this->notify(
                 $this->requester($booking, $actor->user_id),
                 'booking_approved',
                 $module === 'event' ? 'Event booking approved' : 'Vehicle booking approved',
-                $summary.' has been approved.',
+                $by.' approved '.$summary.'.',
                 $this->requesterLink($module),
             );
 
@@ -43,13 +46,20 @@ class SystemNotifier
         }
 
         if ($booking->status === 'rejected') {
+            $reason = trim((string) ($booking->approval_remarks ?? ''));
             $this->notify(
                 $this->requester($booking, $actor->user_id),
                 'booking_rejected',
                 $module === 'event' ? 'Event booking rejected' : 'Vehicle booking rejected',
-                $summary.' was rejected.'.($booking->approval_remarks ? ' '.$booking->approval_remarks : ''),
+                $by.' rejected '.$summary.'.'.($reason !== '' ? ' '.$reason : ''),
                 $this->requesterLink($module),
             );
+
+            return;
+        }
+
+        if ($booking->status === 'returned') {
+            $this->bookingReturned($booking, $actor);
 
             return;
         }
@@ -63,7 +73,7 @@ class SystemNotifier
                 $this->requesterLink($module),
             );
             $this->notify(
-                $this->recipients((string) $booking->approval_stage, $booking->office_id, $actor->user_id),
+                $this->recipients((string) $booking->approval_stage, $booking->office_id, $actor->user_id, $booking),
                 'booking_cancelled',
                 $module === 'event' ? 'Event booking cancelled' : 'Vehicle booking cancelled',
                 $summary.' was cancelled and left your queue.',
@@ -74,10 +84,44 @@ class SystemNotifier
         }
 
         $this->notify(
-            $this->recipients((string) $booking->approval_stage, $booking->office_id, $actor->user_id),
+            $this->requester($booking, $actor->user_id),
+            'booking_advanced',
+            $module === 'event' ? 'Event booking moved forward' : 'Vehicle booking moved forward',
+            $by.' approved '.$summary.'. It is now with '.$this->stageLabel((string) $booking->approval_stage, $booking).'.',
+            $this->requesterLink($module),
+        );
+        $this->notify(
+            $this->recipients((string) $booking->approval_stage, $booking->office_id, $actor->user_id, $booking),
             'booking_advanced',
             $module === 'event' ? 'Event booking needs your review' : 'Vehicle booking needs your review',
             $summary.' moved to your approval step.',
+            $this->approverLink($module),
+        );
+    }
+
+    public function bookingReturned(EventBooking|VehicleBooking $booking, User $actor): void
+    {
+        $module = $booking instanceof EventBooking ? 'event' : 'vehicle';
+        $reason = trim((string) ($booking->return_reason ?? ''));
+
+        $this->notify(
+            $this->requester($booking, $actor->user_id),
+            'booking_returned',
+            $module === 'event' ? 'Event booking returned' : 'Vehicle booking returned',
+            $this->actorLabel($actor).' returned '.$this->summary($booking).' for correction.'.($reason !== '' ? ' '.$reason : ''),
+            $this->requesterLink($module),
+        );
+    }
+
+    public function bookingResubmitted(EventBooking|VehicleBooking $booking, User $actor): void
+    {
+        $module = $booking instanceof EventBooking ? 'event' : 'vehicle';
+
+        $this->notify(
+            $this->recipients((string) $booking->approval_stage, $booking->office_id, $actor->user_id, $booking),
+            'booking_resubmitted',
+            $module === 'event' ? 'Event booking resent' : 'Vehicle booking resent',
+            $this->summary($booking).' was corrected and resent for your review.',
             $this->approverLink($module),
         );
     }
@@ -126,12 +170,17 @@ class SystemNotifier
     /**
      * @return Collection<int, int>
      */
-    private function recipients(string $stage, ?int $officeId, int $exceptUserId): Collection
-    {
+    private function recipients(
+        string $stage,
+        ?int $officeId,
+        int $exceptUserId,
+        EventBooking|VehicleBooking|null $booking = null,
+    ): Collection {
         $role = match ($stage) {
-            ApprovalStage::OFFICE_HEAD => Role::DEAN_OFFICE_HEAD,
+            ApprovalStage::OFFICE_HEAD => $this->firstApproverRole($booking),
             ApprovalStage::EVENT_ADMIN => Role::EVENT_ADMIN,
             ApprovalStage::EVENT_APPROVAL, ApprovalStage::VEHICLE_APPROVAL => Role::ADMIN_APPROVALS,
+            ApprovalStage::VP_FINANCE => Role::VP_FINANCE,
             ApprovalStage::VEHICLE_ADMIN => Role::VEHICLE_ADMIN,
             ApprovalStage::OIC_BUDGET => Role::OIC_BUDGET,
             ApprovalStage::SUPER_ADMIN => Role::SUPER_ADMIN,
@@ -163,6 +212,65 @@ class SystemNotifier
         $id = (int) $booking->requested_by_user_id;
 
         return $id > 0 && $id !== $exceptUserId ? [$id] : [];
+    }
+
+    private function actorLabel(User $actor): string
+    {
+        $actor->loadMissing('role');
+
+        return match ($actor->role?->slug) {
+            Role::DEAN_OFFICE_HEAD => 'Unit Head',
+            Role::ADVISER => 'Adviser',
+            Role::VP_FINANCE => 'VP Finance',
+            Role::EVENT_ADMIN => 'Event Admin',
+            Role::VEHICLE_ADMIN => 'Vehicle Admin',
+            Role::ADMIN_APPROVALS => 'Admin Approvals',
+            Role::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
+            Role::SUPER_ADMIN => 'Super Admin',
+            default => 'An approver',
+        };
+    }
+
+    private function stageLabel(string $stage, EventBooking|VehicleBooking|null $booking = null): string
+    {
+        if (
+            $stage === ApprovalStage::OFFICE_HEAD
+            && $booking instanceof EventBooking
+            && $booking->isStudentRepublicRequest()
+        ) {
+            return 'the Adviser';
+        }
+
+        return match ($stage) {
+            ApprovalStage::OFFICE_HEAD => 'the Office Head / Dean',
+            ApprovalStage::EVENT_ADMIN => 'Event Admin',
+            ApprovalStage::VEHICLE_ADMIN => 'Vehicle Admin',
+            ApprovalStage::EVENT_APPROVAL, ApprovalStage::VEHICLE_APPROVAL => 'Admin Approvals',
+            ApprovalStage::VP_FINANCE => 'VP Finance',
+            ApprovalStage::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
+            ApprovalStage::SUPER_ADMIN => 'Super Admin',
+            default => 'the next approver',
+        };
+    }
+
+    private function openingStage(EventBooking|VehicleBooking $booking): string
+    {
+        if (!$booking->emergency_bypass) {
+            return ApprovalStage::OFFICE_HEAD;
+        }
+
+        return $booking instanceof EventBooking
+            ? ApprovalStage::EVENT_ADMIN
+            : ApprovalStage::VEHICLE_APPROVAL;
+    }
+
+    private function firstApproverRole(EventBooking|VehicleBooking|null $booking): string
+    {
+        if ($booking instanceof EventBooking && $booking->isStudentRepublicRequest()) {
+            return Role::ADVISER;
+        }
+
+        return Role::DEAN_OFFICE_HEAD;
     }
 
     private function summary(EventBooking|VehicleBooking $booking): string

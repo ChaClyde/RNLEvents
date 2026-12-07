@@ -64,6 +64,11 @@ class Event extends Model
         });
     }
 
+    public function booking()
+    {
+        return $this->belongsTo(EventBooking::class, 'event_booking_id', 'event_booking_id');
+    }
+
     public function venue()
     {
         return $this->belongsTo(Venue::class, 'venue_id', 'venue_id');

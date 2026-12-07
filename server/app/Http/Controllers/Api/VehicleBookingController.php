@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Audit\ActivitySnapshot;
+use App\Audit\AuditLogger;
 use App\Http\Controllers\Concerns\ScopesQueriesByPermission;
 use App\Http\Controllers\Controller;
 use App\Models\Driver;
@@ -37,6 +39,7 @@ class VehicleBookingController extends Controller
         'email',
         'tel_number',
         'destination',
+        'destination_address',
         'purpose',
         'remarks',
         'travel_date',
@@ -62,14 +65,15 @@ class VehicleBookingController extends Controller
 
     private function rules(): array
     {
-        $earliest = app(AdvanceBookingPolicy::class)->earliestDate();
+        $policy = app(AdvanceBookingPolicy::class);
 
         return [
             'destination' => ['required', 'string', 'max:255'],
+            'destination_address' => ['nullable', 'string', 'max:255'],
             'purpose' => ['required', 'string', 'max:200'],
             'remarks' => ['nullable', 'string'],
 
-            'travel_date' => ['required', 'date', 'after_or_equal:'.$earliest],
+            'travel_date' => ['required', 'date', $policy->rule()],
             'expected_return_date' => ['required', 'date', 'after_or_equal:travel_date'],
             'departure_time' => ['required', 'date_format:H:i'],
             'expected_return_time' => ['required', 'date_format:H:i'],
@@ -112,7 +116,6 @@ class VehicleBookingController extends Controller
             'driver_id.required_with' => 'Select a driver together with the vehicle.',
             'vehicle_id.exists' => 'The selected vehicle is not available.',
             'driver_id.exists' => 'The selected driver is not available.',
-            'travel_date.after_or_equal' => AdvanceBookingPolicy::MESSAGE,
         ];
     }
 
@@ -283,10 +286,14 @@ class VehicleBookingController extends Controller
         );
 
         $data['charge_area'] = $quote['area'] ?? null;
-        $data['driver_meal_rate'] = $quote['meal_rate'] ?? null;
-        $data['meal_count'] = $quote['meal_count'] ?? null;
-        $data['driver_meal_amount'] = $quote['driver_meal_amount'] ?? null;
+        $data['driver_meal_rate'] = null;
+        $data['meal_count'] = null;
+        $data['driver_meal_amount'] = null;
         $this->assertPassengerCapacity($data);
+        $vehicleName = !empty($data['vehicle_id'])
+            ? Vehicle::whereKey($data['vehicle_id'])->value('vehicle_name')
+            : null;
+        $this->assertOutsideRoxasVehicle((string) ($data['destination'] ?? ''), $vehicleName);
         $lines = VehicleUseSchedule::chargeLines(
             (string) ($data['destination'] ?? ''),
             (string) ($data['travel_date'] ?? ''),
@@ -294,6 +301,7 @@ class VehicleBookingController extends Controller
             (int) ($data['passenger_count'] ?? 1),
             (string) ($data['departure_time'] ?? '08:00'),
             (string) ($data['expected_return_time'] ?? '17:00'),
+            is_string($vehicleName) ? $vehicleName : null,
         );
         $data['charge_lines'] = $lines;
         $data['charge_total'] = VehicleUseSchedule::total($lines);
@@ -320,11 +328,28 @@ class VehicleBookingController extends Controller
         }
     }
 
-    private function attachRequesterSignature(VehicleBooking $booking, User $actor): void
+    private function assertOutsideRoxasVehicle(string $destination, mixed $vehicleName): void
+    {
+        if (!VehicleUseSchedule::outsideRoxas($destination) || !is_string($vehicleName) || $vehicleName === '') {
+            return;
+        }
+
+        if (VehicleUseSchedule::allowsOutsideRoxas($vehicleName)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'vehicle_id' => ['Frontier, Canter, and other vehicles can only be booked within Roxas. Outside Roxas, choose a Hi-Ace (14 seats) or a Commuter (12 seats).'],
+        ]);
+    }
+
+    private function attachRequesterSignature(VehicleBooking $booking, User $actor, bool $emergency = false): void
     {
         $actor->loadMissing('role');
 
-        if (!in_array($actor->role?->slug, [Role::FACULTY_STAFF, Role::STUDENT_REPUBLIC], true)) {
+        $recordsSignature = $emergency || in_array($actor->role?->slug, [Role::FACULTY_STAFF, Role::STUDENT_REPUBLIC], true);
+
+        if (!$recordsSignature) {
             return;
         }
 
@@ -380,6 +405,7 @@ class VehicleBookingController extends Controller
             'vehicle',
             'driver',
             'approvals.approver',
+            'attachments',
         ])->where('is_deleted', false);
 
         $query = $this->constrainByPermission(
@@ -454,7 +480,12 @@ class VehicleBookingController extends Controller
             ->whereIn('approval_stage', $stages)
             ->where(function ($q) use ($user) {
                 $q->whereNull('requested_by_user_id')
-                    ->orWhere('requested_by_user_id', '!=', $user->user_id);
+                    ->orWhere('requested_by_user_id', '!=', $user->user_id)
+                    ->orWhere(function ($own) use ($user) {
+                        $own->where('requested_by_user_id', $user->user_id)
+                            ->where('emergency_bypass', true)
+                            ->where('approval_stage', ApprovalStage::SUPER_ADMIN);
+                    });
             });
 
         $query = app(PermissionChecker::class)
@@ -498,16 +529,29 @@ class VehicleBookingController extends Controller
             $this->assertResourcesFree($validated);
 
             $data = $this->prepareBookingData($validated, $request, true);
+            $emergency = $this->acceptsEmergencyBypass($request);
             $data['status'] = 'pending';
-            $data['approval_stage'] = ApprovalStage::OFFICE_HEAD;
+            $data['emergency_bypass'] = $emergency;
+            $data['approval_stage'] = $emergency
+                ? ApprovalStage::VEHICLE_APPROVAL
+                : ApprovalStage::OFFICE_HEAD;
             $data['is_deleted'] = false;
 
-            return VehicleBooking::create($data);
+            $booking = VehicleBooking::create($data);
+            $this->attachRequesterSignature($booking, $request->user(), $emergency);
+
+            return $booking;
         });
 
-        $this->attachRequesterSignature($booking, $request->user());
-
         app(\App\Notifications\SystemNotifier::class)->bookingSubmitted($booking, $request->user());
+
+        $booking->load($this->bookingRelations());
+        AuditLogger::added(
+            'Vehicle booking',
+            'Booked a vehicle to '.$booking->destination,
+            ActivitySnapshot::vehicleBooking($booking),
+            $booking,
+        );
 
         return response()->json([
             'message' => 'Vehicle booking request submitted successfully.',
@@ -525,27 +569,39 @@ class VehicleBookingController extends Controller
     {
         $validated = $this->validateBooking($request);
 
-        $booking = DB::transaction(function () use ($request, $validated, $vehicle_booking_id) {
+        $before = null;
+        $booking = DB::transaction(function () use ($request, $validated, $vehicle_booking_id, &$before) {
             $booking = $this->findAccessibleBooking($request, $vehicle_booking_id, true);
 
             if (!$booking->isRequesterEditable()) {
                 throw ValidationException::withMessages([
-                    'status' => ['Only unreviewed pending vehicle bookings can be updated.'],
+                    'status' => ['This booking can be edited before the first approval, or after it is returned for correction.'],
                 ]);
             }
 
+            $before = ActivitySnapshot::vehicleBooking($booking);
             $toCheck = $validated;
 
             $this->assertResourcesFree($toCheck, (int) $booking->vehicle_booking_id);
 
             $booking->update($this->prepareBookingData($validated, $request, false));
+            $this->attachRequesterSignature($booking, $request->user(), (bool) $booking->emergency_bypass);
 
             return $booking;
         });
 
+        $fresh = $booking->fresh()->load($this->bookingRelations());
+        AuditLogger::edited(
+            'Vehicle booking',
+            'Edited vehicle booking to '.$fresh->destination,
+            $before ?? [],
+            ActivitySnapshot::vehicleBooking($fresh),
+            $fresh,
+        );
+
         return response()->json([
             'message' => 'Vehicle booking updated successfully.',
-            'data' => $booking->fresh()->load($this->bookingRelations()),
+            'data' => $fresh,
         ], 200);
     }
 
@@ -558,8 +614,15 @@ class VehicleBookingController extends Controller
     public function destroyVehicleBooking(Request $request, $vehicle_booking_id)
     {
         $booking = $this->findAccessibleBooking($request, $vehicle_booking_id);
+        $before = ActivitySnapshot::vehicleBooking($booking);
 
         $booking->update(['is_deleted' => true]);
+        AuditLogger::removed(
+            'Vehicle booking',
+            'Removed vehicle booking to '.$booking->destination,
+            $before,
+            $booking,
+        );
 
         return response()->json([
             'message' => 'Vehicle booking moved to Trash Bin.',
@@ -669,7 +732,8 @@ class VehicleBookingController extends Controller
             'lines.*.removable' => ['required', 'boolean'],
         ]);
 
-        $booking = DB::transaction(function () use ($request, $actor, $slug, $validated, $vehicle_booking_id) {
+        $before = null;
+        $booking = DB::transaction(function () use ($request, $actor, $slug, $validated, $vehicle_booking_id, &$before) {
             $booking = $this->findAccessibleBooking($request, $vehicle_booking_id, true);
             $booking = VehicleBooking::whereKey($booking->vehicle_booking_id)->lockForUpdate()->firstOrFail();
 
@@ -694,19 +758,24 @@ class VehicleBookingController extends Controller
                 ]);
             }
 
+            $officialIds = ['vehicle_charge', 'overnight', 'passenger_fare', 'fuel', 'wear_tear', 'fuel_only', 'driver_meal'];
+
             foreach ($incoming as $line) {
                 $known = $existingFixed->contains($line['id']);
-                if (!$known && !$line['removable']) {
+                $official = in_array($line['id'], $officialIds, true);
+                if (!$known && !$line['removable'] && !$official) {
                     throw ValidationException::withMessages([
                         'lines' => ['An added price must be marked as an additional charge.'],
                     ]);
                 }
             }
 
+            $before = ActivitySnapshot::vehicleBooking($booking);
             $stored = collect($booking->charge_lines ?? [])->keyBy('id');
 
             $lines = $incoming->map(function ($line) use ($stored, $actor) {
                 $previous = $stored->get($line['id']);
+                $previous = is_array($previous) ? $previous : null;
                 $removable = (bool) $line['removable'];
                 $built = [
                     'id' => $line['id'],
@@ -717,19 +786,43 @@ class VehicleBookingController extends Controller
                     'removable' => $removable,
                 ];
 
-                foreach (['meal_rate', 'day_count', 'meal_breakdown', 'meal_names'] as $key) {
-                    if (is_array($previous) && array_key_exists($key, $previous)) {
+                foreach (['meal_rate', 'day_count', 'meal_breakdown', 'meal_names', 'default_unit_amount'] as $key) {
+                    if ($previous && array_key_exists($key, $previous)) {
                         $built[$key] = $previous[$key];
                     }
                 }
 
+                if (in_array($line['id'], ['fuel', 'wear_tear'], true) && !array_key_exists('default_unit_amount', $built)) {
+                    $built['default_unit_amount'] = $line['id'] === 'fuel' ? 400.0 : 300.0;
+                }
+
+                $changed = $previous !== null && (
+                    (string) ($previous['label'] ?? '') !== (string) $line['label']
+                    || abs((float) ($previous['quantity'] ?? 0) - (float) $built['quantity']) > 0.001
+                    || abs((float) ($previous['unit_amount'] ?? 0) - (float) $built['unit_amount']) > 0.001
+                );
+
                 if ($removable) {
-                    $changed = !is_array($previous)
-                        || ($previous['label'] ?? null) !== $line['label']
-                        || (float) ($previous['quantity'] ?? 0) !== (float) $line['quantity']
-                        || (float) ($previous['unit_amount'] ?? 0) !== (float) $line['unit_amount'];
-                    $built['added_by_name'] = $changed ? $actor->full_name : ($previous['added_by_name'] ?? $actor->full_name);
-                    $built['added_at'] = $changed ? now()->toIso8601String() : ($previous['added_at'] ?? now()->toIso8601String());
+                    $built['added_by_name'] = $previous['added_by_name'] ?? $actor->full_name;
+                    $built['added_at'] = $previous['added_at'] ?? now()->toIso8601String();
+                }
+
+                if ($changed) {
+                    $built['edited_by_name'] = $actor->full_name;
+                    $built['edited_at'] = now()->toIso8601String();
+                    $built['previous_label'] = $previous['label'] ?? null;
+                    $built['previous_quantity'] = $previous['quantity'] ?? null;
+                    $built['previous_unit_amount'] = $previous['unit_amount'] ?? null;
+                    $built['previous_amount'] = round(
+                        ((float) ($previous['quantity'] ?? 0)) * ((float) ($previous['unit_amount'] ?? 0)),
+                        2,
+                    );
+                } elseif ($previous) {
+                    foreach (['edited_by_name', 'edited_at', 'previous_label', 'previous_quantity', 'previous_unit_amount', 'previous_amount'] as $key) {
+                        if (array_key_exists($key, $previous)) {
+                            $built[$key] = $previous[$key];
+                        }
+                    }
                 }
 
                 return $built;
@@ -744,6 +837,15 @@ class VehicleBookingController extends Controller
 
             return $booking;
         });
+
+        $freshCharges = $booking->fresh()->load($this->bookingRelations());
+        AuditLogger::edited(
+            'Vehicle booking',
+            'Edited charges for '.$freshCharges->destination,
+            $before ?? [],
+            ActivitySnapshot::vehicleBooking($freshCharges),
+            $freshCharges,
+        );
 
         return response()->json([
             'message' => $validated['confirm']
@@ -764,10 +866,11 @@ class VehicleBookingController extends Controller
         $validated = $request->validate([
             'status' => [
                 'required',
-                Rule::in(['approved', 'rejected', 'cancelled']),
+                Rule::in(['approved', 'rejected', 'cancelled', 'returned', 'resubmitted']),
             ],
             'approval_remarks' => [
                 'required_if:status,rejected',
+                'required_if:status,returned',
                 'nullable',
                 'string',
             ],
@@ -805,6 +908,14 @@ class VehicleBookingController extends Controller
 
         if ($requested === 'cancelled') {
             return 'Vehicle booking cancelled.';
+        }
+
+        if ($requested === 'returned') {
+            return 'Vehicle booking returned to the requester.';
+        }
+
+        if ($requested === 'resubmitted') {
+            return 'Vehicle booking sent back for approval.';
         }
 
         if ($booking->status === 'approved') {
@@ -854,5 +965,22 @@ class VehicleBookingController extends Controller
             'message' => 'Vehicle and driver assigned successfully.',
             'data' => $booking->fresh()->load($this->bookingRelations()),
         ], 200);
+    }
+
+    private function acceptsEmergencyBypass(Request $request): bool
+    {
+        return $this->emergencyBypassRequested($request)
+            && (bool) $request->user()?->hasEmergencyBypass();
+    }
+
+    private function emergencyBypassRequested(Request $request): bool
+    {
+        $header = strtolower((string) $request->header('X-Emergency-Bypass', ''));
+
+        if (in_array($header, ['1', 'true', 'yes'], true)) {
+            return true;
+        }
+
+        return filter_var($request->input('emergency_bypass'), FILTER_VALIDATE_BOOLEAN);
     }
 }

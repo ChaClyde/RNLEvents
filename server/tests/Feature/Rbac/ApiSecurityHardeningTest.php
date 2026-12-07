@@ -162,13 +162,57 @@ class ApiSecurityHardeningTest extends TestCase
             ])
             ->assertForbidden();
 
-        $this->asRole(Role::DEAN_OFFICE_HEAD)
+        $created = $this->asRole(Role::DEAN_OFFICE_HEAD)
             ->postJson('/api/users/storeUser', $payload + [
                 'email' => 'office-faculty@example.com',
                 'username' => 'officefaculty',
                 'role_id' => $facultyRole->role_id,
+                'office_id' => $this->officeB->office_id,
             ])
-            ->assertCreated();
+            ->assertCreated()
+            ->json('user');
+
+        $dean = $this->users[Role::DEAN_OFFICE_HEAD];
+        $this->assertSame($facultyRole->role_id, $created['role_id']);
+        $this->assertSame($dean->office_id, $created['office_id']);
+    }
+
+    public function test_office_head_adds_faculty_in_their_own_office_even_without_a_choice(): void
+    {
+        $studentRole = Role::where('slug', Role::STUDENT_REPUBLIC)->firstOrFail();
+        $facultyRole = Role::where('slug', Role::FACULTY_STAFF)->firstOrFail();
+
+        $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->postJson('/api/users/storeUser', [
+                'first_name' => 'College',
+                'last_name' => 'Student',
+                'email' => 'ccs-student@example.com',
+                'username' => 'ccsstudent',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+                'role_id' => $studentRole->role_id,
+                'office_id' => $this->officeB->office_id,
+            ])
+            ->assertForbidden();
+
+        $created = $this->asRole(Role::DEAN_OFFICE_HEAD)
+            ->postJson('/api/users/storeUser', [
+                'first_name' => 'College',
+                'last_name' => 'Faculty',
+                'email' => 'ccs-faculty@example.com',
+                'username' => 'ccsfaculty',
+                'password' => 'password123',
+                'password_confirmation' => 'password123',
+            ])
+            ->assertCreated()
+            ->json('user');
+
+        $this->assertSame($facultyRole->role_id, $created['role_id']);
+        $this->assertSame(
+            $this->users[Role::DEAN_OFFICE_HEAD]->office_id,
+            $created['office_id'],
+        );
+        $this->assertNotSame($this->officeB->office_id, $created['office_id']);
     }
 
     public function test_client_cannot_spoof_approval_stage_or_booking_status(): void

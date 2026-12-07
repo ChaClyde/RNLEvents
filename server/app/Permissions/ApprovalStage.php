@@ -7,6 +7,7 @@ final class ApprovalStage
     public const OFFICE_HEAD = 'office_head';
     public const EVENT_APPROVAL = 'event_approval';
     public const EVENT_ADMIN = 'event_admin';
+    public const VP_FINANCE = 'vp_finance';
     public const VEHICLE_APPROVAL = 'vehicle_approval';
     public const VEHICLE_ADMIN = 'vehicle_admin';
     public const OIC_BUDGET = 'oic_budget';
@@ -15,13 +16,14 @@ final class ApprovalStage
     public const PIPELINE_EVENT = 'event';
     public const PIPELINE_VEHICLE = 'vehicle';
 
-    /** Office Head -> Event Admin -> Event Approval Admin -> Super Admin */
+    /** Office Head or Adviser -> Event Admin -> Admin Approvals -> VP Finance -> Super Admin */
     public static function eventPipeline(): array
     {
         return [
             self::OFFICE_HEAD,
             self::EVENT_ADMIN,
             self::EVENT_APPROVAL,
+            self::VP_FINANCE,
             self::SUPER_ADMIN,
         ];
     }
@@ -37,6 +39,37 @@ final class ApprovalStage
         ];
     }
 
+    /** Super Admin files the request, then Event Admin continues. */
+    public static function emergencyEventPipeline(): array
+    {
+        return [
+            self::EVENT_ADMIN,
+            self::EVENT_APPROVAL,
+            self::VP_FINANCE,
+            self::SUPER_ADMIN,
+        ];
+    }
+
+    /** Super Admin files the request, then Admin Approvals continues. */
+    public static function emergencyVehiclePipeline(): array
+    {
+        return [
+            self::VEHICLE_APPROVAL,
+            self::OIC_BUDGET,
+            self::SUPER_ADMIN,
+        ];
+    }
+
+    public static function eventPipelineFor(bool $emergency): array
+    {
+        return $emergency ? self::emergencyEventPipeline() : self::eventPipeline();
+    }
+
+    public static function vehiclePipelineFor(bool $emergency): array
+    {
+        return $emergency ? self::emergencyVehiclePipeline() : self::vehiclePipeline();
+    }
+
     public static function firstEventStage(): string
     {
         return self::eventPipeline()[0];
@@ -47,9 +80,9 @@ final class ApprovalStage
         return in_array($stage, self::eventPipeline(), true);
     }
 
-    public static function nextEventStage(string $stage): ?string
+    public static function nextEventStage(string $stage, bool $emergency = false): ?string
     {
-        $pipeline = self::eventPipeline();
+        $pipeline = self::eventPipelineFor($emergency);
         $index = array_search($stage, $pipeline, true);
 
         return $index === false ? null : ($pipeline[$index + 1] ?? null);
@@ -65,9 +98,9 @@ final class ApprovalStage
         return in_array($stage, self::vehiclePipeline(), true);
     }
 
-    public static function nextVehicleStage(string $stage): ?string
+    public static function nextVehicleStage(string $stage, bool $emergency = false): ?string
     {
-        $pipeline = self::vehiclePipeline();
+        $pipeline = self::vehiclePipelineFor($emergency);
         $index = array_search($stage, $pipeline, true);
 
         return $index === false ? null : ($pipeline[$index + 1] ?? null);
@@ -78,8 +111,12 @@ final class ApprovalStage
         return $stage === self::SUPER_ADMIN;
     }
 
-    public static function isVehicleAssignmentStage(string $stage): bool
+    public static function isVehicleAssignmentStage(string $stage, bool $emergency = false): bool
     {
-        return in_array($stage, [self::VEHICLE_ADMIN, self::SUPER_ADMIN], true);
+        $stages = $emergency
+            ? [self::VEHICLE_APPROVAL, self::SUPER_ADMIN]
+            : [self::VEHICLE_ADMIN, self::SUPER_ADMIN];
+
+        return in_array($stage, $stages, true);
     }
 }

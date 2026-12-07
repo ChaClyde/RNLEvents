@@ -2,8 +2,11 @@
 
 namespace App\EventBookings;
 
+use App\Audit\ActivitySnapshot;
+use App\Audit\AuditLogger;
 use App\Models\EventBooking;
 use App\Models\EventBookingApproval;
+use App\Models\Role;
 use App\Models\User;
 use App\Permissions\ApprovalStage;
 use App\Permissions\Permission;
@@ -42,6 +45,8 @@ class EventApprovalWorkflow
             return match ($action) {
                 EventBookingApproval::ACTION_APPROVED => $this->approve($actor, $booking, $input),
                 EventBookingApproval::ACTION_REJECTED => $this->reject($actor, $booking, $input),
+                'returned' => $this->returnToRequester($actor, $booking, $input),
+                'resubmitted' => $this->resubmit($actor, $booking),
                 'cancelled' => $this->cancel($actor, $booking, $input),
                 default => throw ValidationException::withMessages([
                     'status' => ['The selected status is invalid.'],
@@ -74,18 +79,20 @@ class EventApprovalWorkflow
                 $slot,
             );
 
-            $nextStage = ApprovalStage::nextEventStage($stage);
+            $nextStage = ApprovalStage::nextEventStage($stage, (bool) $booking->emergency_bypass);
 
             if ($nextStage === null || ApprovalStage::isFinalEventStage($stage)) {
                 $booking->update([
                     'status' => 'approved',
                     'approval_stage' => $stage,
                     'approval_remarks' => $remarks ?? $booking->approval_remarks,
+                    'return_reason' => null,
                 ]);
 
                 $approved = $booking->fresh();
                 app(ApprovedEventRecorder::class)->record($approved);
                 app(SystemNotifier::class)->bookingDecided($approved, $actor);
+                $this->logDecision('approved', $actor, $approved, $stage, $remarks);
 
                 return $approved;
             }
@@ -94,9 +101,11 @@ class EventApprovalWorkflow
                 'status' => 'pending',
                 'approval_stage' => $nextStage,
                 'approval_remarks' => $remarks ?? $booking->approval_remarks,
+                'return_reason' => null,
             ]);
 
             app(SystemNotifier::class)->bookingDecided($booking, $actor);
+            $this->logDecision('approved', $actor, $booking, $stage, $remarks);
 
             return $booking;
         } catch (Throwable $exception) {
@@ -132,23 +141,71 @@ class EventApprovalWorkflow
         $booking->update([
             'status' => 'rejected',
             'approval_remarks' => $remarks,
+            'return_reason' => null,
         ]);
 
         app(SystemNotifier::class)->bookingDecided($booking, $actor);
+        $this->logDecision('rejected', $actor, $booking, $booking->approval_stage, $remarks);
+
+        return $booking;
+    }
+
+    private function returnToRequester(User $actor, EventBooking $booking, array $input): EventBooking
+    {
+        $this->assertPending($booking);
+        $this->assertKnownStage($booking);
+        $this->assertCanDecide($actor, $booking);
+        $this->assertTurnAvailable($booking);
+
+        $reason = $this->requiredText(
+            $input['approval_remarks'] ?? null,
+            'approval_remarks',
+            'A return reason is required.',
+        );
+
+        $booking->update([
+            'status' => 'returned',
+            'return_reason' => $reason,
+            'approval_remarks' => $reason,
+        ]);
+
+        app(SystemNotifier::class)->bookingReturned($booking, $actor);
+        $this->logDecision('returned', $actor, $booking, $booking->approval_stage, $reason);
+
+        return $booking;
+    }
+
+    private function resubmit(User $actor, EventBooking $booking): EventBooking
+    {
+        if ($booking->status !== 'returned') {
+            throw ValidationException::withMessages([
+                'status' => ['Only a returned booking can be sent back for approval.'],
+            ]);
+        }
+
+        if ((int) $booking->requested_by_user_id !== (int) $actor->user_id) {
+            throw new HttpException(403, 'Only the requester can resend this booking.');
+        }
+
+        $booking->update([
+            'status' => 'pending',
+        ]);
+
+        app(SystemNotifier::class)->bookingResubmitted($booking, $actor);
+        $this->logDecision('resubmitted', $actor, $booking, $booking->approval_stage, $booking->return_reason);
 
         return $booking;
     }
 
     private function cancel(User $actor, EventBooking $booking, array $input): EventBooking
     {
-        if (!in_array($booking->status, ['pending', 'approved'], true)) {
+        if (!in_array($booking->status, ['pending', 'returned'], true)) {
             throw ValidationException::withMessages([
-                'status' => ["A {$booking->status} booking cannot be changed to cancelled."],
+                'status' => ['A booking can be cancelled until the Super Admin approves or rejects it. A returned booking can still be cancelled.'],
             ]);
         }
 
         $this->assertCanCancel($actor, $booking);
-        $wasApproved = $booking->status === 'approved';
 
         $reason = $this->requiredText(
             $input['cancellation_reason'] ?? null,
@@ -161,13 +218,30 @@ class EventApprovalWorkflow
             'cancellation_reason' => $reason,
         ]);
 
-        if ($wasApproved) {
-            app(ApprovedEventRecorder::class)->withdraw($booking);
-        }
-
         app(SystemNotifier::class)->bookingDecided($booking, $actor);
+        $this->logDecision('cancelled', $actor, $booking, $booking->approval_stage, $reason);
 
         return $booking;
+    }
+
+    private function logDecision(string $action, User $actor, EventBooking $booking, string $stage, ?string $remarks): void
+    {
+        $label = match ($action) {
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+            'returned' => 'Returned',
+            'resubmitted' => 'Resubmitted',
+            default => 'Cancelled',
+        };
+        $stageLabel = ActivitySnapshot::stage($stage) ?? $stage;
+
+        AuditLogger::decision(
+            $action,
+            'Event approval',
+            $label.' event booking at '.$stageLabel,
+            ActivitySnapshot::approval($label, $stage, $remarks, ActivitySnapshot::eventBooking($booking)),
+            $booking,
+        );
     }
 
     private function assertPending(EventBooking $booking): void
@@ -220,15 +294,34 @@ class EventApprovalWorkflow
 
     private function assertCanDecide(User $actor, EventBooking $booking): void
     {
-        // Nobody approves their own request.
-        if ((int) $booking->requested_by_user_id === (int) $actor->user_id) {
+        // Nobody approves their own request, except the Super Admin closing
+        // an emergency booking after the other approvers have signed.
+        $ownRequest = (int) $booking->requested_by_user_id === (int) $actor->user_id;
+        $finalEmergencyStep = $booking->emergency_bypass
+            && $booking->approval_stage === ApprovalStage::SUPER_ADMIN;
+
+        if ($ownRequest && !$finalEmergencyStep) {
             throw new HttpException(403, 'You cannot approve your own request.');
         }
 
-        // Step 1 (dean / office head) is limited to the booking's own office.
-        if ($booking->approval_stage === ApprovalStage::OFFICE_HEAD
-            && (int) $booking->office_id !== (int) $actor->office_id) {
-            throw new HttpException(403, 'This action is unauthorized.');
+        // Step 1 stays in the booking's office. Faculty and staff go to the
+        // Dean or Office Head. Student Republic goes to an Adviser instead.
+        if ($booking->approval_stage === ApprovalStage::OFFICE_HEAD) {
+            if ((int) $booking->office_id !== (int) $actor->office_id) {
+                throw new HttpException(403, 'This action is unauthorized.');
+            }
+
+            $actor->loadMissing('role');
+            $studentRequest = $booking->isStudentRepublicRequest();
+            $slug = $actor->role?->slug;
+
+            if ($studentRequest && $slug !== Role::ADVISER) {
+                throw new HttpException(403, 'Student Republic bookings are approved by an Adviser.');
+            }
+
+            if (!$studentRequest && $slug === Role::ADVISER) {
+                throw new HttpException(403, 'Advisers approve Student Republic bookings only.');
+            }
         }
 
         // Role-to-stage rules live in the permission catalog/checker.

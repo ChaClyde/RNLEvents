@@ -20,6 +20,8 @@ final class PermissionCatalog
             Role::ADMIN_APPROVALS => self::adminApprovals(),
             Role::OIC_BUDGET => self::oicBudget(),
             Role::DEAN_OFFICE_HEAD => self::deanOfficeHead(),
+            Role::ADVISER => self::adviser(),
+            Role::VP_FINANCE => self::vpFinance(),
             Role::FACULTY_STAFF => self::facultyStaff(),
             Role::STUDENT_REPUBLIC => self::studentRepublic(),
         ];
@@ -167,6 +169,8 @@ final class PermissionCatalog
                 Permission::MESSENGER_VIEW => AbilityRule::global(),
                 Permission::REPORTS_VIEW => AbilityRule::global(),
                 Permission::REPORTS_VIEW_EVENT => AbilityRule::global(),
+                Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+                Permission::SETTINGS_VIEW => AbilityRule::global(),
             ],
         );
     }
@@ -190,6 +194,8 @@ final class PermissionCatalog
                 Permission::MESSENGER_VIEW => AbilityRule::global(),
                 Permission::REPORTS_VIEW => AbilityRule::global(),
                 Permission::REPORTS_VIEW_VEHICLE => AbilityRule::global(),
+                Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+                Permission::SETTINGS_VIEW => AbilityRule::global(),
             ],
         );
     }
@@ -218,6 +224,8 @@ final class PermissionCatalog
             Permission::REPORTS_VIEW => AbilityRule::global(['limited' => true]),
             Permission::REPORTS_VIEW_EVENT => AbilityRule::global(['limited' => true]),
             Permission::REPORTS_VIEW_VEHICLE => AbilityRule::global(['limited' => true]),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
         ];
     }
 
@@ -237,6 +245,8 @@ final class PermissionCatalog
             Permission::MESSENGER_VIEW => AbilityRule::global(),
             Permission::REPORTS_VIEW => AbilityRule::global(['limited' => true]),
             Permission::REPORTS_VIEW_VEHICLE => AbilityRule::global(['limited' => true]),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
         ];
     }
 
@@ -271,8 +281,56 @@ final class PermissionCatalog
                 Permission::MESSENGER_VIEW => AbilityRule::global(),
                 Permission::REPORTS_VIEW => AbilityRule::office(),
                 Permission::REPORTS_VIEW_OFFICE => AbilityRule::office(),
+                Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+                Permission::SETTINGS_VIEW => AbilityRule::global(),
             ],
         );
+    }
+
+    /**
+     * First approver for Student Republic event bookings in the same office.
+     *
+     * @return array<string, AbilityRule>
+     */
+    private static function adviser(): array
+    {
+        return [
+            Permission::DASHBOARD_VIEW => AbilityRule::global(),
+            Permission::EVENTS_VIEW => AbilityRule::office(),
+            Permission::EVENT_BOOKINGS_VIEW => AbilityRule::office(),
+            Permission::EVENT_APPROVALS_VIEW => AbilityRule::office(),
+            Permission::EVENT_APPROVALS_APPROVE => AbilityRule::office([
+                'approval_pipeline' => ApprovalStage::PIPELINE_EVENT,
+                'approval_stages' => [ApprovalStage::OFFICE_HEAD],
+            ]),
+            Permission::MESSENGER_VIEW => AbilityRule::global(),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
+        ];
+    }
+
+    /**
+     * Financial approve or reject for event bookings, after Admin Approvals.
+     *
+     * @return array<string, AbilityRule>
+     */
+    private static function vpFinance(): array
+    {
+        return [
+            Permission::DASHBOARD_VIEW => AbilityRule::global(),
+            Permission::EVENTS_VIEW => AbilityRule::global(),
+            Permission::EVENT_BOOKINGS_VIEW => AbilityRule::global(),
+            Permission::EVENT_APPROVALS_VIEW => AbilityRule::global(),
+            Permission::EVENT_APPROVALS_APPROVE => AbilityRule::global([
+                'approval_pipeline' => ApprovalStage::PIPELINE_EVENT,
+                'approval_stages' => [ApprovalStage::VP_FINANCE],
+            ]),
+            Permission::MESSENGER_VIEW => AbilityRule::global(),
+            Permission::REPORTS_VIEW => AbilityRule::global(['limited' => true]),
+            Permission::REPORTS_VIEW_EVENT => AbilityRule::global(['limited' => true]),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
+        ];
     }
 
     /**
@@ -294,6 +352,8 @@ final class PermissionCatalog
             Permission::EVENT_APPROVALS_VIEW => AbilityRule::own(),
             Permission::VEHICLE_APPROVALS_VIEW => AbilityRule::own(),
             Permission::MESSENGER_VIEW => AbilityRule::global(),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
         ];
     }
 
@@ -311,6 +371,8 @@ final class PermissionCatalog
             Permission::EVENT_BOOKINGS_DELETE => AbilityRule::own(),
             Permission::EVENT_APPROVALS_VIEW => AbilityRule::own(),
             Permission::MESSENGER_VIEW => AbilityRule::global(),
+            Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
+            Permission::SETTINGS_VIEW => AbilityRule::global(),
         ];
     }
 

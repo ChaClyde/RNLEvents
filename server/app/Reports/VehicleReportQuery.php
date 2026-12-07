@@ -66,7 +66,16 @@ class VehicleReportQuery
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'sort' => ['nullable', 'in:'.implode(',', self::SORTABLE)],
             'direction' => ['nullable', 'in:asc,desc'],
-            'report' => ['nullable', 'in:daily,weekly,monthly,driver,usage'],
+            'approval_stage' => ['nullable', 'string', 'max:40'],
+            'driver_status' => ['nullable', 'in:Available,On Leave,Sick Leave,Unavailable'],
+            'leave_status' => ['nullable', 'in:on_leave,sick,none'],
+            'license_status' => ['nullable', 'in:valid,expiring,critical,expired,unrecorded'],
+            'license_window' => ['nullable', 'in:30,60,90'],
+            'vehicle_type' => ['nullable', 'string', 'max:100'],
+            'vehicle_status' => ['nullable', 'in:available,unavailable,maintenance'],
+            'utilization_class' => ['nullable', 'in:unused,low,moderate,high,very_high'],
+            'document' => ['nullable', 'in:summary,history,department,destination,assignment,approval,performance,driver_summary,driver_information,driver_assignment,driver_workload,driver_leave,driver_license,driver_availability,usage_summary,usage_utilization,usage_most,usage_least,usage_availability,usage_department,usage_demand,usage_history'],
+            'report' => ['nullable', 'in:daily,weekly,monthly,yearly,6m,12m,driver,usage'],
         ]);
     }
 
@@ -125,12 +134,72 @@ class VehicleReportQuery
             $query->where('tbl_vehicle_bookings.status', $filters['status']);
         }
 
+        if (!empty($filters['approval_stage'])) {
+            $query->where('tbl_vehicle_bookings.approval_stage', $filters['approval_stage']);
+        }
+
         if (!empty($filters['vehicle_id'])) {
             $query->where('tbl_vehicle_bookings.vehicle_id', (int) $filters['vehicle_id']);
         }
 
+        if (!empty($filters['vehicle_type'])) {
+            $query->whereHas('vehicle', function (Builder $vehicle) use ($filters) {
+                $vehicle->where('vehicle_type', $filters['vehicle_type']);
+            });
+        }
+
+        $vehicleStatus = $filters['vehicle_status'] ?? '';
+        if ($vehicleStatus === 'unavailable') {
+            $query->whereHas('vehicle', function (Builder $vehicle) {
+                $vehicle->where('status', 'unavailable');
+            });
+        } elseif ($vehicleStatus === 'maintenance') {
+            $today = now()->toDateString();
+            $query->whereHas('vehicle', function (Builder $vehicle) use ($today) {
+                $vehicle->where('status', 'maintenance')
+                    ->orWhere(function (Builder $available) use ($today) {
+                        $available->where('status', 'available')->whereHas('maintenance', function (Builder $maintenance) use ($today) {
+                            $maintenance->where('status', 'scheduled')
+                                ->whereDate('date_start', '<=', $today)
+                                ->whereDate('date_end', '>=', $today);
+                        });
+                    });
+            });
+        } elseif ($vehicleStatus === 'available') {
+            $today = now()->toDateString();
+            $query->whereHas('vehicle', function (Builder $vehicle) use ($today) {
+                $vehicle->where('status', 'available')
+                    ->whereDoesntHave('maintenance', function (Builder $maintenance) use ($today) {
+                        $maintenance->where('status', 'scheduled')
+                            ->whereDate('date_start', '<=', $today)
+                            ->whereDate('date_end', '>=', $today);
+                    });
+            });
+        }
+
         if (!empty($filters['driver_id'])) {
             $query->where('tbl_vehicle_bookings.driver_id', (int) $filters['driver_id']);
+        }
+
+        if (!empty($filters['driver_status'])) {
+            $query->whereHas('driver', function (Builder $driver) use ($filters) {
+                $driver->where('driver_status', $filters['driver_status']);
+            });
+        }
+
+        $leave = $filters['leave_status'] ?? '';
+        if ($leave === 'on_leave') {
+            $query->whereHas('driver', function (Builder $driver) {
+                $driver->whereIn('driver_status', ['On Leave', 'Sick Leave']);
+            });
+        } elseif ($leave === 'sick') {
+            $query->whereHas('driver', function (Builder $driver) {
+                $driver->where('driver_status', 'Sick Leave');
+            });
+        } elseif ($leave === 'none') {
+            $query->whereHas('driver', function (Builder $driver) {
+                $driver->whereNotIn('driver_status', ['On Leave', 'Sick Leave']);
+            });
         }
 
         $destination = trim((string) ($filters['destination'] ?? ''));

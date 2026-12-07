@@ -63,7 +63,10 @@ class EventReportQuery
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'sort' => ['nullable', 'in:'.implode(',', self::SORTABLE)],
             'direction' => ['nullable', 'in:asc,desc'],
-            'report' => ['nullable', 'in:daily,weekly,monthly'],
+            'approval_stage' => ['nullable', 'string', 'max:40'],
+            'requester' => ['nullable', 'string', 'max:150'],
+            'document' => ['nullable', 'in:summary,history,department,venue,approval,financial'],
+            'report' => ['nullable', 'in:daily,weekly,monthly,yearly,6m,12m'],
         ]);
     }
 
@@ -121,6 +124,15 @@ class EventReportQuery
 
         if (!empty($filters['status'])) {
             $query->where('tbl_event_bookings.status', $filters['status']);
+        }
+
+        if (!empty($filters['approval_stage'])) {
+            $query->where('tbl_event_bookings.approval_stage', $filters['approval_stage']);
+        }
+
+        $requester = trim((string) ($filters['requester'] ?? ''));
+        if ($requester !== '') {
+            $query->where('tbl_event_bookings.requested_by', 'like', "%{$requester}%");
         }
 
         $venueId = $filters['venue_id'] ?? null;

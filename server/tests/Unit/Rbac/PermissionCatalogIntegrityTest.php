@@ -109,6 +109,20 @@ class PermissionCatalogIntegrityTest extends TestCase
             PermissionCatalog::ruleFor(Role::DEAN_OFFICE_HEAD, Permission::EVENT_APPROVALS_APPROVE)?->approvalStages
         );
         $this->assertSame(
+            [ApprovalStage::OFFICE_HEAD],
+            PermissionCatalog::ruleFor(Role::ADVISER, Permission::EVENT_APPROVALS_APPROVE)?->approvalStages
+        );
+        $this->assertSame(
+            [ApprovalStage::VP_FINANCE],
+            PermissionCatalog::ruleFor(Role::VP_FINANCE, Permission::EVENT_APPROVALS_APPROVE)?->approvalStages
+        );
+        $this->assertNull(
+            PermissionCatalog::ruleFor(Role::ADVISER, Permission::VEHICLE_APPROVALS_APPROVE)
+        );
+        $this->assertNull(
+            PermissionCatalog::ruleFor(Role::VP_FINANCE, Permission::VEHICLE_APPROVALS_APPROVE)
+        );
+        $this->assertSame(
             [ApprovalStage::VEHICLE_ADMIN],
             PermissionCatalog::ruleFor(Role::VEHICLE_ADMIN, Permission::VEHICLE_APPROVALS_APPROVE)?->approvalStages
         );

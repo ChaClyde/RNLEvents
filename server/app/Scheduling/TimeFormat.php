@@ -39,6 +39,32 @@ final class TimeFormat
         );
     }
 
+    /** "13:00" -> "1pm". Minutes stay when they are not zero, as in "6:30am". */
+    public static function compact(mixed $value): ?string
+    {
+        $time = self::hm($value);
+
+        if ($time === null) {
+            return null;
+        }
+
+        [$hour, $minute] = array_map('intval', explode(':', $time));
+        $clock = $hour % 12 === 0 ? 12 : $hour % 12;
+        $suffix = $hour >= 12 ? 'pm' : 'am';
+
+        return $minute === 0
+            ? $clock.$suffix
+            : sprintf('%d:%02d%s', $clock, $minute, $suffix);
+    }
+
+    public static function range(mixed $start, mixed $end): string
+    {
+        $from = self::compact($start) ?? '—';
+        $to = self::compact($end) ?? '—';
+
+        return $from.' to '.$to;
+    }
+
     /**
      * Accepts "1:00 PM", "1pm", "1 p.m.", "13:00", "13:00:00".
      * Returns 24h "H:i" for the database, or null if it can't be read.

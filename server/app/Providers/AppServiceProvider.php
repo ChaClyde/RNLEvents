@@ -2,7 +2,15 @@
 
 namespace App\Providers;
 
+use App\Audit\AuditObserver;
+use App\Models\Announcement;
+use App\Models\Driver;
+use App\Models\Event;
+use App\Models\Office;
+use App\Models\Role;
 use App\Models\User;
+use App\Models\Vehicle;
+use App\Models\Venue;
 use App\Permissions\Permission;
 use App\Permissions\PermissionChecker;
 use App\Permissions\PermissionContext;
@@ -24,6 +32,19 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        foreach ([
+            User::class,
+            Role::class,
+            Office::class,
+            Venue::class,
+            Event::class,
+            Vehicle::class,
+            Driver::class,
+            Announcement::class,
+        ] as $model) {
+            $model::observe(AuditObserver::class);
+        }
+
         Gate::before(function ($user, string $ability, array $arguments = []) {
             if (!$user instanceof User || !Permission::knows($ability)) {
                 return null;

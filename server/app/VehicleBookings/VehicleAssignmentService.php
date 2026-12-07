@@ -24,10 +24,13 @@ class VehicleAssignmentService
             ]);
         }
 
-        if (!ApprovalStage::isVehicleAssignmentStage((string) $booking->approval_stage)) {
+        if (!ApprovalStage::isVehicleAssignmentStage(
+            (string) $booking->approval_stage,
+            (bool) $booking->emergency_bypass,
+        )) {
             throw ValidationException::withMessages([
                 'approval_stage' => [
-                    'Vehicle and driver assignment is available after Vehicle Approval Admin review.',
+                    'Vehicle and driver assignment is not available at this step.',
                 ],
             ]);
         }
@@ -36,6 +39,8 @@ class VehicleAssignmentService
             ->where('is_deleted', false)
             ->lockForUpdate()
             ->findOrFail($vehicleId);
+
+        $this->assertOutsideRoxasVehicle($booking, $vehicle);
 
         $driver = Driver::query()
             ->where('is_deleted', false)
@@ -56,7 +61,10 @@ class VehicleAssignmentService
 
     public function assertReadyForAdvancement(User $actor, VehicleBooking $booking): void
     {
-        if (!ApprovalStage::isVehicleAssignmentStage((string) $booking->approval_stage)) {
+        if (!ApprovalStage::isVehicleAssignmentStage(
+            (string) $booking->approval_stage,
+            (bool) $booking->emergency_bypass,
+        )) {
             return;
         }
 

@@ -22,11 +22,14 @@ use App\Http\Controllers\Api\VehicleBookingSlipController;
 use App\Http\Controllers\Api\VehicleResourceCalendarController;
 use App\Http\Controllers\Api\AvailabilityController;
 use App\Http\Controllers\Api\CalendarController;
+use App\Http\Controllers\Api\GoogleCalendarController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\AnnouncementController;
+use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\BookingHistoryController;
 use App\Http\Controllers\Api\MessengerController;
+use App\Http\Controllers\Api\SystemSettingsController;
 use App\Http\Controllers\Api\EventReportController;
 use App\Http\Controllers\Api\VehicleReportController;
 use App\Http\Controllers\Api\AuthController;
@@ -39,9 +42,22 @@ use App\Http\Controllers\Api\VenueMaintenanceController;
 // AUTHENTICATION (public login + authenticated session)
 // ============================================================
 
+Route::get('/login/booked-events', [EventBookingController::class, 'latestForLogin'])
+    ->middleware('throttle:30,1');
+
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login'])
         ->middleware('throttle:5,1');
+    Route::post('/two-factor', [AuthController::class, 'confirmTwoFactor'])
+        ->middleware('throttle:5,1');
+    Route::post('/forgot-password', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'requestCode'])
+        ->middleware('throttle:6,1');
+    Route::post('/forgot-password/resend', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'resend'])
+        ->middleware('throttle:6,1');
+    Route::post('/forgot-password/verify', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'verify'])
+        ->middleware('throttle:10,1');
+    Route::post('/forgot-password/reset', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'reset'])
+        ->middleware('throttle:6,1');
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -50,6 +66,9 @@ Route::prefix('auth')->group(function () {
     });
 });
 
+
+Route::get('/google-calendar/callback', [GoogleCalendarController::class, 'callback'])
+    ->middleware('throttle:20,1');
 
 Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
 
@@ -67,12 +86,30 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
         Route::get('/venues', [EventReportController::class, 'venues']);
         Route::get('/offices', [EventReportController::class, 'offices']);
         Route::get('/bookings', [EventReportController::class, 'bookings']);
+        Route::get('/analytics', [EventReportController::class, 'analytics']);
+        Route::get('/finance', [EventReportController::class, 'finance']);
+        Route::get('/approvals', [EventReportController::class, 'approvals']);
         Route::get('/export/pdf', [EventReportController::class, 'exportPdf']);
         Route::get('/export/excel', [EventReportController::class, 'exportExcel']);
     });
 
     Route::get('/booking-history', [BookingHistoryController::class, 'index'])
         ->middleware('permission:system_history.view');
+
+    Route::get('/audit-logs', [AuditLogController::class, 'index'])
+        ->middleware('permission:audit_logs.view');
+    Route::get('/audit-logs/{auditLog}', [AuditLogController::class, 'show'])
+        ->middleware('permission:audit_logs.view');
+
+    Route::prefix('settings')->middleware('permission:settings.view')->group(function () {
+        Route::get('/account', [SystemSettingsController::class, 'account']);
+        Route::put('/password', [SystemSettingsController::class, 'password']);
+        Route::post('/two-factor', [SystemSettingsController::class, 'beginTwoFactor']);
+        Route::post('/two-factor/confirm', [SystemSettingsController::class, 'confirmTwoFactor']);
+        Route::delete('/two-factor', [SystemSettingsController::class, 'disableTwoFactor']);
+        Route::get('/sessions', [SystemSettingsController::class, 'sessions']);
+        Route::delete('/sessions/{userSession}', [SystemSettingsController::class, 'revokeSession']);
+    });
 
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead']);
@@ -86,6 +123,11 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
         Route::get('/users', [MessengerController::class, 'users']);
         Route::get('/conversations', [MessengerController::class, 'conversations']);
         Route::post('/conversations', [MessengerController::class, 'open']);
+        Route::post('/conversations/group', [MessengerController::class, 'group']);
+        Route::post('/assistant', [MessengerController::class, 'ask']);
+        Route::post('/conversations/{conversation}/archive', [MessengerController::class, 'archive']);
+        Route::post('/conversations/{conversation}/restore', [MessengerController::class, 'restore']);
+        Route::delete('/conversations/{conversation}', [MessengerController::class, 'destroy']);
         Route::get('/conversations/{conversation}/messages', [MessengerController::class, 'messages']);
         Route::post('/conversations/{conversation}/messages', [MessengerController::class, 'send']);
     });
@@ -97,6 +139,7 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
         Route::get('/drivers', [VehicleReportController::class, 'drivers']);
         Route::get('/offices', [VehicleReportController::class, 'offices']);
         Route::get('/bookings', [VehicleReportController::class, 'bookings']);
+        Route::get('/operations', [VehicleReportController::class, 'operations']);
         Route::get('/export/pdf', [VehicleReportController::class, 'exportPdf']);
         Route::get('/export/excel', [VehicleReportController::class, 'exportExcel']);
     });
@@ -483,6 +526,10 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
                 ->whereNumber('vehicle_booking_id')
                 ->whereNumber('attachment_id')
                 ->middleware('permission:vehicle_bookings.view,or:vehicle_approvals.view');
+            Route::delete('/{vehicle_booking_id}/attachments/{attachment_id}', [VehicleBookingAttachmentController::class, 'destroy'])
+                ->whereNumber('vehicle_booking_id')
+                ->whereNumber('attachment_id')
+                ->middleware('permission:vehicle_bookings.edit');
             Route::get('/{vehicle_booking_id}/booking-slip/preview', [VehicleBookingSlipController::class, 'preview'])
                 ->whereNumber('vehicle_booking_id')
                 ->middleware('permission:vehicle_bookings.view,or:vehicle_approvals.view');
@@ -554,5 +601,14 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
     Route::get('/calendar/options', [CalendarController::class, 'options'])
         ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
     Route::get('/calendar', [CalendarController::class, 'index'])
+        ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
+
+    Route::get('/google-calendar', [GoogleCalendarController::class, 'status'])
+        ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
+    Route::get('/google-calendar/connect', [GoogleCalendarController::class, 'connect'])
+        ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
+    Route::post('/google-calendar/sync', [GoogleCalendarController::class, 'sync'])
+        ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
+    Route::delete('/google-calendar', [GoogleCalendarController::class, 'disconnect'])
         ->middleware('permission:event_bookings.view,or:vehicle_bookings.view,or:event_approvals.view,or:vehicle_approvals.view,or:events.view');
 });

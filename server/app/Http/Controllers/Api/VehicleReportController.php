@@ -29,12 +29,22 @@ class VehicleReportController extends Controller
 
     public function utilization(Request $request)
     {
-        return $this->payload($request, fn ($user, $filters) => $this->reports->utilization($user, $filters));
+        return $this->payload($request, function ($user, $filters) {
+            $document = (string) ($filters['document'] ?? '');
+            $detailed = ($filters['report'] ?? '') === 'usage' || str_starts_with($document, 'usage_');
+
+            return $this->reports->utilization($user, $filters, $detailed);
+        });
     }
 
     public function drivers(Request $request)
     {
-        return $this->payload($request, fn ($user, $filters) => $this->reports->drivers($user, $filters));
+        return $this->payload($request, function ($user, $filters) {
+            $document = (string) ($filters['document'] ?? '');
+            $detailed = ($filters['report'] ?? '') === 'driver' || str_starts_with($document, 'driver_');
+
+            return $this->reports->drivers($user, $filters, $detailed);
+        });
     }
 
     public function offices(Request $request)
@@ -45,6 +55,11 @@ class VehicleReportController extends Controller
     public function bookings(Request $request)
     {
         return $this->payload($request, fn ($user, $filters) => $this->reports->bookings($user, $filters), false);
+    }
+
+    public function operations(Request $request)
+    {
+        return $this->payload($request, fn ($user, $filters) => $this->reports->operations($user, $filters));
     }
 
     public function exportPdf(Request $request)

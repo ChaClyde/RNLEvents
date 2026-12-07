@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Concerns\ScopesQueriesByPermission;
+use App\Audit\ActivitySnapshot;
+use App\Audit\AuditLogger;
 use App\Http\Controllers\Controller;
 use App\EventBookings\EventApprovalWorkflow;
 use App\Models\EventBooking;
@@ -138,12 +140,31 @@ class EventBookingController extends Controller
             ->whereIn('approval_stage', $stages)
             ->where(function ($q) use ($user) {
                 $q->whereNull('requested_by_user_id')
-                    ->orWhere('requested_by_user_id', '!=', $user->user_id);
+                    ->orWhere('requested_by_user_id', '!=', $user->user_id)
+                    ->orWhere(function ($own) use ($user) {
+                        $own->where('requested_by_user_id', $user->user_id)
+                            ->where('emergency_bypass', true)
+                            ->where('approval_stage', ApprovalStage::SUPER_ADMIN);
+                    });
             });
 
-        // Applies the dean's office scope.
+        // Applies the office scope for the Dean and the Adviser.
         $query = app(PermissionChecker::class)
             ->constrainQuery($query, $user, Permission::EVENT_APPROVALS_APPROVE);
+
+        if ($user->role?->slug === Role::ADVISER) {
+            $query->whereHas(
+                'requester.role',
+                fn ($role) => $role->where('slug', Role::STUDENT_REPUBLIC),
+            );
+        }
+
+        if ($user->role?->slug === Role::DEAN_OFFICE_HEAD) {
+            $query->whereDoesntHave(
+                'requester.role',
+                fn ($role) => $role->where('slug', Role::STUDENT_REPUBLIC),
+            );
+        }
 
         return response()->json([
             'message' => 'Requests awaiting your approval loaded successfully.',
@@ -290,20 +311,32 @@ class EventBookingController extends Controller
                 $gym['fields']
             );
 
+            $emergency = $this->acceptsEmergencyBypass($request);
             $data['status'] = 'pending';
-            $data['approval_stage'] = ApprovalStage::OFFICE_HEAD;
+            $data['emergency_bypass'] = $emergency;
+            $data['approval_stage'] = $emergency
+                ? ApprovalStage::EVENT_ADMIN
+                : ApprovalStage::OFFICE_HEAD;
 
             $eventBooking = EventBooking::create($data);
 
             $this->syncSchedules($eventBooking, $occurrences);
             $this->syncResources($eventBooking, $venue, $resources);
             app(VenueFeeRecorder::class)->store($eventBooking, $occurrences, $resources);
-            $this->attachRequesterSignature($eventBooking, $request->user());
+            $this->attachRequesterSignature($eventBooking, $request->user(), $emergency);
 
             return [$eventBooking, $gym['warning']];
         });
 
         app(\App\Notifications\SystemNotifier::class)->bookingSubmitted($eventBooking, $request->user());
+
+        $eventBooking->load($this->bookingRelations());
+        AuditLogger::added(
+            'Event booking',
+            'Booked '.$eventBooking->purpose,
+            ActivitySnapshot::eventBooking($eventBooking),
+            $eventBooking,
+        );
 
         return response()->json([
             'message' => 'Event booking request submitted successfully.',
@@ -323,7 +356,8 @@ class EventBookingController extends Controller
         $validated = $this->validateBooking($request);
         $occurrences = app(BookingScheduleBuilder::class)->build($validated);
 
-        [$eventBooking, $warning] = DB::transaction(function () use ($request, $validated, $occurrences, $event_booking_id) {
+        $before = null;
+        [$eventBooking, $warning] = DB::transaction(function () use ($request, $validated, $occurrences, $event_booking_id, &$before) {
 
             $venue = Venue::where('venue_id', $validated['venue_id'])
                 ->where('is_deleted', false)
@@ -336,9 +370,11 @@ class EventBookingController extends Controller
 
             if (!$eventBooking->isRequesterEditable()) {
                 throw ValidationException::withMessages([
-                    'status' => ['Only unreviewed pending event bookings can be updated.'],
+                    'status' => ['This booking can be edited only before the Unit Head approves or rejects it.'],
                 ]);
             }
+
+            $before = ActivitySnapshot::eventBooking($eventBooking);
 
             $resources = $validated['resources'] ?? [];
 
@@ -364,15 +400,28 @@ class EventBookingController extends Controller
             $this->syncSchedules($eventBooking, $occurrences);
             $this->syncResources($eventBooking, $venue, $resources);
             app(VenueFeeRecorder::class)->store($eventBooking, $occurrences, $resources);
-            $this->attachRequesterSignature($eventBooking, $request->user());
+            $this->attachRequesterSignature(
+                $eventBooking,
+                $request->user(),
+                (bool) $eventBooking->emergency_bypass,
+            );
 
             return [$eventBooking, $gym['warning']];
         });
 
+        $fresh = $eventBooking->fresh()->load($this->bookingRelations());
+        AuditLogger::edited(
+            'Event booking',
+            'Edited event booking '.$fresh->purpose,
+            $before ?? [],
+            ActivitySnapshot::eventBooking($fresh),
+            $fresh,
+        );
+
         return response()->json([
             'message' => 'Event booking updated successfully.',
             'gym_reservation_warning' => $warning,
-            'data' => $eventBooking->fresh()->load($this->bookingRelations()),
+            'data' => $fresh,
         ], 200);
     }
 
@@ -387,9 +436,16 @@ class EventBookingController extends Controller
         $eventBooking = EventBooking::where('is_deleted', false)
             ->findOrFail($event_booking_id);
 
+        $before = ActivitySnapshot::eventBooking($eventBooking);
         $eventBooking->update([
             'is_deleted' => true,
         ]);
+        AuditLogger::removed(
+            'Event booking',
+            'Removed event booking '.$eventBooking->purpose,
+            $before,
+            $eventBooking,
+        );
 
         return response()->json([
             'message' => 'Event booking moved to Trash Bin.',
@@ -492,7 +548,8 @@ class EventBookingController extends Controller
             'lines.*.unit_amount' => ['required', 'numeric', 'min:0', 'max:1000000'],
         ]);
 
-        $eventBooking = DB::transaction(function () use ($actor, $validated, $event_booking_id) {
+        $before = null;
+        $eventBooking = DB::transaction(function () use ($actor, $validated, $event_booking_id, &$before) {
             $eventBooking = EventBooking::where('is_deleted', false)
                 ->lockForUpdate()
                 ->findOrFail($event_booking_id);
@@ -503,6 +560,8 @@ class EventBookingController extends Controller
                 ]);
             }
 
+            $before = ActivitySnapshot::eventBooking($eventBooking);
+
             app(VenueFeeRecorder::class)->adjust(
                 $eventBooking,
                 $validated['lines'],
@@ -512,6 +571,15 @@ class EventBookingController extends Controller
 
             return $eventBooking;
         });
+
+        $freshFee = $eventBooking->fresh()->load($this->bookingRelations());
+        AuditLogger::edited(
+            'Event booking',
+            'Edited venue fees for '.$freshFee->purpose,
+            $before ?? [],
+            ActivitySnapshot::eventBooking($freshFee),
+            $freshFee,
+        );
 
         return response()->json([
             'message' => $validated['confirm']
@@ -526,11 +594,12 @@ class EventBookingController extends Controller
         $validated = $request->validate([
             'status' => [
                 'required',
-                Rule::in(['approved', 'rejected', 'cancelled']),
+                Rule::in(['approved', 'rejected', 'cancelled', 'returned', 'resubmitted']),
             ],
 
             'approval_remarks' => [
                 'required_if:status,rejected',
+                'required_if:status,returned',
                 'nullable',
                 'string',
             ],
@@ -587,6 +656,14 @@ class EventBookingController extends Controller
 
         if ($requested === 'cancelled') {
             return 'Event booking cancelled.';
+        }
+
+        if ($requested === 'returned') {
+            return 'Event booking returned to the requester.';
+        }
+
+        if ($requested === 'resubmitted') {
+            return 'Event booking sent back for approval.';
         }
 
         if ($eventBooking->status === 'approved') {
@@ -680,13 +757,13 @@ class EventBookingController extends Controller
 
     private function scheduleRules(): array
     {
-        $earliest = app(AdvanceBookingPolicy::class)->earliestDate();
+        $policy = app(AdvanceBookingPolicy::class);
 
         return [
             // range = every day, weekly = selected weekdays, custom = hand-picked dates
             'schedule_type' => ['required', Rule::in(['range', 'weekly', 'custom'])],
 
-            'date_start' => ['required_unless:schedule_type,custom', 'nullable', 'date', 'after_or_equal:'.$earliest],
+            'date_start' => ['required_unless:schedule_type,custom', 'nullable', 'date', $policy->rule()],
             'date_end' => ['required_unless:schedule_type,custom', 'nullable', 'date', 'after_or_equal:date_start'],
 
             // weekly: 0 = Sunday ... 6 = Saturday
@@ -704,7 +781,7 @@ class EventBookingController extends Controller
                 'min:1',
                 'max:' . BookingScheduleBuilder::MAX_OCCURRENCES,
             ],
-            'dates.*.date' => ['required', 'date', 'after_or_equal:'.$earliest],
+            'dates.*.date' => ['required', 'date', $policy->rule()],
             'dates.*.time_start' => ['nullable', 'date_format:H:i'],
             'dates.*.time_end' => ['nullable', 'date_format:H:i'],
 
@@ -728,8 +805,6 @@ class EventBookingController extends Controller
             'time_start.date_format' => $msg,
             'time_end.date_format' => $msg,
             'time_end.after' => 'End time must be after the start time.',
-            'date_start.after_or_equal' => AdvanceBookingPolicy::MESSAGE,
-            'dates.*.date.after_or_equal' => AdvanceBookingPolicy::MESSAGE,
             'dates.*.time_start.date_format' => $msg,
             'dates.*.time_end.date_format' => $msg,
             'overrides.*.time_start.date_format' => $msg,
@@ -771,11 +846,13 @@ class EventBookingController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    private function attachRequesterSignature(EventBooking $booking, User $actor): void
+    private function attachRequesterSignature(EventBooking $booking, User $actor, bool $emergency = false): void
     {
         $actor->loadMissing('role');
 
-        if (!in_array($actor->role?->slug, [Role::FACULTY_STAFF, Role::STUDENT_REPUBLIC], true)) {
+        $recordsSignature = $emergency || in_array($actor->role?->slug, [Role::FACULTY_STAFF, Role::STUDENT_REPUBLIC], true);
+
+        if (!$recordsSignature) {
             return;
         }
 
@@ -880,6 +957,12 @@ class EventBookingController extends Controller
             'restrictions' => $authorized ? [] : $policy->violations($occurrences),
             'warning' => $policy->reservationWarning($request->input('reservation_span')),
         ];
+    }
+
+    private function acceptsEmergencyBypass(Request $request): bool
+    {
+        return $this->emergencyBypassRequested($request)
+            && (bool) $request->user()?->hasEmergencyBypass();
     }
 
     private function emergencyBypassRequested(Request $request): bool
@@ -1206,5 +1289,29 @@ class EventBookingController extends Controller
                 'venue_id' => [$maintenance->bookingMessage()],
             ]);
         }
+    }
+
+    /**
+     * Venue and person in charge for the newest approved bookings.
+     * Public sign-in page only. No requester, contact, or schedule details.
+     */
+    public function latestForLogin()
+    {
+        $rows = EventBooking::query()
+            ->with('venue:venue_id,venue,person_in_charge')
+            ->where('is_deleted', false)
+            ->where('status', 'approved')
+            ->orderByDesc('updated_at')
+            ->orderByDesc('event_booking_id')
+            ->limit(2)
+            ->get();
+
+        return response()->json([
+            'data' => $rows->map(fn (EventBooking $booking) => [
+                'id' => $booking->event_booking_id,
+                'venue' => $booking->venue?->venue ?? 'Venue',
+                'pic' => $booking->venue?->person_in_charge ?? '',
+            ])->values(),
+        ]);
     }
 }

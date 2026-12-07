@@ -29,9 +29,25 @@ class CalendarController extends Controller
         ]);
 
         $user = $request->user();
-        $from = $validated['from'];
-        $to = $validated['to'];
-        $type = $validated['type'] ?? null;
+
+        return response()->json([
+            'message' => 'Calendar loaded successfully.',
+            'data' => $this->itemsBetween(
+                $user,
+                $validated['from'],
+                $validated['to'],
+                $validated['type'] ?? null,
+            ),
+        ]);
+    }
+
+    /**
+     * Schedules this user is allowed to see between two dates.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function itemsBetween(User $user, string $from, string $to, ?string $type = null): array
+    {
         $items = [];
 
         if ($type === null || $type === 'event_booking') {
@@ -54,10 +70,7 @@ class CalendarController extends Controller
             $items = array_merge($items, $this->driverUnavailability($user, $from, $to));
         }
 
-        return response()->json([
-            'message' => 'Calendar loaded successfully.',
-            'data' => $items,
-        ]);
+        return $items;
     }
 
     public function options(Request $request)
@@ -106,11 +119,14 @@ class CalendarController extends Controller
         }
 
         $query = EventBooking::query()
-            ->with(['venue:venue_id,venue,location', 'office:office_id,office_name'])
+            ->with([
+                'venue:venue_id,venue,location',
+                'office:office_id,office_name',
+                'schedules' => fn ($schedules) => $schedules->whereBetween('schedule_date', [$from, $to]),
+            ])
             ->where('is_deleted', false)
-            ->whereIn('status', ['pending', 'approved'])
-            ->whereDate('date_start', '<=', $to)
-            ->whereDate('date_end', '>=', $from);
+            ->whereIn('status', ['pending', 'approved', 'returned'])
+            ->whereHas('schedules', fn ($schedules) => $schedules->whereBetween('schedule_date', [$from, $to]));
 
         $query = $this->constrainByPermission(
             $query,
@@ -119,22 +135,31 @@ class CalendarController extends Controller
             Permission::EVENT_APPROVALS_VIEW,
         );
 
-        return $query->get()->map(function (EventBooking $booking) {
-            return [
-                'id' => 'event-booking-' . $booking->event_booking_id,
-                'type' => 'event_booking',
-                'title' => $booking->purpose,
-                'status' => $booking->status,
-                'start' => SchedulePeriod::combine($booking->date_start, $booking->time_start)->toIso8601String(),
-                'end' => SchedulePeriod::combine($booking->date_end, $booking->time_end)->toIso8601String(),
-                'venue_id' => $booking->venue_id,
-                'vehicle_id' => null,
-                'driver_id' => null,
-                'resource_label' => $booking->venue?->venue,
-                'office' => $booking->office?->office_name,
-                'requested_by' => $booking->requested_by,
-            ];
-        })->all();
+        return $query->get()
+            ->flatMap(function (EventBooking $booking) {
+                return $booking->schedules->map(function ($schedule) use ($booking) {
+                    $date = $schedule->schedule_date->toDateString();
+
+                    return [
+                        'id' => 'event-booking-' . $booking->event_booking_id . '-' . $date,
+                        'type' => 'event_booking',
+                        'title' => $booking->purpose,
+                        'status' => $booking->status,
+                        'start' => SchedulePeriod::combine($schedule->schedule_date, $schedule->time_start)->toIso8601String(),
+                        'end' => SchedulePeriod::combine($schedule->schedule_date, $schedule->time_end)->toIso8601String(),
+                        'venue_id' => $booking->venue_id,
+                        'vehicle_id' => null,
+                        'driver_id' => null,
+                        'resource_label' => $booking->venue?->venue,
+                        'venue' => $booking->venue?->venue,
+                        'venue_location' => $booking->venue?->location,
+                        'office' => $booking->office?->office_name,
+                        'requested_by' => $booking->requested_by,
+                    ];
+                });
+            })
+            ->values()
+            ->all();
     }
 
     /**
@@ -156,7 +181,7 @@ class CalendarController extends Controller
                 'office:office_id,office_name',
             ])
             ->where('is_deleted', false)
-            ->whereIn('status', ['pending', 'approved'])
+            ->whereIn('status', ['pending', 'approved', 'returned'])
             ->whereDate('travel_date', '<=', $to)
             ->whereDate('expected_return_date', '>=', $from);
 
@@ -202,9 +227,10 @@ class CalendarController extends Controller
 
         $query = $this->constrainByPermission(
             Event::query()
-                ->with(['venue:venue_id,venue'])
+                ->with(['venue:venue_id,venue,location'])
                 ->where('is_deleted', false)
                 ->where('status', 'approved')
+                ->whereNull('event_booking_id')
                 ->whereDate('date_start', '<=', $to),
             $user,
             Permission::EVENTS_VIEW,
@@ -226,6 +252,8 @@ class CalendarController extends Controller
                     'vehicle_id' => null,
                     'driver_id' => null,
                     'resource_label' => $event->venue?->venue,
+                    'venue' => $event->venue?->venue,
+                    'venue_location' => $event->venue?->location,
                     'office' => null,
                     'requested_by' => $event->requested_by,
                 ];

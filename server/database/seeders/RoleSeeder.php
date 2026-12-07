@@ -74,7 +74,17 @@ class RoleSeeder extends Seeder
             [
                 'name' => 'Dean / Office Head',
                 'slug' => Role::DEAN_OFFICE_HEAD,
-                'description' => 'Manages users in their own office. Provides step-1 approval for that office. Booking is optional and must be granted per user.',
+                'description' => 'Approves the first step of Faculty/Staff event bookings and vehicle bookings for their office. Student Republic event bookings are approved by an Adviser instead.',
+            ],
+            [
+                'name' => 'Adviser',
+                'slug' => Role::ADVISER,
+                'description' => 'Approves the first step of Student Republic event bookings for their office, in place of the Dean or Office Head.',
+            ],
+            [
+                'name' => 'VP Finance',
+                'slug' => Role::VP_FINANCE,
+                'description' => 'Approves or rejects the financial step for event bookings after Admin Approvals.',
             ],
             [
                 'name' => 'Faculty/Staff',

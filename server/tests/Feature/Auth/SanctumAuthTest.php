@@ -160,6 +160,63 @@ class SanctumAuthTest extends TestCase
         $this->assertGuest('web');
     }
 
+    public function test_two_factor_login_waits_for_a_matching_code(): void
+    {
+        $secret = \App\Auth\Totp::secret();
+        $user = $this->makeUser([
+            'two_factor_enabled' => true,
+            'two_factor_secret' => $secret,
+        ]);
+
+        $login = $this->withStatefulOrigin()
+            ->postJson('/api/auth/login', [
+                'login' => $user->email,
+                'password' => 'password',
+            ]);
+
+        $login->assertOk()->assertJsonPath('two_factor_required', true);
+        $this->assertGuest('web');
+
+        $this->withStatefulOrigin()
+            ->postJson('/api/auth/two-factor', [
+                'challenge' => $login->json('challenge'),
+                'code' => \App\Auth\Totp::code($secret),
+            ])
+            ->assertOk()
+            ->assertJsonPath('user.user_id', $user->user_id);
+    }
+
+    public function test_faculty_can_open_account_settings(): void
+    {
+        $role = Role::where('slug', Role::FACULTY_STAFF)->firstOrFail();
+        $user = $this->makeUser([
+            'email' => 'faculty-settings@example.com',
+            'username' => 'facultysettings',
+            'role_id' => $role->role_id,
+        ]);
+
+        $this->withStatefulOrigin()
+            ->actingAs($user, 'web')
+            ->getJson('/api/settings/account')
+            ->assertOk()
+            ->assertJsonPath('data.username', 'facultysettings');
+    }
+
+    public function test_super_admin_can_change_password_from_settings(): void
+    {
+        $user = $this->makeUser();
+
+        $this->actingAs($user, 'web')
+            ->putJson('/api/settings/password', [
+                'current_password' => 'password',
+                'new_password' => 'new-password',
+                'new_password_confirmation' => 'new-password',
+            ])
+            ->assertOk();
+
+        $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
+    }
+
     public function test_csrf_cookie_endpoint_is_available(): void
     {
         $this->withStatefulOrigin()

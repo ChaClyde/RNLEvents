@@ -4,12 +4,16 @@ namespace App\EventBookings;
 
 use App\Models\EventBooking;
 use App\Models\EventBookingApproval;
+use App\Models\EventBookingAttachment;
 use App\Permissions\ApprovalStage;
 use App\Scheduling\GymUsagePolicy;
 use App\Scheduling\TimeFormat;
 use App\Signatures\SignatureStorage;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\Storage;
+use setasign\Fpdi\Fpdi;
+use Throwable;
 
 final class EventBookingSlip
 {
@@ -26,12 +30,12 @@ final class EventBookingSlip
             'schedules',
             'approvals.approver',
             'universityWideDesignator:user_id,first_name,last_name',
-            'attachments:attachment_id,event_booking_id,original_filename,mime_type,file_size,attachment_type,uploaded_by,created_at',
+            'attachments:attachment_id,event_booking_id,original_filename,stored_path,mime_type,file_size,attachment_type,uploaded_by,created_at',
         ]);
 
         $stages = [];
 
-        foreach (ApprovalStage::eventPipeline() as $stage) {
+        foreach (ApprovalStage::eventPipelineFor((bool) $booking->emergency_bypass) as $stage) {
             if ($stage === ApprovalStage::EVENT_APPROVAL && self::usesFinancialSlots($booking)) {
                 $businessManagerApproved = $booking->approvals->contains(
                     fn (EventBookingApproval $row) => $row->approval_stage === $stage
@@ -81,7 +85,7 @@ final class EventBookingSlip
         }
 
         return [
-            'organization' => 'Filamer Christian University Inc.',
+            'organization' => 'Filamer Christian University , Inc.',
             'title' => 'Event Booking Slip',
             'booking_id' => $booking->event_booking_id,
             'generated_at' => now()->format('M j, Y g:i A'),
@@ -108,6 +112,14 @@ final class EventBookingSlip
             'location' => $booking->venue?->location,
             'capacity' => $booking->venue?->capacity,
             'expected_attendees' => $booking->expected_attendees,
+            'number_of_days' => $booking->number_of_days ?: count($schedules),
+            'date_schedule' => self::dateSpan($booking),
+            'time_start' => TimeFormat::label($booking->schedules->first()?->time_start ?? $booking->time_start),
+            'time_end' => TimeFormat::label($booking->schedules->first()?->time_end ?? $booking->time_end),
+            'time_range' => TimeFormat::range(
+                $booking->schedules->first()?->time_start ?? $booking->time_start,
+                $booking->schedules->first()?->time_end ?? $booking->time_end,
+            ),
             'schedule_type' => ucfirst((string) ($booking->schedule_type ?: 'range')),
             'schedules' => $schedules,
             'resources' => $booking->resources->map(fn ($row) => [
@@ -120,10 +132,12 @@ final class EventBookingSlip
                 ->filter()
                 ->values()
                 ->all(),
+            'letter_image' => self::letterImage($booking),
             'approval_remarks' => self::text($booking->approval_remarks),
             'cancellation_reason' => self::text($booking->cancellation_reason),
             'fees' => self::fees($booking),
             'financial_slots' => self::usesFinancialSlots($booking),
+            'emergency' => (bool) $booking->emergency_bypass,
             'stages' => $stages,
         ];
     }
@@ -139,13 +153,82 @@ final class EventBookingSlip
             ->setOption('defaultFont', 'DejaVu Sans');
 
         $filename = 'FCU-Event-Booking-Slip-'.$booking->event_booking_id.'.pdf';
+        $document = self::appendLetter($booking, $pdf->output());
 
-        return response($pdf->output(), 200, [
+        return response($document, 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => $disposition.'; filename="'.$filename.'"',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ]);
+    }
+
+    private static function letter(EventBooking $booking): ?EventBookingAttachment
+    {
+        return $booking->attachments->first(
+            fn (EventBookingAttachment $row) => $row->attachment_type === EventBookingAttachment::TYPE_LETTER
+        ) ?? $booking->attachments->first();
+    }
+
+    private static function letterImage(EventBooking $booking): ?string
+    {
+        $letter = self::letter($booking);
+        if ($letter === null) {
+            return null;
+        }
+
+        $mime = strtolower((string) $letter->mime_type);
+        if (!in_array($mime, ['image/jpeg', 'image/jpg', 'image/png'], true)) {
+            return null;
+        }
+
+        $disk = Storage::disk('event_booking_attachments');
+        if (!$disk->exists($letter->stored_path)) {
+            return null;
+        }
+
+        return 'data:'.$mime.';base64,'.base64_encode($disk->get($letter->stored_path));
+    }
+
+    private static function appendLetter(EventBooking $booking, string $slipPdf): string
+    {
+        $letter = self::letter($booking);
+        if ($letter === null || strtolower((string) $letter->mime_type) !== 'application/pdf') {
+            return $slipPdf;
+        }
+
+        $path = Storage::disk('event_booking_attachments')->path($letter->stored_path);
+        if (!is_file($path)) {
+            return $slipPdf;
+        }
+
+        $temp = tempnam(sys_get_temp_dir(), 'filsched-slip-');
+        if ($temp === false) {
+            return $slipPdf;
+        }
+
+        file_put_contents($temp, $slipPdf);
+
+        try {
+            $pdf = new Fpdi();
+            foreach ([$temp, $path] as $file) {
+                $count = $pdf->setSourceFile($file);
+                for ($page = 1; $page <= $count; $page++) {
+                    $template = $pdf->importPage($page);
+                    $size = $pdf->getTemplateSize($template);
+                    $pdf->AddPage($size['orientation'], [$size['width'], $size['height']]);
+                    $pdf->useTemplate($template);
+                }
+            }
+
+            return $pdf->Output('S');
+        } catch (Throwable $error) {
+            report($error);
+
+            return $slipPdf;
+        } finally {
+            @unlink($temp);
+        }
     }
 
     /**
@@ -329,9 +412,10 @@ final class EventBookingSlip
     private static function stageLabel(string $stage): string
     {
         return match ($stage) {
-            ApprovalStage::OFFICE_HEAD => 'Office Head',
+            ApprovalStage::OFFICE_HEAD => 'Office Head / Dean / Advisers',
             ApprovalStage::EVENT_ADMIN => 'Event Admin',
             ApprovalStage::EVENT_APPROVAL => 'Event Approval Admin',
+            ApprovalStage::VP_FINANCE => 'VP Finance',
             ApprovalStage::SUPER_ADMIN => 'Super Admin',
             default => $stage,
         };

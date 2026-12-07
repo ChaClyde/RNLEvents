@@ -15,6 +15,8 @@ class Role extends Model
     public const ADMIN_APPROVALS        = 'admin-approvals';
     public const OIC_BUDGET             = 'oic-budget';
     public const DEAN_OFFICE_HEAD       = 'dean-office-head';
+    public const ADVISER                = 'adviser';
+    public const VP_FINANCE             = 'vp-finance';
     public const FACULTY_STAFF          = 'faculty-staff';
     public const STUDENT_REPUBLIC       = 'student-republic';
 
@@ -25,6 +27,8 @@ class Role extends Model
         self::ADMIN_APPROVALS,
         self::OIC_BUDGET,
         self::DEAN_OFFICE_HEAD,
+        self::ADVISER,
+        self::VP_FINANCE,
         self::FACULTY_STAFF,
         self::STUDENT_REPUBLIC,
     ];

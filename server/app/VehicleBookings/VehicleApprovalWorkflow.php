@@ -2,6 +2,8 @@
 
 namespace App\VehicleBookings;
 
+use App\Audit\ActivitySnapshot;
+use App\Audit\AuditLogger;
 use App\Models\User;
 use App\Models\VehicleBooking;
 use App\Models\VehicleBookingApproval;
@@ -38,6 +40,8 @@ class VehicleApprovalWorkflow
         return match ($action) {
             VehicleBookingApproval::ACTION_APPROVED => $this->approve($actor, $booking, $input),
             VehicleBookingApproval::ACTION_REJECTED => $this->reject($actor, $booking, $input),
+            'returned' => $this->returnToRequester($actor, $booking, $input),
+            'resubmitted' => $this->resubmit($actor, $booking),
             'cancelled' => $this->cancel($actor, $booking, $input),
             default => throw ValidationException::withMessages([
                 'status' => ['The selected status is invalid.'],
@@ -59,7 +63,7 @@ class VehicleApprovalWorkflow
 
         $remarks = $this->nullableText($input['approval_remarks'] ?? null);
         $stage = $booking->approval_stage;
-        $nextStage = ApprovalStage::nextVehicleStage($stage);
+        $nextStage = ApprovalStage::nextVehicleStage($stage, (bool) $booking->emergency_bypass);
         $snapshot = SignatureStorage::copyForApproval($actor);
 
         try {
@@ -81,9 +85,11 @@ class VehicleApprovalWorkflow
                 'status' => 'approved',
                 'approval_stage' => $stage,
                 'approval_remarks' => $remarks ?? $booking->approval_remarks,
+                'return_reason' => null,
             ]);
 
             app(SystemNotifier::class)->bookingDecided($booking, $actor);
+            $this->logDecision('approved', $actor, $booking, $stage, $remarks);
 
             return $booking;
         }
@@ -92,9 +98,11 @@ class VehicleApprovalWorkflow
             'status' => 'pending',
             'approval_stage' => $nextStage,
             'approval_remarks' => $remarks ?? $booking->approval_remarks,
+            'return_reason' => null,
         ]);
 
         app(SystemNotifier::class)->bookingDecided($booking, $actor);
+        $this->logDecision('approved', $actor, $booking, $stage, $remarks);
 
         return $booking;
     }
@@ -134,9 +142,61 @@ class VehicleApprovalWorkflow
         $booking->update([
             'status' => 'rejected',
             'approval_remarks' => $remarks,
+            'return_reason' => null,
         ]);
 
         app(SystemNotifier::class)->bookingDecided($booking, $actor);
+        $this->logDecision('rejected', $actor, $booking, $booking->approval_stage, $remarks);
+
+        return $booking;
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function returnToRequester(User $actor, VehicleBooking $booking, array $input): VehicleBooking
+    {
+        $this->assertPending($booking);
+        $this->assertKnownStage($booking);
+        $this->assertCanDecide($actor, $booking);
+        $this->assertStageNotDecided($booking);
+
+        $reason = $this->requiredText(
+            $input['approval_remarks'] ?? null,
+            'approval_remarks',
+            'A return reason is required.',
+        );
+
+        $booking->update([
+            'status' => 'returned',
+            'return_reason' => $reason,
+            'approval_remarks' => $reason,
+        ]);
+
+        app(SystemNotifier::class)->bookingReturned($booking, $actor);
+        $this->logDecision('returned', $actor, $booking, $booking->approval_stage, $reason);
+
+        return $booking;
+    }
+
+    private function resubmit(User $actor, VehicleBooking $booking): VehicleBooking
+    {
+        if ($booking->status !== 'returned') {
+            throw ValidationException::withMessages([
+                'status' => ['Only a returned booking can be sent back for approval.'],
+            ]);
+        }
+
+        if ((int) $booking->requested_by_user_id !== (int) $actor->user_id) {
+            throw new HttpException(403, 'Only the requester can resend this booking.');
+        }
+
+        $booking->update([
+            'status' => 'pending',
+        ]);
+
+        app(SystemNotifier::class)->bookingResubmitted($booking, $actor);
+        $this->logDecision('resubmitted', $actor, $booking, $booking->approval_stage, $booking->return_reason);
 
         return $booking;
     }
@@ -170,8 +230,29 @@ class VehicleApprovalWorkflow
         ]);
 
         app(SystemNotifier::class)->bookingDecided($booking, $actor);
+        $this->logDecision('cancelled', $actor, $booking, $booking->approval_stage, $reason);
 
         return $booking;
+    }
+
+    private function logDecision(string $action, User $actor, VehicleBooking $booking, string $stage, ?string $remarks): void
+    {
+        $label = match ($action) {
+            'approved' => 'Approved',
+            'rejected' => 'Rejected',
+            'returned' => 'Returned',
+            'resubmitted' => 'Resubmitted',
+            default => 'Cancelled',
+        };
+        $stageLabel = ActivitySnapshot::stage($stage) ?? $stage;
+
+        AuditLogger::decision(
+            $action,
+            'Vehicle approval',
+            $label.' vehicle booking at '.$stageLabel,
+            ActivitySnapshot::approval($label, $stage, $remarks, ActivitySnapshot::vehicleBooking($booking)),
+            $booking,
+        );
     }
 
     private function assertPending(VehicleBooking $booking): void
@@ -257,7 +338,10 @@ class VehicleApprovalWorkflow
             ]);
         }
 
-        if (!ApprovalStage::isVehicleAssignmentStage((string) $booking->approval_stage)) {
+        if (!ApprovalStage::isVehicleAssignmentStage(
+            (string) $booking->approval_stage,
+            (bool) $booking->emergency_bypass,
+        )) {
             throw new HttpException(403, 'This action is unauthorized.');
         }
 

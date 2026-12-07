@@ -37,6 +37,8 @@ class User extends Authenticatable
         'role_id',
         'account_status',
         'must_change_password',
+        'two_factor_enabled',
+        'two_factor_secret',
         'is_deleted',
     ];
 
@@ -44,6 +46,7 @@ class User extends Authenticatable
         'password',
         'remember_token',
         'signature_path',
+        'two_factor_secret',
     ];
 
     protected $casts = [
@@ -52,6 +55,7 @@ class User extends Authenticatable
         'last_activity_at' => 'datetime',
         'password' => 'hashed',
         'must_change_password' => 'boolean',
+        'two_factor_enabled' => 'boolean',
         'is_deleted' => 'boolean',
         'optional_permissions' => 'array',
     ];
@@ -122,7 +126,7 @@ class User extends Authenticatable
     public function getProfilePhotoUrlAttribute(): ?string
     {
         return $this->profile_photo
-            ? url("/api/users/getProfilePhoto/{$this->user_id}")
+            ? "/api/users/getProfilePhoto/{$this->user_id}"
             : null;
     }
 
@@ -149,6 +153,8 @@ class User extends Authenticatable
                 'optional_permissions' => $this->optional_permissions ?? [],
                 'profile_photo_url' => $this->profile_photo_url,
                 'last_login_at' => $this->last_login_at,
+                'created_at' => $this->created_at,
+                'updated_at' => $this->updated_at,
                 'role' => $this->role ? [
                     'role_id' => $this->role->role_id,
                     'name' => $this->role->name,

@@ -88,7 +88,9 @@ class PermissionRulesTest extends TestCase
             'booking_management',
             'approval_management',
             'reports',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::EVENT_ADMIN)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -97,7 +99,9 @@ class PermissionRulesTest extends TestCase
             'booking_management',
             'approval_management',
             'reports',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::VEHICLE_ADMIN)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -107,7 +111,9 @@ class PermissionRulesTest extends TestCase
             'booking_management',
             'approval_management',
             'reports',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::ADMIN_APPROVALS)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -116,7 +122,9 @@ class PermissionRulesTest extends TestCase
             'booking_management',
             'approval_management',
             'reports',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::OIC_BUDGET)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -125,7 +133,9 @@ class PermissionRulesTest extends TestCase
             'event_management',
             'approval_management',
             'reports',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::DEAN_OFFICE_HEAD)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -134,7 +144,9 @@ class PermissionRulesTest extends TestCase
             'vehicle_management',
             'booking_management',
             'approval_management',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::FACULTY_STAFF)->visibleSidebarGroups());
 
         $this->assertEqualsCanonicalizing([
@@ -142,7 +154,9 @@ class PermissionRulesTest extends TestCase
             'event_management',
             'booking_management',
             'approval_management',
+            'system_history',
             'messenger',
+            'settings',
         ], $this->userFor(Role::STUDENT_REPUBLIC)->visibleSidebarGroups());
     }
 
@@ -357,6 +371,8 @@ class PermissionRulesTest extends TestCase
                     Permission::MESSENGER_VIEW,
                     Permission::REPORTS_VIEW,
                     Permission::REPORTS_VIEW_EVENT,
+                    Permission::SYSTEM_HISTORY_VIEW,
+                    Permission::SETTINGS_VIEW,
                 ]
             ),
             Role::VEHICLE_ADMIN => array_merge(
@@ -370,6 +386,8 @@ class PermissionRulesTest extends TestCase
                     Permission::MESSENGER_VIEW,
                     Permission::REPORTS_VIEW,
                     Permission::REPORTS_VIEW_VEHICLE,
+                    Permission::SYSTEM_HISTORY_VIEW,
+                    Permission::SETTINGS_VIEW,
                 ]
             ),
             Role::ADMIN_APPROVALS => [
@@ -385,6 +403,8 @@ class PermissionRulesTest extends TestCase
                 Permission::REPORTS_VIEW,
                 Permission::REPORTS_VIEW_EVENT,
                 Permission::REPORTS_VIEW_VEHICLE,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
             ],
             Role::OIC_BUDGET => [
                 Permission::DASHBOARD_VIEW,
@@ -394,6 +414,30 @@ class PermissionRulesTest extends TestCase
                 Permission::MESSENGER_VIEW,
                 Permission::REPORTS_VIEW,
                 Permission::REPORTS_VIEW_VEHICLE,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
+            ],
+            Role::ADVISER => [
+                Permission::DASHBOARD_VIEW,
+                Permission::EVENTS_VIEW,
+                Permission::EVENT_BOOKINGS_VIEW,
+                Permission::EVENT_APPROVALS_VIEW,
+                Permission::EVENT_APPROVALS_APPROVE,
+                Permission::MESSENGER_VIEW,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
+            ],
+            Role::VP_FINANCE => [
+                Permission::DASHBOARD_VIEW,
+                Permission::EVENTS_VIEW,
+                Permission::EVENT_BOOKINGS_VIEW,
+                Permission::EVENT_APPROVALS_VIEW,
+                Permission::EVENT_APPROVALS_APPROVE,
+                Permission::MESSENGER_VIEW,
+                Permission::REPORTS_VIEW,
+                Permission::REPORTS_VIEW_EVENT,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
             ],
             Role::DEAN_OFFICE_HEAD => array_merge(
                 $this->crud('users'),
@@ -407,6 +451,8 @@ class PermissionRulesTest extends TestCase
                     Permission::MESSENGER_VIEW,
                     Permission::REPORTS_VIEW,
                     Permission::REPORTS_VIEW_OFFICE,
+                    Permission::SYSTEM_HISTORY_VIEW,
+                    Permission::SETTINGS_VIEW,
                 ]
             ),
             Role::FACULTY_STAFF => [
@@ -423,6 +469,8 @@ class PermissionRulesTest extends TestCase
                 Permission::EVENT_APPROVALS_VIEW,
                 Permission::VEHICLE_APPROVALS_VIEW,
                 Permission::MESSENGER_VIEW,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
             ],
             Role::STUDENT_REPUBLIC => [
                 Permission::DASHBOARD_VIEW,
@@ -433,6 +481,8 @@ class PermissionRulesTest extends TestCase
                 Permission::EVENT_BOOKINGS_DELETE,
                 Permission::EVENT_APPROVALS_VIEW,
                 Permission::MESSENGER_VIEW,
+                Permission::SYSTEM_HISTORY_VIEW,
+                Permission::SETTINGS_VIEW,
             ],
         ];
     }

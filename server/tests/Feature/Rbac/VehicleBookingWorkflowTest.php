@@ -125,6 +125,56 @@ class VehicleBookingWorkflowTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_super_admin_emergency_vehicle_starts_with_admin_approvals(): void
+    {
+        $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload())
+            ->assertForbidden();
+
+        $this->giveSignature($this->users[Role::SUPER_ADMIN]);
+
+        $created = $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                'emergency_bypass' => true,
+                'requested_by' => 'Super Admin',
+                'email' => $this->users[Role::SUPER_ADMIN]->email,
+            ]))
+            ->assertCreated()
+            ->json('data');
+
+        $this->assertTrue($created['emergency_bypass']);
+        $this->assertSame(ApprovalStage::VEHICLE_APPROVAL, $created['approval_stage']);
+        $this->assertNotEmpty($created['requester_signature_path']);
+        $this->assertNull($created['vehicle_id']);
+        $this->assertNull($created['driver_id']);
+
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                'emergency_bypass' => true,
+                'purpose' => 'Ordinary trip',
+                'departure_time' => '13:00',
+                'expected_return_time' => '14:00',
+            ]))
+            ->assertCreated()
+            ->assertJsonPath('data.approval_stage', ApprovalStage::OFFICE_HEAD)
+            ->assertJsonPath('data.emergency_bypass', false);
+
+        $this->asRole(Role::VEHICLE_ADMIN)
+            ->putJson('/api/vehicle-bookings/updateStatus/' . $created['vehicle_booking_id'], [
+                'status' => 'approved',
+            ])
+            ->assertForbidden();
+
+        $this->asRole(Role::ADMIN_APPROVALS)
+            ->putJson('/api/vehicle-bookings/assign/' . $created['vehicle_booking_id'], [
+                'vehicle_id' => $this->vehicle->vehicle_id,
+                'driver_id' => $this->driver->driver_id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.vehicle_id', $this->vehicle->vehicle_id)
+            ->assertJsonPath('data.driver_id', $this->driver->driver_id);
+    }
+
     public function test_faculty_submit_ignores_spoofed_requester_and_stage(): void
     {
         $created = $this->asRole(Role::FACULTY_STAFF)

@@ -71,6 +71,19 @@ class VehicleBookingAttachmentController extends Controller
         return $this->file($request->user(), $vehicle_booking_id, $attachment_id, 'attachment');
     }
 
+    public function destroy(Request $request, int $vehicle_booking_id, int $attachment_id)
+    {
+        $booking = $this->editableBooking($request->user(), $vehicle_booking_id);
+        $attachment = $booking->attachments()->whereKey($attachment_id)->firstOrFail();
+
+        Storage::disk(self::DISK)->delete($attachment->stored_path);
+        $attachment->delete();
+
+        return response()->json([
+            'message' => 'Letter of request removed.',
+        ]);
+    }
+
     private function file(User $user, int $bookingId, int $attachmentId, string $disposition): StreamedResponse
     {
         $booking = $this->visibleBooking($user, $bookingId);

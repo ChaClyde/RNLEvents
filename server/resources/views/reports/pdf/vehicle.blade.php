@@ -1,6 +1,121 @@
 @extends('reports.pdf.layout')
 
 @section('content')
+    @php($document = $report['document'] ?? 'summary')
+    @if ($document === 'history')
+        <h2>Vehicle booking history</h2>
+        <table class="data">
+            <thead><tr><th>Ref</th><th>Requester</th><th>Department</th><th>Destination</th><th>Departure</th><th>Return</th><th>Passengers</th><th>Status</th></tr></thead>
+            <tbody>
+                @forelse ($report['bookings'] as $row)
+                    <tr>
+                        <td>{{ $row['vehicle_booking_id'] }}</td>
+                        <td>{{ $row['requested_by'] }}</td>
+                        <td>{{ $row['office'] }}</td>
+                        <td>{{ $row['destination'] }}</td>
+                        <td>{{ $row['travel_date'] }} {{ $row['departure_time'] }}</td>
+                        <td>{{ $row['expected_return_date'] }} {{ $row['expected_return_time'] }}</td>
+                        <td>{{ $row['passenger_count'] }}</td>
+                        <td>{{ ucfirst($row['status']) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8">No bookings for the selected filters.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @elseif ($document === 'destination')
+        <h2>Trip destination report</h2>
+        <table class="data">
+            <thead><tr><th>Destination</th><th>Trips</th><th>Departments</th><th>Period</th><th>Passengers</th><th>Distance</th></tr></thead>
+            <tbody>
+                @forelse ($report['destinations'] as $row)
+                    <tr>
+                        <td>{{ $row['destination'] }}</td>
+                        <td>{{ $row['trips'] }}</td>
+                        <td>{{ $row['departments'] }}</td>
+                        <td>{{ $row['top_period'] }}</td>
+                        <td>{{ $row['passengers'] }}</td>
+                        <td>Not recorded</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6">No destinations for the selected filters.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @elseif ($document === 'department')
+        <h2>Department transportation report</h2>
+        <table class="data">
+            <thead><tr><th>Department</th><th>Total</th><th>Approved</th><th>Pending</th><th>Rejected</th><th>Cancelled</th><th>Passengers</th><th>Destinations</th></tr></thead>
+            <tbody>
+                @forelse ($report['offices'] as $row)
+                    <tr>
+                        <td>{{ $row['office_name'] }}</td>
+                        <td>{{ $row['total'] }}</td>
+                        <td>{{ $row['approved'] }}</td>
+                        <td>{{ $row['pending'] }}</td>
+                        <td>{{ $row['rejected'] }}</td>
+                        <td>{{ $row['cancelled'] }}</td>
+                        <td>{{ $row['passengers'] ?? 0 }}</td>
+                        <td>{{ $row['top_destinations'] ?? '—' }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8">No department totals for the selected filters.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @elseif ($document === 'assignment')
+        <h2>Vehicle assignment history</h2>
+        <table class="data">
+            <thead><tr><th>Vehicle</th><th>Booking</th><th>Driver</th><th>Department</th><th>Destination</th><th>Assigned</th></tr></thead>
+            <tbody>
+                @forelse ($report['assignments'] as $row)
+                    <tr>
+                        <td>{{ $row['vehicle'] }}</td>
+                        <td>{{ $row['vehicle_booking_id'] }}</td>
+                        <td>{{ $row['driver'] }}</td>
+                        <td>{{ $row['office'] }}</td>
+                        <td>{{ $row['destination'] }}</td>
+                        <td>{{ $row['assigned_at'] }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="6">No assignments for the selected filters.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @elseif ($document === 'approval')
+        <h2>Vehicle approval report</h2>
+        <table class="data">
+            <thead><tr><th>Booking</th><th>Stage</th><th>Approver</th><th>Decision</th><th>Date</th><th>Reason</th><th>Days</th><th>Status</th></tr></thead>
+            <tbody>
+                @forelse ($report['approvals'] as $row)
+                    <tr>
+                        <td>{{ $row['vehicle_booking_id'] }}</td>
+                        <td>{{ $row['stage'] }}</td>
+                        <td>{{ $row['approver'] }}</td>
+                        <td>{{ $row['decision'] }}</td>
+                        <td>{{ $row['decided_at'] }}</td>
+                        <td>{{ $row['rejection_reason'] ?: '—' }}</td>
+                        <td>{{ $row['processing_days'] ?? '—' }}</td>
+                        <td>{{ ucfirst($row['status']) }}</td>
+                    </tr>
+                @empty
+                    <tr><td colspan="8">No approval records for the selected filters.</td></tr>
+                @endforelse
+            </tbody>
+        </table>
+    @elseif ($document === 'performance')
+        <h2>Trip performance</h2>
+        <p class="muted">Completed trips are counted only when a completion record exists. FilSched does not store trip completion, odometer readings, or actual departure and return times.</p>
+        <table class="data">
+            <tbody>
+                <tr><td>Completed trips</td><td>Not recorded</td></tr>
+                <tr><td>Scheduled approved trips</td><td>{{ $report['performance']['scheduled_trips'] ?? 0 }}</td></tr>
+                <tr><td>Total distance</td><td>Not recorded</td></tr>
+                <tr><td>Average distance</td><td>Not recorded</td></tr>
+                <tr><td>Scheduled versus actual times</td><td>Not recorded</td></tr>
+            </tbody>
+        </table>
+    @else
     <h2>Office-based reports</h2>
     <table class="data">
         <thead>
@@ -156,4 +271,5 @@
             @endforelse
         </tbody>
     </table>
+    @endif
 @endsection

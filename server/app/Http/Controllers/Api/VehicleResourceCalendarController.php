@@ -113,7 +113,7 @@ class VehicleResourceCalendarController extends Controller
         return VehicleBooking::query()
             ->with(['office:office_id,office_name', 'vehicle:vehicle_id,vehicle_name', 'driver:driver_id,driver_name'])
             ->where('is_deleted', false)
-            ->whereIn('status', ['pending', 'approved'])
+            ->whereIn('status', ['pending', 'approved', 'returned'])
             ->where($column, $id)
             ->whereDate('travel_date', '<=', $end->toDateString())
             ->whereDate('expected_return_date', '>=', $start->toDateString())

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\EventBooking;
+use App\Models\Role;
+use App\Models\User;
 use App\Models\VehicleBooking;
 use App\Permissions\Permission;
 use Illuminate\Database\Eloquent\Builder;
@@ -23,7 +25,8 @@ class BookingHistoryController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $module = $filters['module'] ?? 'events';
+        $access = $this->historyAccess($request->user());
+        $module = $filters['module'] ?? ($access['events'] ? 'events' : 'vehicles');
         $perPage = (int) ($filters['per_page'] ?? 10);
 
         $paginator = $module === 'vehicles'
@@ -37,6 +40,7 @@ class BookingHistoryController extends Controller
                     ? $this->vehicleRow($row)
                     : $this->eventRow($row)
             )->values(),
+            'access' => $access,
             'summary' => [
                 'events_approved' => $this->events([])->where('tbl_event_bookings.status', 'approved')->count(),
                 'events_rejected' => $this->events([])->where('tbl_event_bookings.status', 'rejected')->count(),
@@ -76,6 +80,13 @@ class BookingHistoryController extends Controller
             ]);
 
         $this->applyStatus($query, 'tbl_event_bookings.status', $filters);
+        $this->limitByRole(
+            $query,
+            'tbl_event_bookings',
+            'tbl_event_booking_approvals',
+            'event_booking_id',
+            'events',
+        );
         $this->applySearch($query, $filters, [
             'tbl_event_bookings.purpose',
             'tbl_event_bookings.requested_by',
@@ -115,6 +126,13 @@ class BookingHistoryController extends Controller
             ]);
 
         $this->applyStatus($query, 'tbl_vehicle_bookings.status', $filters);
+        $this->limitByRole(
+            $query,
+            'tbl_vehicle_bookings',
+            'tbl_vehicle_booking_approvals',
+            'vehicle_booking_id',
+            'vehicles',
+        );
         $this->applySearch($query, $filters, [
             'tbl_vehicle_bookings.purpose',
             'tbl_vehicle_bookings.requested_by',
@@ -132,6 +150,58 @@ class BookingHistoryController extends Controller
     /**
      * @param  array<string, mixed>  $filters
      */
+    /**
+     * @return array{events: bool, vehicles: bool, mode: string}
+     */
+    private function historyAccess(?User $user): array
+    {
+        $user?->loadMissing('role');
+
+        return match ($user?->role?->slug) {
+            Role::SUPER_ADMIN => ['events' => true, 'vehicles' => true, 'mode' => 'overall'],
+            Role::FACULTY_STAFF => ['events' => true, 'vehicles' => true, 'mode' => 'booking'],
+            Role::STUDENT_REPUBLIC => ['events' => true, 'vehicles' => false, 'mode' => 'booking'],
+            Role::DEAN_OFFICE_HEAD, Role::ADMIN_APPROVALS => ['events' => true, 'vehicles' => true, 'mode' => 'approval'],
+            Role::EVENT_ADMIN => ['events' => true, 'vehicles' => false, 'mode' => 'approval'],
+            Role::VEHICLE_ADMIN, Role::OIC_BUDGET => ['events' => false, 'vehicles' => true, 'mode' => 'approval'],
+            default => ['events' => false, 'vehicles' => false, 'mode' => 'none'],
+        };
+    }
+
+    private function limitByRole(
+        Builder $query,
+        string $bookingTable,
+        string $approvalTable,
+        string $bookingKey,
+        string $module,
+    ): void {
+        $user = request()->user();
+        $access = $this->historyAccess($user instanceof User ? $user : null);
+
+        if (!$access[$module]) {
+            $query->whereRaw('1 = 0');
+
+            return;
+        }
+
+        if ($access['mode'] === 'overall' || !$user instanceof User) {
+            return;
+        }
+
+        if ($access['mode'] === 'booking') {
+            $query->where("{$bookingTable}.requested_by_user_id", $user->user_id);
+
+            return;
+        }
+
+        $query->whereExists(function ($exists) use ($approvalTable, $bookingTable, $bookingKey, $user) {
+            $exists->selectRaw('1')
+                ->from($approvalTable)
+                ->whereColumn("{$approvalTable}.{$bookingKey}", "{$bookingTable}.{$bookingKey}")
+                ->where("{$approvalTable}.approver_user_id", $user->user_id);
+        });
+    }
+
     private function applyStatus(Builder $query, string $column, array $filters): void
     {
         if (!empty($filters['status'])) {

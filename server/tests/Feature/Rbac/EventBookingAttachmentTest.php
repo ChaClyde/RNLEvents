@@ -65,8 +65,10 @@ class EventBookingAttachmentTest extends TestCase
             Role::FACULTY_STAFF,
             Role::STUDENT_REPUBLIC,
             Role::DEAN_OFFICE_HEAD,
+            Role::ADVISER,
             Role::EVENT_ADMIN,
             Role::ADMIN_APPROVALS,
+            Role::VP_FINANCE,
             Role::SUPER_ADMIN,
             Role::VEHICLE_ADMIN,
         ] as $slug) {
@@ -203,6 +205,7 @@ class EventBookingAttachmentTest extends TestCase
             Role::DEAN_OFFICE_HEAD,
             Role::EVENT_ADMIN,
             Role::ADMIN_APPROVALS,
+            Role::VP_FINANCE,
             Role::SUPER_ADMIN,
         ];
 
@@ -267,6 +270,13 @@ class EventBookingAttachmentTest extends TestCase
         $this->asRole(Role::VEHICLE_ADMIN)
             ->get('/api/event-bookings/'.$booking->event_booking_id.'/attachments/'.$attachment->attachment_id.'/preview')
             ->assertForbidden();
+
+        $studentBooking = $this->makeBooking($this->users[Role::STUDENT_REPUBLIC]);
+        $studentLetter = $this->storeLetter($studentBooking, Role::STUDENT_REPUBLIC);
+
+        $this->asRole(Role::ADVISER)
+            ->get('/api/event-bookings/'.$studentBooking->event_booking_id.'/attachments/'.$studentLetter->attachment_id.'/preview')
+            ->assertOk();
     }
 
     private function storeLetter(EventBooking $booking, string $slug): EventBookingAttachment

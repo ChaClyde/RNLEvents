@@ -168,6 +168,40 @@ final class VehicleUseSchedule
     /**
      * @return list<array{id: string, label: string, quantity: float, unit_amount: float, removable: bool}>
      */
+    public static function outsideRoxas(string $destination): bool
+    {
+        $row = self::find($destination);
+
+        return $row !== null && $row['within_capiz'] === false;
+    }
+
+    public static function vehicleFamily(?string $name): string
+    {
+        $name = self::normalize((string) $name);
+
+        return match (true) {
+            str_contains($name, 'hiace') || str_contains($name, 'hi ace') => 'hiace',
+            str_contains($name, 'commuter') => 'commuter',
+            str_contains($name, 'frontier') => 'frontier',
+            str_contains($name, 'canter') => 'canter',
+            default => 'other',
+        };
+    }
+
+    public static function outsideSeats(?string $name): ?int
+    {
+        return match (self::vehicleFamily($name)) {
+            'hiace' => 14,
+            'commuter' => 12,
+            default => null,
+        };
+    }
+
+    public static function allowsOutsideRoxas(?string $name): bool
+    {
+        return self::outsideSeats($name) !== null;
+    }
+
     public static function chargeLines(
         string $destination,
         string $travelDate,
@@ -175,78 +209,73 @@ final class VehicleUseSchedule
         int $passengers,
         string $departureTime = '08:00',
         string $returnTime = '17:00',
+        ?string $vehicleName = null,
     ): array {
         $row = self::find($destination);
-        $meal = self::mealQuote($destination, $travelDate, $returnDate, $departureTime, $returnTime);
 
-        if ($row === null || $meal === null) {
+        if ($row === null) {
             return [];
         }
 
-        $lines = [];
-        $days = $meal['meal_count'];
         $passengers = max(1, $passengers);
+        $lines = [];
 
-        if ($row['basis'] === 'per_person') {
+        if ($row['within_capiz'] === false) {
+            $seats = self::outsideSeats($vehicleName);
+            $seatText = $seats === null
+                ? 'A Hi-Ace has 14 seats and a Commuter has 12 seats.'
+                : 'This vehicle has '.$seats.' seats.';
+
             $lines[] = [
-                'id' => 'passenger_fare',
-                'label' => 'Fare per person · '.$row['name'],
-                'detail' => self::lineDetail('passenger_fare'),
+                'id' => 'vehicle_charge',
+                'label' => 'Vehicle charge',
+                'detail' => 'Outside Roxas is charged for every seat, whether or not they are all used. '.$seatText.' The total is ₱7,000.00.',
+                'basis' => 'full_seats',
+                'quantity' => 1,
+                'unit_amount' => 7000.0,
+                'seats' => $seats,
+                'removable' => false,
+            ];
+        } elseif ($row['basis'] === 'per_person' && $row['fare'] !== null) {
+            $lines[] = [
+                'id' => 'vehicle_charge',
+                'label' => 'Vehicle charge',
+                'detail' => 'Within Roxas the vehicle is charged once for each passenger.',
+                'basis' => 'per_person',
                 'quantity' => $passengers,
                 'unit_amount' => (float) $row['fare'],
                 'removable' => false,
             ];
-        } elseif ($row['basis'] === 'whole_day') {
+        }
+
+        $nights = self::overnightNights($travelDate, $returnDate);
+        if ($nights > 0) {
             $lines[] = [
-                'id' => 'fuel',
-                'label' => 'Fuel · Roxas City and around',
-                'detail' => self::lineDetail('fuel'),
-                'quantity' => $days,
-                'unit_amount' => 400.0,
-                'removable' => false,
-            ];
-            $lines[] = [
-                'id' => 'wear_tear',
-                'label' => 'Wear and tear · Roxas City and around',
-                'detail' => self::lineDetail('wear_tear'),
-                'quantity' => $days,
-                'unit_amount' => 300.0,
-                'removable' => false,
-            ];
-        } else {
-            $lines[] = [
-                'id' => 'fuel_only',
-                'label' => 'Vigil service · fuel only',
-                'detail' => self::lineDetail('fuel_only'),
-                'quantity' => 1,
-                'unit_amount' => 0.0,
+                'id' => 'overnight',
+                'label' => 'Overnight',
+                'detail' => 'Overnight adds ₱1,000 for each night the vehicle is out.',
+                'quantity' => $nights,
+                'unit_amount' => 1000.0,
                 'removable' => false,
             ];
         }
 
-        $mealNames = array_map(fn (array $item) => $item['name'], $meal['meals']);
-        $lines[] = [
-            'id' => 'driver_meal',
-            'label' => "Driver's meal allowance",
-            'detail' => self::lineDetail('driver_meal'),
-            'quantity' => $meal['meal_count'],
-            'unit_amount' => $meal['meal_rate'],
-            'meal_rate' => $meal['meal_rate'],
-            'day_count' => $meal['day_count'],
-            'meal_breakdown' => $meal['meals'],
-            'meal_names' => $mealNames,
-            'removable' => false,
-        ];
-
         return $lines;
+    }
+
+    public static function overnightNights(string $travelDate, string $returnDate): int
+    {
+        return max(0, self::days($travelDate, $returnDate) - 1);
     }
 
     public static function lineDetail(string $id): string
     {
         return match ($id) {
             'passenger_fare' => 'Passenger fare from the October 1, 2025 computation sheet. It is charged once for each passenger.',
-            'fuel' => 'Fuel for a trip that stays in Roxas City and around. The sheet charges ₱400 for the whole vehicle on each travel day, not for each passenger.',
-            'wear_tear' => 'Wear and tear for a trip that stays in Roxas City and around. The sheet charges ₱300 for the whole vehicle on each travel day. Fuel and wear and tear together are ₱700 for the whole day.',
+            'fuel' => 'Default fuel is ₱400 for the whole vehicle on each travel day. This applies to every destination, inside and outside Roxas City. Vehicle Admin and Admin Approvals can change it. Later steps cannot.',
+            'wear_tear' => 'Default wear and tear is ₱300 for the whole vehicle on each travel day. This applies to every destination, inside and outside Roxas City. Vehicle Admin and Admin Approvals can change it. Later steps cannot.',
+            'fuel_open' => 'Default fuel is ₱400 for the whole vehicle on each travel day. Vehicle Admin and Admin Approvals can change it.',
+            'wear_open' => 'Default wear and tear is ₱300 for the whole vehicle on each travel day. Vehicle Admin and Admin Approvals can change it.',
             'fuel_only' => 'Vigil service is marked Fuel Only on the sheet. No peso amount is printed, so this line starts at zero until Vehicle Admin or Admin Approvals enters the fuel cost.',
             'driver_meal' => 'Driver\'s meal allowance, paid directly to the driver. Within Capiz is ₱200 per meal. Outside Capiz is ₱300 per meal. Breakfast is counted at 7:00 AM, lunch at 12:00 PM, and dinner at 6:00 PM when the trip covers that time.',
             default => 'Additional charge. This amount is not printed on the October 1, 2025 fare sheet.',
@@ -254,9 +283,50 @@ final class VehicleUseSchedule
     }
 
     /**
+     * Who last changed this line, and the amount it replaced.
+     */
+    public static function changeNote(array $line): ?string
+    {
+        if (empty($line['edited_by_name'])) {
+            return null;
+        }
+
+        $when = !empty($line['edited_at'])
+            ? Carbon::parse($line['edited_at'])->format('M j, Y g:i A')
+            : 'time not recorded';
+        $note = 'Edited by '.$line['edited_by_name'].' on '.$when.'.';
+
+        if (!empty($line['previous_label']) && (string) $line['previous_label'] !== (string) ($line['label'] ?? '')) {
+            $note .= ' Previous name: '.$line['previous_label'].'.';
+        }
+
+        if (isset($line['previous_amount']) && $line['previous_amount'] !== '' && $line['previous_amount'] !== null) {
+            $note .= ' Previous amount: ₱'.number_format((float) $line['previous_amount'], 2).'.';
+        } elseif (isset($line['previous_unit_amount']) && $line['previous_unit_amount'] !== '' && $line['previous_unit_amount'] !== null) {
+            $note .= ' Previous price: ₱'.number_format((float) $line['previous_unit_amount'], 2).'.';
+        }
+
+        return $note;
+    }
+
+    /**
      * @return list<string>
      */
     public static function presentLine(array $line): array
+    {
+        $rows = self::describeStoredLine($line);
+        $note = self::changeNote($line);
+        if ($note !== null) {
+            $rows[] = $note;
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function describeStoredLine(array $line): array
     {
         $money = fn ($amount) => '₱'.number_format((float) $amount, 2);
         $quantity = (float) ($line['quantity'] ?? 0);
@@ -264,16 +334,58 @@ final class VehicleUseSchedule
         $total = self::lineTotal($line);
         $id = (string) ($line['id'] ?? '');
 
-        if ($id === 'passenger_fare') {
+        if ($id === 'vehicle_charge' || $id === 'passenger_fare') {
+            $fullSeats = ($line['basis'] ?? null) === 'full_seats'
+                || ($id === 'vehicle_charge'
+                    && ($line['basis'] ?? null) !== 'per_person'
+                    && abs($unit - 7000) < 0.01
+                    && abs($quantity - 1) < 0.01);
+
+            if ($fullSeats) {
+                $seats = $line['seats'] ?? null;
+                $seatText = $seats
+                    ? 'This vehicle has '.$seats.' seats.'
+                    : 'A Hi-Ace has 14 seats and a Commuter has 12 seats.';
+
+                return [
+                    'Outside Roxas is charged for every seat, whether or not they are all used.',
+                    $seatText,
+                    'Total: '.$money($total),
+                ];
+            }
+
             return [
-                'Fare per person: '.$money($unit),
+                'Charge per person: '.$money($unit),
                 'Number of passengers: '.rtrim(rtrim(number_format($quantity, 2), '0'), '.'),
                 'Total: '.$money($total),
             ];
         }
 
+        if ($id === 'overnight') {
+            $nights = rtrim(rtrim(number_format($quantity, 2), '0'), '.');
+
+            return [
+                'Overnight: '.$money($unit).' per night',
+                'Nights: '.$nights,
+                'Total: '.$money($total),
+            ];
+        }
+
+        if ($id === 'fuel' || $id === 'wear_tear') {
+            $name = $id === 'fuel' ? 'Fuel' : 'Wear and tear';
+            $default = (float) ($line['default_unit_amount'] ?? ($id === 'fuel' ? 400 : 300));
+
+            return [
+                $name.': '.$money($unit).' for the whole vehicle',
+                'Default: '.$money($default).' per travel day, for every destination',
+                'Travel days: '.rtrim(rtrim(number_format($quantity, 2), '0'), '.'),
+                'Total: '.$money($total),
+            ];
+        }
+
         if ($id === 'driver_meal') {
-            $rate = (float) ($line['meal_rate'] ?? $unit);
+            $storedRate = (float) ($line['meal_rate'] ?? $unit);
+            $rate = abs($storedRate - $unit) > 0.001 ? $unit : $storedRate;
             $meals = is_array($line['meal_breakdown'] ?? null) ? $line['meal_breakdown'] : [];
             $rows = ['Rate: '.$money($rate).' per meal'];
 
@@ -352,11 +464,11 @@ final class VehicleUseSchedule
 
         return match (true) {
             str_contains($name, 'urvan') => 'Official seating: 14 passengers.',
-            str_contains($name, 'hiace'), str_contains($name, 'hi ace') => 'Official seating: 12 passengers.',
+            str_contains($name, 'hiace'), str_contains($name, 'hi ace') => 'Official seating: 14 passengers.',
             str_contains($name, 'crosswind') => 'Official seating: 8 passengers.',
             str_contains($name, 'canter') => 'Official seating: 3 passengers plus 11 in the back.',
             str_contains($name, 'frontier') => 'Official seating: 4 passengers plus 5 in the back.',
-            str_contains($name, 'commuter') => 'Official seating: 14 passengers.',
+            str_contains($name, 'commuter') => 'Official seating: 12 passengers.',
             default => null,
         };
     }

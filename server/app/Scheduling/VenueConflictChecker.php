@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 class VenueConflictChecker
 {
     // Bookings in these statuses hold the venue
-    public const HOLDING_STATUSES = ['pending', 'approved'];
+    public const HOLDING_STATUSES = ['pending', 'approved', 'returned'];
 
     // Hours the venue can be booked (used for "free times")
     public const OPEN_TIME = '06:00';
