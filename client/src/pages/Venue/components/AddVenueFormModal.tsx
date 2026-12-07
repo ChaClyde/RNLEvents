@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import VenueMaintenanceService from "../../../services/VenueMaintenanceService";
 import VenueService from "../../../services/VenueService";
 import type { VenueResource } from "../../../interfaces/VenueColumns";
 
@@ -427,27 +428,20 @@ const AddVenueFormModal = ({
       const response = await VenueService.storeVenue(formData);
 
       if (response.status === 200 || response.status === 201) {
-        // ------------------------------------------------------------
-        // SCHEDULED MAINTENANCE
-        // Assumptions (adjust to match VenueMaintenanceSection):
-        //   - the new venue id is in data.data.venue_id or data.venue.venue_id
-        //   - VenueService.storeMaintenance(venueId, payload) exists
-        //   - payload fields: title, start_date, end_date, notes
-        // ------------------------------------------------------------
         let maintenanceFailed = 0;
 
         if (maintenance.length > 0) {
-          const newVenueId: number | undefined =
-            response.data?.data?.venue_id ?? response.data?.venue?.venue_id;
+          const newVenueId: number | undefined = response.data?.data?.venue_id;
 
           if (newVenueId) {
             for (const item of maintenance) {
               try {
-                await VenueService.storeMaintenance(newVenueId, {
-                  title: item.title.trim(),
-                  start_date: item.start_date,
-                  end_date: item.end_date,
+                await VenueMaintenanceService.storeMaintenance({
+                  venue_id: newVenueId,
+                  reason: item.title.trim(),
                   notes: item.notes.trim() || null,
+                  date_start: item.start_date,
+                  date_end: item.end_date,
                 });
               } catch (maintenanceError) {
                 console.error("Maintenance save failed:", maintenanceError);

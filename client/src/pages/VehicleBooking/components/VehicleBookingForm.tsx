@@ -618,10 +618,11 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
   const [conflict, setConflict] = useState<string[] | null>(null);
 
   useEffect(() => {
-    if (initialData?.office_id || !user?.office_id) return;
+    const officeId = user?.office_id;
+    if (initialData?.office_id || officeId == null) return;
 
     setForm((previous) =>
-      previous.office_id ? previous : { ...previous, office_id: user.office_id },
+      previous.office_id ? previous : { ...previous, office_id: officeId },
     );
   }, [initialData?.office_id, user?.office_id]);
 

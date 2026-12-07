@@ -15,7 +15,6 @@ import DriverMainPage from "../pages/Driver/DriverMainPage";
 import TrashBinMainPage from "../pages/TrashBin/TrashBinMainPage";
 import UserMainPage from "../pages/User/UserMainPage";
 import LoginPage from "../pages/Login/LoginPage";
-import PlaceholderPage from "../pages/Placeholder/PlaceholderPage";
 import SettingsPage from "../pages/Settings/SettingsPage";
 import ProfilePage from "../pages/Profile/ProfilePage";
 import DashboardMainPage from "../pages/Dashboard/DashboardMainPage";
@@ -32,15 +31,6 @@ import AuditLogsPage from "../pages/AuditLogs/AuditLogsPage";
 
 import RequirePermission from "./RequirePermission";
 import { GuestRoute, RequireAuth } from "./RequireAuth";
-
-import { usePermissions } from "../hooks/usePermissions";
-
-// Wrapper for Vehicle Booking permissions
-const VehicleBookingRoute = () => {
-  const { grantedAbilities } = usePermissions();
-
-  return <VehicleBookingMainPage permissions={grantedAbilities} />;
-};
 
 const AppRoutes = () => {
   return (
@@ -85,7 +75,7 @@ const AppRoutes = () => {
             {/* Booking Management */}
             <Route path="/event-bookings" element={<EventBookingMainPage />} />
 
-            <Route path="/vehicle-bookings" element={<VehicleBookingRoute />} />
+            <Route path="/vehicle-bookings" element={<VehicleBookingMainPage />} />
 
             {/* Approvals */}
             <Route

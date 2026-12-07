@@ -256,7 +256,7 @@ export const isAllowedBookingDate = (date: string, today: string): boolean => {
   return day >= earliestBookingDate(now);
 };
 
-export const bookingDateError = (date: string, today: string): string =>
+export const bookingDateError = (date: string, _today: string): string =>
   date.slice(0, 10) < HISTORY_START ? HISTORY_MESSAGE : ADVANCE_BOOKING_MESSAGE;
 
 export const validateSchedule = (
@@ -270,7 +270,9 @@ export const validateSchedule = (
     if (s.customDates.length === 0) {
       errors.schedule = "Add at least one date.";
     } else {
-      const blocked = s.customDates.find((d) => !isAllowedBookingDate(d, today));
+      const blocked = s.customDates.find(
+        (d) => !isAllowedBookingDate(d, today),
+      );
       if (blocked) errors.schedule = bookingDateError(blocked, today);
     }
   } else {

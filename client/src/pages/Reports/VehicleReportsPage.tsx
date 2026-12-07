@@ -114,7 +114,8 @@ const emptyFilters: VehicleReportFilters = {
 type VehicleReportMode = "bookings" | "driver" | "usage";
 
 const VehicleReportsPage = ({ mode = "bookings" }: { mode?: VehicleReportMode }) => {
-  const fixedReport = mode === "driver" ? "driver" : mode === "usage" ? "usage" : null;
+  const fixedReport: "driver" | "usage" | null =
+    mode === "driver" ? "driver" : mode === "usage" ? "usage" : null;
   const startingFilters: VehicleReportFilters = {
     ...emptyFilters,
     report: fixedReport ?? "daily",
@@ -224,7 +225,7 @@ const VehicleReportsPage = ({ mode = "bookings" }: { mode?: VehicleReportMode })
 
   const applyPeriod = (kind: PeriodKind, day: string, source = filters) => {
     const dated = periodRange(kind, day);
-    const next = {
+    const next: VehicleReportFilters = {
       ...source,
       report: fixedReport ?? kind,
       start_date: dated.start,
@@ -313,24 +314,6 @@ const VehicleReportsPage = ({ mode = "bookings" }: { mode?: VehicleReportMode })
     );
     return rows;
   }, [offices, groupSort]);
-  const sortedVehicles = useMemo(() => {
-    const rows = [...(utilization?.trips_per_vehicle ?? [])];
-    rows.sort((left, right) =>
-      groupSort === "name"
-        ? left.label.localeCompare(right.label)
-        : right.value - left.value || left.label.localeCompare(right.label),
-    );
-    return rows;
-  }, [utilization, groupSort]);
-  const sortedDrivers = useMemo(() => {
-    const rows = [...(drivers?.assignments ?? [])];
-    rows.sort((left, right) =>
-      groupSort === "name"
-        ? left.label.localeCompare(right.label)
-        : right.value - left.value || left.label.localeCompare(right.label),
-    );
-    return rows;
-  }, [drivers, groupSort]);
   const topOffice = [...offices].sort((left, right) => right.total - left.total)[0];
   const topVehicle = utilization?.most_frequent?.[0];
   const topDriver = drivers?.assignments?.[0];
@@ -823,11 +806,11 @@ const VehicleReportsPage = ({ mode = "bookings" }: { mode?: VehicleReportMode })
               setAnchor(day);
               setPeriodKind("daily");
               const range = periodRange("daily", day);
-              const next = {
+              const next: VehicleReportFilters = {
                 ...emptyFilters,
                 start_date: range.start,
                 end_date: range.end,
-                report: fixedReport ?? ("daily" as const),
+                report: fixedReport ?? "daily",
               };
               setFilters(next);
               setApplied(next);
@@ -1700,34 +1683,5 @@ const VehicleReportsPage = ({ mode = "bookings" }: { mode?: VehicleReportMode })
     </div>
   );
 };
-
-const RankedList = ({
-  title,
-  rows,
-}: {
-  title: string;
-  rows: { label: string; value: number }[];
-}) => (
-  <section className={cardClass}>
-    <h2 className={cardTitleClass}>{title}</h2>
-    {rows.length === 0 ? (
-      <p className={emptyClass}>No records for the selected filters.</p>
-    ) : (
-      <ul className="mt-4 divide-y divide-[#E5E8EF]">
-        {rows.map((row) => (
-          <li
-            key={row.label}
-            className="flex items-center justify-between py-2.5 text-sm"
-          >
-            <span className="text-[#1B3A80]">{row.label}</span>
-            <span className="rounded-full bg-[#E3EBFF] px-2.5 py-0.5 text-xs font-bold text-[#1B3A80]">
-              {row.value}
-            </span>
-          </li>
-        ))}
-      </ul>
-    )}
-  </section>
-);
 
 export default VehicleReportsPage;

@@ -85,23 +85,15 @@ const EventBookingDelete = ({
 
   if (!isOpen || !booking) return null;
 
-  /*
-   * ASSUMPTION: optional fields that may not exist on EventBookingColumns.
-   * Rows only render when a value is present; rename to match your type.
-   */
-  const extra = booking as EventBookingColumns & Record<string, any>;
-  const venue = booking.venue as
-    | (NonNullable<typeof booking.venue> & Record<string, any>)
-    | undefined;
+  const venue = booking.venue;
 
   const holdsSchedule =
     booking.status === "pending" || booking.status === "approved";
 
   const schedule = getScheduleSummary(booking);
 
-  const office: string | undefined =
-    extra.office?.office_name ?? extra.office?.office ?? extra.office_name;
-  const attendees: number | undefined = extra.expected_attendees;
+  const office = booking.office?.office_name;
+  const attachmentName = booking.attachments?.[0]?.original_filename;
 
   return (
     <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
@@ -165,8 +157,8 @@ const EventBookingDelete = ({
             {booking.purpose}
           </h2>
 
-          {extra.description && (
-            <p className={`mt-1 text-sm ${MUTED}`}>{extra.description}</p>
+          {booking.description && (
+            <p className={`mt-1 text-sm ${MUTED}`}>{booking.description}</p>
           )}
         </div>
 
@@ -187,14 +179,12 @@ const EventBookingDelete = ({
                 <InfoRow label="Location">{venue.location}</InfoRow>
               )}
 
-              {attendees !== undefined && (
-                <InfoRow label="Expected attendees">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users size={14} className="text-[#2E5A99]" />
-                    {Number(attendees).toLocaleString()} persons
-                  </span>
-                </InfoRow>
-              )}
+              <InfoRow label="Expected attendees">
+                <span className="inline-flex items-center gap-1.5">
+                  <Users size={14} className="text-[#2E5A99]" />
+                  {Number(booking.expected_attendees).toLocaleString()} persons
+                </span>
+              </InfoRow>
             </div>
           </div>
 
@@ -218,11 +208,11 @@ const EventBookingDelete = ({
                 </InfoRow>
               )}
 
-              {extra.attachment_name && (
+              {attachmentName && (
                 <InfoRow label="Attachment">
                   <span className="inline-flex items-center gap-1.5 break-all">
                     <FileText size={14} className="shrink-0 text-[#2E5A99]" />
-                    {extra.attachment_name}
+                    {attachmentName}
                   </span>
                 </InfoRow>
               )}
