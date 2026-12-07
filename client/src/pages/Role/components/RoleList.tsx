@@ -6,11 +6,13 @@ import {
   Lock,
   Pencil,
   Plus,
+  Power,
+  RefreshCw,
   Search,
   Shield,
+  ShieldCheck,
   Trash2,
   Users,
-  Power,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -33,6 +35,18 @@ type RoleResponse = {
 };
 
 const ITEMS_PER_PAGE = 10;
+
+// Palette taken from the top header / dashboard banner
+const GRADIENT = "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
+
+const FIELD =
+  "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
+
+const PAGE_BUTTON =
+  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
+
+const ROW_BUTTON =
+  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
 
 const RoleList: React.FC<RoleListProps> = ({
   refreshKey,
@@ -168,7 +182,7 @@ const RoleList: React.FC<RoleListProps> = ({
     return roles.filter((role) => {
       const matchesSearch =
         !normalizedSearch ||
-        [role.name, role.slug, role.description ?? ""].some((value) =>
+        [String(role.role_id), role.name, role.slug, role.description ?? ""].some((value) =>
           value.toLowerCase().includes(normalizedSearch),
         );
 
@@ -245,8 +259,10 @@ const RoleList: React.FC<RoleListProps> = ({
 
     autoTable(doc, {
       startY: 69,
-      head: [["Role Name", "Slug", "Description", "Type", "Status", "Users"]],
-      body: filteredRoles.map((role) => [
+      head: [["No.", "Role ID", "Role Name", "Slug", "Description", "Type", "Status", "Users"]],
+      body: filteredRoles.map((role, index) => [
+        String(index + 1),
+        String(role.role_id),
         role.name,
         role.slug,
         role.description || "No description",
@@ -260,7 +276,7 @@ const RoleList: React.FC<RoleListProps> = ({
       },
       headStyles: {
         fontStyle: "bold",
-        fillColor: [29, 78, 216], // FCU primary blue
+        fillColor: [46, 90, 153], // header blue #2E5A99
         textColor: [255, 255, 255],
       },
     });
@@ -269,110 +285,105 @@ const RoleList: React.FC<RoleListProps> = ({
   };
 
   // ==========================================
-  // LOADING
-  // ==========================================
-
-  if (loading) {
-    return (
-      <div className="flex min-h-[300px] items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
-
-  // ==========================================
   // MAIN UI
   // ==========================================
 
   return (
     <div className="space-y-6">
-      {/* HEADER */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+      {/* BANNER (same as the dashboard banner) */}
+      <header
+        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{
+          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+        }}
+      >
         <div>
-          <h2 className="text-xl font-bold text-ink">Role Management</h2>
-
-          <p className="mt-1 text-sm text-muted">
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+            FilSched
+          </p>
+          <h1 className="text-[32px] font-bold leading-[1.15]">
+            Role Management
+          </h1>
+          <p className="text-lg leading-tight text-white">
             Manage system roles and their assigned users.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportPDF}
-            disabled={filteredRoles.length === 0}
-            className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-4 py-2 text-sm font-medium text-ink transition hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Download size={16} />
-            Export PDF
-          </button>
+        <button
+          type="button"
+          onClick={handleLoadRoles}
+          disabled={loading}
+          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+            <RefreshCw
+              size={14}
+              aria-hidden="true"
+              className={loading ? "animate-spin" : ""}
+            />
+          </span>
+          Refresh
+        </button>
+      </header>
 
-          {onAdd && (
-            <button
-              type="button"
-              onClick={onAdd}
-              className="inline-flex items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-on-primary transition hover:bg-primary-hover"
-            >
-              <Plus size={16} />
-              Add Role
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* STATISTICS */}
+      {/* STATISTICS (same cards as the dashboard) */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <StatCard
           label="Total Roles"
           value={totalRoles}
-          icon={<Shield size={20} />}
+          icon={<Shield size={18} />}
+          edge="var(--stat-1)"
         />
-
         <StatCard
           label="Active Roles"
           value={activeRoles}
-          icon={<Shield size={20} />}
+          icon={<ShieldCheck size={18} />}
+          edge="var(--stat-7)"
         />
-
         <StatCard
           label="Inactive Roles"
           value={inactiveRoles}
-          icon={<Power size={20} />}
+          icon={<Power size={18} />}
+          edge="var(--stat-8)"
         />
-
         <StatCard
           label="System Roles"
           value={systemRoles}
-          icon={<Lock size={20} />}
+          icon={<Lock size={18} />}
+          edge="var(--stat-2)"
         />
-
         <StatCard
           label="Custom Roles"
           value={customRoles}
-          icon={<Users size={20} />}
+          icon={<Users size={18} />}
+          edge="var(--stat-3)"
         />
       </div>
 
       {/* LOAD ERROR */}
       {error && (
-        <div className="rounded-xl border border-danger/20 bg-danger-soft p-4 text-sm text-danger">
-          <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-            <span>{error}</span>
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-2 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C] sm:flex-row sm:items-center"
+        >
+          <span>{error}</span>
 
-            <button
-              type="button"
-              onClick={handleLoadRoles}
-              className="font-semibold underline"
-            >
-              Try again
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleLoadRoles}
+            className="font-semibold underline"
+          >
+            Try again
+          </button>
         </div>
       )}
 
       {/* STATUS ACTION ERROR */}
       {statusActionError && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-danger/20 bg-danger-soft p-4 text-sm text-danger">
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C]"
+        >
           <span>{statusActionError}</span>
 
           <button
@@ -387,19 +398,21 @@ const RoleList: React.FC<RoleListProps> = ({
       )}
 
       {/* FILTERS */}
-      <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 md:flex-row">
-        <div className="relative flex-1">
+      <section className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF] lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search
             size={18}
-            className="absolute left-3 top-1/2 -translate-y-1/2 text-muted"
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A97B8]"
+            aria-hidden="true"
           />
 
           <input
             type="text"
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            placeholder="Search role name, slug, or description..."
-            className="w-full rounded-lg border border-line bg-surface py-2 pl-10 pr-4 text-sm text-ink outline-none transition placeholder:text-muted focus:border-primary focus:ring-2 focus:ring-primary/30"
+            placeholder="Search role ID, name, slug, or description..."
+            aria-label="Search roles"
+            className={`w-full pl-11 ${FIELD}`}
           />
         </div>
 
@@ -408,7 +421,8 @@ const RoleList: React.FC<RoleListProps> = ({
           onChange={(event) =>
             setStatusFilter(event.target.value as "all" | RoleStatus)
           }
-          className="rounded-lg border border-line bg-surface px-4 py-2 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+          aria-label="Filter by status"
+          className={FIELD}
         >
           <option value="all">All Statuses</option>
           <option value="active">Active</option>
@@ -420,32 +434,62 @@ const RoleList: React.FC<RoleListProps> = ({
           onChange={(event) =>
             setTypeFilter(event.target.value as "all" | "system" | "custom")
           }
-          className="rounded-lg border border-line bg-surface px-4 py-2 text-sm text-ink outline-none focus:border-primary focus:ring-2 focus:ring-primary/30"
+          aria-label="Filter by type"
+          className={FIELD}
         >
           <option value="all">All Types</option>
           <option value="system">System Roles</option>
           <option value="custom">Custom Roles</option>
         </select>
-      </div>
+
+        <div className="flex items-center gap-2 lg:ml-auto">
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            disabled={filteredRoles.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" />
+            Export PDF
+          </button>
+
+          {onAdd && (
+            <button
+              type="button"
+              onClick={onAdd}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
+            >
+              <Plus size={16} aria-hidden="true" />
+              Add Role
+            </button>
+          )}
+        </div>
+      </section>
 
       {/* ROLE TABLE */}
-      <div className="overflow-hidden rounded-xl border border-line bg-surface">
-        {filteredRoles.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <Shield size={36} className="mx-auto mb-3 text-muted" />
+      <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+        {loading ? (
+          <div className="flex min-h-[300px] items-center justify-center">
+            <Spinner />
+          </div>
+        ) : filteredRoles.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <Shield size={36} className="mx-auto mb-3 text-[#8A97B8]" />
 
-            <h3 className="font-semibold text-ink">No roles found</h3>
+            <h3 className="font-semibold text-[#112138]">No roles found</h3>
 
-            <p className="mt-1 text-sm text-muted">
+            <p className="mt-1 text-sm text-[#5B6678]">
               Try adjusting your search or filters.
             </p>
           </div>
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[1000px] text-left text-sm">
-                <thead className="bg-page text-xs uppercase text-muted">
-                  <tr>
+              <table className="w-full min-w-[1100px] text-left text-sm">
+                <thead style={{ backgroundImage: GRADIENT }}>
+                  <tr className="text-xs font-bold uppercase tracking-wide text-white">
+                    <th className="px-5 py-4">No.</th>
+                    <th className="px-5 py-4">Role ID</th>
                     <th className="px-5 py-4">Role</th>
                     <th className="px-5 py-4">Slug</th>
                     <th className="px-5 py-4">Description</th>
@@ -456,9 +500,10 @@ const RoleList: React.FC<RoleListProps> = ({
                   </tr>
                 </thead>
 
-                <tbody className="divide-y divide-line">
-                  {paginatedRoles.map((role) => {
+                <tbody className="divide-y divide-[#E5E8EF]">
+                  {paginatedRoles.map((role, index) => {
                     const isUpdating = updatingRoleId === role.role_id;
+                    const rowNumber = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
                     const isActive = role.status === "active";
 
@@ -467,24 +512,29 @@ const RoleList: React.FC<RoleListProps> = ({
                     return (
                       <tr
                         key={role.role_id}
-                        className="transition hover:bg-page"
+                        className="transition hover:bg-[#F5F8FF]"
                       >
+                        <td className="px-5 py-4 text-[#5B6678]">{rowNumber}</td>
+                        <td className="px-5 py-4 font-semibold text-[#112138]">
+                          {role.role_id}
+                        </td>
+
                         {/* ROLE NAME */}
                         <td className="px-5 py-4">
-                          <div className="font-semibold text-ink">
+                          <div className="font-semibold text-[#112138]">
                             {role.name}
                           </div>
                         </td>
 
                         {/* SLUG */}
                         <td className="px-5 py-4">
-                          <code className="rounded bg-page px-2 py-1 text-xs text-muted">
+                          <code className="rounded bg-[#F1F4FA] px-2 py-1 text-xs text-[#5B6678]">
                             {role.slug}
                           </code>
                         </td>
 
                         {/* DESCRIPTION */}
-                        <td className="max-w-[260px] px-5 py-4 text-muted">
+                        <td className="max-w-[260px] px-5 py-4 text-[#5B6678]">
                           <span className="line-clamp-2">
                             {role.description || "No description"}
                           </span>
@@ -493,19 +543,19 @@ const RoleList: React.FC<RoleListProps> = ({
                         {/* TYPE */}
                         <td className="px-5 py-4">
                           {role.is_system_role ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-soft px-2.5 py-1 text-xs font-medium text-primary">
+                            <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E3EBFF] px-2.5 py-1 text-xs font-semibold text-[#1B3A80]">
                               <Lock size={12} />
                               System
                             </span>
                           ) : (
-                            <span className="inline-flex items-center rounded-full bg-page px-2.5 py-1 text-xs font-medium text-muted">
+                            <span className="inline-flex items-center rounded-full bg-[#EDF0F5] px-2.5 py-1 text-xs font-semibold text-[#5B6678]">
                               Custom
                             </span>
                           )}
                         </td>
 
                         {/* USERS */}
-                        <td className="px-5 py-4 font-medium text-ink">
+                        <td className="px-5 py-4 font-semibold tabular-nums text-[#1B3A80]">
                           {role.users_count ?? 0}
                         </td>
 
@@ -516,16 +566,16 @@ const RoleList: React.FC<RoleListProps> = ({
 
                         {/* ACTIONS */}
                         <td className="px-5 py-4">
-                          <div className="flex items-center justify-center gap-1">
+                          <div className="flex items-center justify-center gap-2">
                             {/* EDIT */}
                             <button
                               type="button"
                               onClick={() => onEdit(role)}
-                              title="Edit role"
                               aria-label={`Edit ${role.name}`}
-                              className="rounded-lg p-2 text-primary transition hover:bg-primary-soft"
+                              className={`${ROW_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
                             >
-                              <Pencil size={16} />
+                              <Pencil size={13} />
+                              Edit
                             </button>
 
                             {/* ACTIVATE / DEACTIVATE */}
@@ -540,26 +590,25 @@ const RoleList: React.FC<RoleListProps> = ({
                               title={
                                 cannotDeactivate
                                   ? "System roles cannot be deactivated"
-                                  : isActive
-                                    ? "Deactivate role"
-                                    : "Activate role"
+                                  : undefined
                               }
                               aria-label={
                                 isActive
                                   ? `Deactivate ${role.name}`
                                   : `Activate ${role.name}`
                               }
-                              className={`rounded-lg p-2 transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                              className={`${ROW_BUTTON} ${
                                 isActive
-                                  ? "text-[#6b4e00] hover:bg-accent-soft"
-                                  : "text-success hover:bg-success-soft"
+                                  ? "border-[#F0DC8C] bg-[#FFF1C2] text-[#7A5600] hover:bg-[#FFE89A]"
+                                  : "border-[#B7E8C6] bg-[#DCFCE7] text-[#15803D] hover:bg-[#C8F5D8]"
                               }`}
                             >
                               {isUpdating ? (
-                                <span className="block h-4 w-4 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                                <span className="block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
                               ) : (
-                                <Power size={16} />
+                                <Power size={13} />
                               )}
+                              {isActive ? "Deactivate" : "Activate"}
                             </button>
 
                             {/* DELETE */}
@@ -569,9 +618,10 @@ const RoleList: React.FC<RoleListProps> = ({
                                 onClick={() => onDelete(role)}
                                 title="Move to trash"
                                 aria-label={`Delete ${role.name}`}
-                                className="rounded-lg p-2 text-danger transition hover:bg-danger-soft"
+                                className={`${ROW_BUTTON} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
                               >
-                                <Trash2 size={16} />
+                                <Trash2 size={13} />
+                                Delete
                               </button>
                             )}
                           </div>
@@ -584,8 +634,8 @@ const RoleList: React.FC<RoleListProps> = ({
             </div>
 
             {/* PAGINATION */}
-            <div className="flex flex-col justify-between gap-3 border-t border-line px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-sm text-muted">
+            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-sm text-[#5B6678]">
                 Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
                 {Math.min(currentPage * ITEMS_PER_PAGE, filteredRoles.length)}{" "}
                 of {filteredRoles.length} roles
@@ -596,12 +646,12 @@ const RoleList: React.FC<RoleListProps> = ({
                   type="button"
                   disabled={currentPage <= 1}
                   onClick={() => setCurrentPage((page) => page - 1)}
-                  className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink transition hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  className={PAGE_BUTTON}
                 >
                   Previous
                 </button>
 
-                <span className="text-sm text-muted">
+                <span className="text-sm text-[#5B6678]">
                   Page {currentPage} of {totalPages}
                 </span>
 
@@ -609,7 +659,7 @@ const RoleList: React.FC<RoleListProps> = ({
                   type="button"
                   disabled={currentPage >= totalPages}
                   onClick={() => setCurrentPage((page) => page + 1)}
-                  className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink transition hover:bg-primary-soft hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
+                  className={PAGE_BUTTON}
                 >
                   Next
                 </button>
@@ -617,7 +667,7 @@ const RoleList: React.FC<RoleListProps> = ({
             </div>
           </>
         )}
-      </div>
+      </section>
     </div>
   );
 };
@@ -630,19 +680,28 @@ interface StatCardProps {
   label: string;
   value: number;
   icon: ReactNode;
+  edge: string; // left edge color
 }
 
-const StatCard: React.FC<StatCardProps> = ({ label, value, icon }) => {
+const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
-    <div className="flex items-center justify-between rounded-xl border border-line bg-surface p-5">
-      <div>
-        <p className="text-sm text-muted">{label}</p>
-
-        <p className="mt-1 text-2xl font-bold text-ink">{value}</p>
+    <article
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge }}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
+          {label}
+        </p>
+        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
+          {value}
+        </p>
       </div>
 
-      <div className="rounded-lg bg-primary-soft p-3 text-primary">{icon}</div>
-    </div>
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+        {icon}
+      </span>
+    </article>
   );
 };
 

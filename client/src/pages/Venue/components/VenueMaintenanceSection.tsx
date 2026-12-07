@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
-import { FiPlus, FiTrash2 } from "react-icons/fi";
+import {
+  CalendarClock,
+  CircleCheck,
+  CircleX,
+  Loader2,
+  Plus,
+  Trash2,
+} from "lucide-react";
+
 import VenueMaintenanceService from "../../../services/VenueMaintenanceService";
 import type { VenueMaintenanceRecord } from "../../../interfaces/VenueColumns";
 import { getToday } from "../../../interfaces/EventBookingHelpers";
@@ -9,11 +17,28 @@ interface VenueMaintenanceSectionProps {
   onChanged?: () => void;
 }
 
-const inputClass =
-  "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:bg-white dark:border-gray-700 dark:bg-gray-800 dark:text-white";
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
 
-const labelClass =
-  "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_SMALL =
+  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition";
+
+const phaseClass = (value: string) => {
+  const phase = value.toLowerCase();
+
+  if (phase === "completed") return "bg-[#DCFCE7] text-[#15803D]";
+  if (phase === "cancelled") return "bg-[#EDF0F5] text-[#5B6678]";
+
+  return "bg-[#E3EBFF] text-[#1F4FC0]";
+};
 
 const VenueMaintenanceSection = ({
   venueId,
@@ -95,79 +120,105 @@ const VenueMaintenanceSection = ({
   };
 
   return (
-    <section className="space-y-3 rounded-2xl border border-gray-200 p-4 dark:border-gray-700">
-      <div className="flex items-center justify-between gap-3">
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="font-semibold text-gray-900 dark:text-white">
-            Scheduled maintenance
-          </h3>
-          <p className="text-xs text-gray-500">
-            The venue cannot be booked on these dates. The schedule appears on the venue details and the event booking venue card.
+          <div className="flex items-center gap-2">
+            <CalendarClock size={18} className="text-[#2E5A99]" />
+            <h3 className="font-semibold text-[#112138]">
+              Scheduled Maintenance
+            </h3>
+          </div>
+
+          <p className="mt-1 text-sm text-[#5B6678]">
+            The venue cannot be booked on these dates. The schedule appears on
+            the venue details and the event booking venue card.
           </p>
         </div>
+
         {!open && (
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="flex shrink-0 items-center gap-1 rounded-xl border border-[#0095D9]/30 px-3 py-2 text-xs font-semibold text-[#00679E]"
+            className={BTN_SECONDARY}
           >
-            <FiPlus size={14} />
+            <Plus size={16} />
             Schedule
           </button>
         )}
       </div>
 
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && (
+        <div
+          role="alert"
+          className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+        >
+          {error}
+        </div>
+      )}
 
       {records.length === 0 ? (
-        <p className="text-sm text-gray-500">No maintenance is scheduled.</p>
+        <div className="rounded-2xl border border-dashed border-[#C9D6EE] bg-[#F5F8FF] p-6 text-center text-sm text-[#5B6678]">
+          No maintenance is scheduled.
+        </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {records.map((record) => (
             <li
               key={record.maintenance_id}
-              className="rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700 dark:bg-gray-800 dark:text-gray-200"
+              className="rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4"
             >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="font-medium">
-                    {record.reason}{" "}
-                    <span className="text-xs font-normal uppercase text-gray-400">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="flex flex-wrap items-center gap-2 font-semibold text-[#112138]">
+                    {record.reason}
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold uppercase ${phaseClass(
+                        record.phase ?? record.status,
+                      )}`}
+                    >
                       {record.phase ?? record.status}
                     </span>
                   </p>
-                  <p className="text-xs text-gray-500">
+
+                  <p className="mt-1 text-xs text-[#5B6678]">
                     {record.range_label ??
                       `${record.date_start.slice(0, 10)} to ${record.date_end.slice(0, 10)}`}
                     {record.notes ? ` · ${record.notes}` : ""}
                   </p>
                 </div>
-                <div className="flex shrink-0 gap-2">
+
+                <div className="flex flex-wrap gap-2">
                   {record.status === "scheduled" && (
                     <>
                       <button
                         type="button"
                         onClick={() => void setStatus(record, "completed")}
-                        className="text-xs font-semibold text-[#00679E]"
+                        className={`${BTN_SMALL} border-[#B7E8C6] bg-[#DCFCE7] text-[#15803D] hover:bg-[#C8F5D8]`}
                       >
+                        <CircleCheck size={13} />
                         Complete
                       </button>
+
                       <button
                         type="button"
                         onClick={() => void setStatus(record, "cancelled")}
-                        className="text-xs font-semibold text-gray-500"
+                        className={`${BTN_SMALL} border-[#C9D6EE] bg-[#EDF0F5] text-[#5B6678] hover:bg-[#E3EBFF]`}
                       >
+                        <CircleX size={13} />
                         Cancel
                       </button>
                     </>
                   )}
+
                   <button
                     type="button"
                     onClick={() => void remove(record)}
-                    className="text-red-500"
                     aria-label="Remove maintenance"
+                    className={`${BTN_SMALL} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
                   >
-                    <FiTrash2 size={14} />
+                    <Trash2 size={13} />
+                    Remove
                   </button>
                 </div>
               </div>
@@ -177,60 +228,76 @@ const VenueMaintenanceSection = ({
       )}
 
       {open && (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label className={labelClass}>Reason *</label>
-            <input
-              value={reason}
-              onChange={(event) => setReason(event.target.value)}
-              className={inputClass}
-              maxLength={150}
-            />
+        <div className="space-y-4 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className={LABEL}>
+                Reason <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                className={INPUT}
+                maxLength={150}
+              />
+            </div>
+
+            <div>
+              <label className={LABEL}>
+                Start date <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                type="date"
+                min={getToday()}
+                value={dateStart}
+                onChange={(event) => setDateStart(event.target.value)}
+                className={INPUT}
+              />
+            </div>
+
+            <div>
+              <label className={LABEL}>
+                End date <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                type="date"
+                min={dateStart || getToday()}
+                value={dateEnd}
+                onChange={(event) => setDateEnd(event.target.value)}
+                className={INPUT}
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className={LABEL}>Notes</label>
+              <textarea
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                rows={2}
+                className={INPUT}
+              />
+            </div>
           </div>
-          <div>
-            <label className={labelClass}>Start date *</label>
-            <input
-              type="date"
-              min={getToday()}
-              value={dateStart}
-              onChange={(event) => setDateStart(event.target.value)}
-              className={inputClass}
-            />
-          </div>
-          <div>
-            <label className={labelClass}>End date *</label>
-            <input
-              type="date"
-              min={dateStart || getToday()}
-              value={dateEnd}
-              onChange={(event) => setDateEnd(event.target.value)}
-              className={inputClass}
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={labelClass}>Notes</label>
-            <textarea
-              value={notes}
-              onChange={(event) => setNotes(event.target.value)}
-              rows={2}
-              className={inputClass}
-            />
-          </div>
-          <div className="flex gap-2 sm:col-span-2">
+
+          <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+            <button type="button" onClick={reset} className={BTN_SECONDARY}>
+              Close
+            </button>
+
             <button
               type="button"
               disabled={saving || !reason.trim() || !dateStart || !dateEnd}
               onClick={() => void save()}
-              className="rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+              className={BTN_PRIMARY}
             >
-              {saving ? "Saving..." : "Save schedule"}
-            </button>
-            <button
-              type="button"
-              onClick={reset}
-              className="rounded-xl border border-gray-300 px-4 py-2 text-sm"
-            >
-              Close
+              {saving ? (
+                <>
+                  <Loader2 size={17} className="animate-spin" />
+                  Saving...
+                </>
+              ) : (
+                "Save schedule"
+              )}
             </button>
           </div>
         </div>

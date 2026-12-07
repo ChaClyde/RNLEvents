@@ -32,8 +32,8 @@ const ScheduleConflictPanel = ({
               {conflicts.length === 1 ? "date" : "dates"}
             </p>
             <p className="text-xs text-red-600 dark:text-red-400">
-              The venue is already booked at these times. Pick another date or
-              change the time.
+              A pending or approved booking already uses this venue at these times.
+              The request cannot be sent until you pick another date or time.
             </p>
           </div>
         </div>
@@ -69,8 +69,15 @@ const ScheduleConflictPanel = ({
             <ul className="space-y-1 text-xs text-red-700 dark:text-red-300">
               {c.conflicts_with.map((w) => (
                 <li key={`${w.event_booking_id}-${w.time_start_label}`}>
-                  Booked: <strong>{w.purpose}</strong> · {w.time_start_label} -{" "}
-                  {w.time_end_label} · {w.status}
+                  {w.status === "pending"
+                    ? "Pending"
+                    : w.status === "approved"
+                      ? "Approved"
+                      : w.status === "returned"
+                        ? "Returned"
+                        : w.status}
+                  : <strong>{w.purpose}</strong> · {w.time_start_label} -{" "}
+                  {w.time_end_label}
                   {w.office ? ` · ${w.office}` : ""}
                 </li>
               ))}

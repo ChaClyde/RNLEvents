@@ -58,13 +58,35 @@ AxiosInstance.interceptors.response.use(
       handlingUnauthorized = false;
     }
 
-    if (status !== 401 && status !== 403 && status !== 422) {
+    if (status !== 401 && status !== 403 && status !== 422 && status !== 429) {
       console.error("Unexpected response error: ", error);
     }
 
     return Promise.reject(error);
   },
 );
+
+export const profilePhotoSrc = (
+  url?: string | null,
+  version?: string | null,
+): string | null => {
+  if (!url) return null;
+
+  let path = url;
+  try {
+    if (url.startsWith("http://") || url.startsWith("https://")) {
+      path = new URL(url).pathname;
+    }
+  } catch {
+    path = url;
+  }
+
+  const stamped = version
+    ? `${path}${path.includes("?") ? "&" : "?"}v=${encodeURIComponent(version)}`
+    : path;
+
+  return backendOrigin ? `${backendOrigin}${stamped}` : stamped;
+};
 
 export { backendOrigin };
 export default AxiosInstance;

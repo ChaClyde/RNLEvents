@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  FiAlertCircle,
-  FiCalendar,
-  FiPlus,
-  FiRefreshCw,
-  FiX,
-} from "react-icons/fi";
+import { useSearchParams } from "react-router-dom";
+import { FiAlertCircle, FiX } from "react-icons/fi";
 
 import EventBookingService from "../../services/EventBookingService";
 import VenueService from "../../services/VenueService";
@@ -30,6 +25,7 @@ import EventBookingList from "./components/EventBookingList";
 import EventBookingAdd from "./components/EventBookingAdd";
 import EventBookingEdit from "./components/EventBookingEdit";
 import EventBookingView from "./components/EventBookingView";
+import EventBookingDelete from "./components/EventBookingDelete";
 
 // ========================================
 // HELPER FUNCTIONS
@@ -100,8 +96,9 @@ const EventBookingMainPage = () => {
   const [viewBooking, setViewBooking] = useState<EventBookingColumns | null>(
     null,
   );
+  const [searchParams] = useSearchParams();
   const [isActing, setIsActing] = useState(false);
-  const { can } = usePermissions();
+  const { can, hasEmergencyBypass } = usePermissions();
   const { user } = useAuth();
 
   const { message, isVisible, showToastMessage, closeToastMessage } =
@@ -167,6 +164,13 @@ const EventBookingMainPage = () => {
   }, []);
 
   useEffect(() => {
+    const id = Number(searchParams.get("booking"));
+    if (!id) return;
+    const match = bookings.find((booking) => booking.event_booking_id === id);
+    if (match) setViewBooking(match);
+  }, [bookings, searchParams]);
+
+  useEffect(() => {
     loadBookings();
     loadFormOptions();
   }, [loadBookings, loadFormOptions]);
@@ -203,7 +207,9 @@ const EventBookingMainPage = () => {
       setIsSubmitting(true);
       setUploadProgress(null);
 
-      const created = await EventBookingService.storeEventBooking(data);
+      const created = await EventBookingService.storeEventBooking(
+        hasEmergencyBypass ? { ...data, emergency_bypass: true } : data,
+      );
       await syncAttachment(created.data.data.event_booking_id, attachment);
 
       setIsAddOpen(false);
@@ -250,23 +256,9 @@ const EventBookingMainPage = () => {
   // DELETE
   // --------------------------------------
 
-  const handleDeleteBooking = async (booking: EventBookingColumns) => {
-    const confirmed = window.confirm(
-      `Are you sure you want to move "${booking.purpose}" to the Trash Bin?`,
-    );
-
-    if (!confirmed) return;
-
-    try {
-      await EventBookingService.destroyEventBooking(booking.event_booking_id);
-
-      notify("Event booking moved to Trash Bin!");
-
-      await loadBookings();
-    } catch (err) {
-      notify(getErrorMessage(err), true);
-    }
-  };
+  const [deleteBooking, setDeleteBooking] = useState<EventBookingColumns | null>(
+    null,
+  );
 
   const handleRefresh = async () => {
     await Promise.all([loadBookings(), loadFormOptions()]);
@@ -285,12 +277,12 @@ const EventBookingMainPage = () => {
     isFinancialTurn(user?.role?.slug, booking);
 
   const canCancelBooking = (booking: EventBookingColumns) =>
-    (booking.status === "pending" || booking.status === "approved") &&
+    (booking.status === "pending" || booking.status === "returned") &&
     can(Permission.EVENT_BOOKINGS_EDIT, bookingPermissionContext(booking));
 
   const handleStatusChange = async (
     booking: EventBookingColumns,
-    status: "approved" | "rejected" | "cancelled",
+    status: "approved" | "rejected" | "cancelled" | "returned" | "resubmitted",
     extra: { approval_remarks?: string; cancellation_reason?: string },
   ) => {
     try {
@@ -317,7 +309,7 @@ const EventBookingMainPage = () => {
   // ========================================
 
   return (
-    <div className="min-h-screen bg-gray-50 p-4 text-gray-800 transition-colors dark:bg-[#101820] dark:text-gray-100 sm:p-6">
+    <div className="min-h-screen bg-transparent p-4 text-gray-800 transition-colors sm:p-6">
       <ToastMessage
         message={message}
         isVisible={isVisible}
@@ -326,48 +318,7 @@ const EventBookingMainPage = () => {
       />
 
       <div className="mx-auto max-w-[1600px] space-y-6">
-        {/* PAGE HEADER */}
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div className="flex items-center gap-3">
-            <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#003B5C] text-white dark:bg-[#00679E]">
-              <FiCalendar size={23} />
-            </div>
-
-            <div>
-              <h1 className="text-2xl font-bold text-[#003B5C] dark:text-white sm:text-3xl">
-                Event Booking
-              </h1>
-
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Manage event reservations and booking requests.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={isLoading}
-              className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-[#17232E] dark:text-gray-200 dark:hover:bg-[#223443]"
-            >
-              <FiRefreshCw
-                className={isLoading ? "animate-spin" : ""}
-                size={16}
-              />
-              Refresh
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsAddOpen(true)}
-              className="flex items-center justify-center gap-2 rounded-lg bg-[#00679E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#003B5C]"
-            >
-              <FiPlus size={18} />
-              New Event Booking
-            </button>
-          </div>
-        </div>
+        {/* The banner, Refresh and New Event Booking button live inside EventBookingList */}
 
         {/* LOAD ERROR */}
         {error && (
@@ -386,68 +337,22 @@ const EventBookingMainPage = () => {
           </div>
         )}
 
-        {/* BOOKING COUNT */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-[#17232E]">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-              Total Event Bookings
-            </p>
-
-            <div className="mt-2 flex items-center justify-between">
-              <h2 className="text-3xl font-bold text-[#003B5C] dark:text-white">
-                {bookings.length}
-              </h2>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-[#00679E] dark:bg-blue-950/40 dark:text-blue-300">
-                <FiCalendar size={21} />
-              </div>
-            </div>
-
-            <p className="mt-2 text-xs text-gray-400">
-              Active records, excluding deleted bookings
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-[#17232E]">
-            <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-              Pending Requests
-            </p>
-
-            <div className="mt-2 flex items-center justify-between">
-              <h2 className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-                {bookings.filter((b) => b.status === "pending").length}
-              </h2>
-
-              <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400">
-                <FiAlertCircle size={21} />
-              </div>
-            </div>
-
-            <p className="mt-2 text-xs text-gray-400">
-              {bookings.filter((booking) => canApproveBooking(booking)).length}{" "}
-              in your approval queue
-            </p>
-          </div>
-        </div>
-
-        {/* EVENT BOOKING LIST */}
-        {isLoading ? (
-          <div className="flex min-h-62.5 flex-col items-center justify-center gap-3 rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-[#17232E]">
-            <div className="h-9 w-9 animate-spin rounded-full border-4 border-gray-200 border-t-[#00679E]" />
-
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Loading event bookings...
-            </p>
-          </div>
-        ) : (
-          <EventBookingList
-            bookings={bookings}
-            onView={setViewBooking}
-            onEdit={setEditBooking}
-            onDelete={handleDeleteBooking}
-            isAwaitingReview={canApproveBooking}
-          />
-        )}
+        {/* EVENT BOOKING LIST (banner, stats, filters and table) */}
+        <EventBookingList
+          bookings={bookings}
+          loading={isLoading}
+          onAdd={
+            can(Permission.EVENT_BOOKINGS_CREATE) || hasEmergencyBypass
+              ? () => setIsAddOpen(true)
+              : undefined
+          }
+          addLabel={hasEmergencyBypass ? "Emergency Booking" : "Add Booking"}
+          onRefresh={handleRefresh}
+          onView={setViewBooking}
+          onEdit={setEditBooking}
+          onDelete={setDeleteBooking}
+          isAwaitingReview={canApproveBooking}
+        />
       </div>
 
       {/* ADD MODAL */}
@@ -459,6 +364,7 @@ const EventBookingMainPage = () => {
           onSubmit={handleAddBooking}
           isSubmitting={isSubmitting}
           uploadProgress={uploadProgress}
+          emergency={hasEmergencyBypass}
         />
       )}
 
@@ -470,11 +376,20 @@ const EventBookingMainPage = () => {
           venues={venues}
           offices={offices}
           onClose={() => setEditBooking(null)}
+          onView={() => setViewBooking(editBooking)}
           onSubmit={handleUpdateBooking}
           isSubmitting={isUpdating}
           uploadProgress={uploadProgress}
         />
       )}
+
+      <EventBookingDelete
+        isOpen={deleteBooking !== null}
+        booking={deleteBooking}
+        onClose={() => setDeleteBooking(null)}
+        onSuccess={() => void loadBookings()}
+        onNotify={notify}
+      />
 
       {viewBooking && (
         <EventBookingView
@@ -482,12 +397,22 @@ const EventBookingMainPage = () => {
           onClose={() => setViewBooking(null)}
           canApprove={canApproveBooking(viewBooking)}
           canCancel={canCancelBooking(viewBooking)}
+          canResend={
+            viewBooking.status === "returned" &&
+            viewBooking.requested_by_user_id === user?.user_id
+          }
           isActing={isActing}
           onApprove={(remarks) =>
             handleStatusChange(viewBooking, "approved", {
               approval_remarks: remarks || undefined,
             })
           }
+          onReturn={(reason) =>
+            handleStatusChange(viewBooking, "returned", {
+              approval_remarks: reason,
+            })
+          }
+          onResend={() => handleStatusChange(viewBooking, "resubmitted", {})}
           onReject={(remarks) =>
             handleStatusChange(viewBooking, "rejected", {
               approval_remarks: remarks,

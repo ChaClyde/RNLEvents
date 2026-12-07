@@ -1,14 +1,18 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FC, type ReactNode } from "react";
 import {
-  FiAlertTriangle,
-  FiX,
-  FiMapPin,
-  FiUsers,
-  FiUser,
-  FiPhone,
-  FiMail,
-} from "react-icons/fi";
+  AlertTriangle,
+  Clock,
+  Loader2,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  Trash2,
+  User as UserIcon,
+  Users,
+} from "lucide-react";
 
+import Modal from "../../../components/Modal";
 import VenueService from "../../../services/VenueService";
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
 
@@ -20,6 +24,38 @@ interface DeleteVenueFormModalProps {
   onNotify: (message: string, isFailed?: boolean) => void;
 }
 
+interface RateSummary {
+  basis: string;
+  base: string;
+  overtime: string;
+  policy: string;
+  resources: { name: string; rate: string }[];
+}
+
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const MUTED = "text-[#5B6678]";
+const VALUE = "text-[#112138]";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DELETE =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-60";
+
+const DEFAULT_POLICY =
+  "Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime.";
+
+const formatRate = (rate: number | string) =>
+  Number(rate || 0).toLocaleString("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+  });
+
 const DeleteVenueFormModal = ({
   isOpen,
   venue,
@@ -28,13 +64,7 @@ const DeleteVenueFormModal = ({
   onNotify,
 }: DeleteVenueFormModalProps) => {
   const [loading, setLoading] = useState(false);
-  const [rateSummary, setRateSummary] = useState<{
-    basis: string;
-    base: string;
-    overtime: string;
-    policy: string;
-    resources: { name: string; rate: string }[];
-  } | null>(null);
+  const [rateSummary, setRateSummary] = useState<RateSummary | null>(null);
 
   useEffect(() => {
     if (!isOpen || !venue) {
@@ -57,8 +87,15 @@ const DeleteVenueFormModal = ({
         }>;
         const today = new Date().toISOString().slice(0, 10);
         const active = rates
-          .filter((rate) => rate.is_active && rate.effective_from <= today && (!rate.effective_to || rate.effective_to >= today))
-          .sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0];
+          .filter(
+            (rate) =>
+              rate.is_active &&
+              rate.effective_from <= today &&
+              (!rate.effective_to || rate.effective_to >= today),
+          )
+          .sort((left, right) =>
+            right.effective_from.localeCompare(left.effective_from),
+          )[0];
 
         if (!active) {
           setRateSummary(null);
@@ -66,13 +103,14 @@ const DeleteVenueFormModal = ({
         }
 
         setRateSummary({
-          basis: active.pricing_basis === "hourly" ? "Hourly rental" : "Daily rental",
-          base: active.pricing_basis === "hourly"
-            ? (active.hourly_rate ?? "0.00")
-            : (active.daily_rate ?? "0.00"),
+          basis:
+            active.pricing_basis === "hourly" ? "Hourly rental" : "Daily rental",
+          base:
+            active.pricing_basis === "hourly"
+              ? (active.hourly_rate ?? "0.00")
+              : (active.daily_rate ?? "0.00"),
           overtime: active.overtime_rate ?? "0.00",
-          policy: active.overtime_policy
-            || "Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime.",
+          policy: active.overtime_policy || DEFAULT_POLICY,
           resources: (active.charges ?? [])
             .filter((charge) => charge.unit === "per_overtime_hour")
             .map((charge) => ({
@@ -108,156 +146,255 @@ const DeleteVenueFormModal = ({
     }
   };
 
+  const handleClose = () => {
+    if (loading) return;
+    onClose();
+  };
+
   if (!isOpen || !venue) return null;
 
+  const available = venue.status === "available";
+  const resources = venue.resources ?? [];
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
-        <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-700">
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-            Delete Venue
-          </h2>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            className="rounded-xl p-2 text-gray-500 transition hover:bg-gray-100 dark:hover:bg-gray-800"
-          >
-            <FiX size={20} />
-          </button>
-        </div>
-
-        <div className="space-y-4 p-5">
-          <div className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-900/20">
-            <FiAlertTriangle className="mt-0.5 shrink-0 text-xl text-red-600 dark:text-red-400" />
+    <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
+      <div className="max-h-[85vh] space-y-6 overflow-y-auto pr-1">
+        {/* Hero Header */}
+        <div className="relative overflow-hidden rounded-2xl bg-[linear-gradient(90deg,#B91C1C_0%,#3F0D0D_100%)] p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]">
+          <div className="relative flex items-center gap-4">
+            <div className="rounded-2xl bg-white/15 p-3 ring-1 ring-white/25">
+              <Trash2 className="h-6 w-6 text-white" />
+            </div>
 
             <div>
-              <p className="font-semibold text-red-700 dark:text-red-400">
-                Are you sure you want to delete this venue?
-              </p>
-              <p className="mt-1 text-sm text-red-600 dark:text-red-300">
-                This venue will be moved to the Trash Bin. You can restore it
-                later if needed.
+              <h1 className="text-2xl font-bold text-white">Delete Venue</h1>
+              <p className="mt-1 text-sm text-white/80">
+                This venue will be moved to the Trash Bin and can be restored
+                later.
               </p>
             </div>
           </div>
+        </div>
 
-          <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-            {venue.venue_image && (
-              <img
-                src={VenueService.getVenueImage(venue.venue_id)}
-                alt={venue.venue}
-                className="h-40 w-full object-cover"
-              />
-            )}
+        {/* Image */}
+        <div className="relative h-56 w-full overflow-hidden rounded-2xl border-4 border-[#2E5A99] shadow-lg shadow-[#2E5A99]/20 sm:h-72">
+          {venue.venue_image ? (
+            <img
+              src={VenueService.getVenueImage(venue.venue_id)}
+              alt={venue.venue}
+              className="h-full w-full object-cover"
+            />
+          ) : (
+            <div
+              className="flex h-full w-full flex-col items-center justify-center text-white/80"
+              style={{ backgroundImage: GRADIENT }}
+            >
+              <MapPin size={40} />
+              <span className="mt-2 text-sm">No venue image</span>
+            </div>
+          )}
 
-            <div className="space-y-3 p-4">
-              <div>
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  {venue.venue}
-                </h3>
-                {venue.description && (
-                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                    {venue.description}
-                  </p>
-                )}
-              </div>
+          <span
+            className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-xs font-semibold shadow-sm ${
+              available
+                ? "bg-[#DCFCE7] text-[#15803D]"
+                : "bg-[#FEE2E2] text-[#B91C1C]"
+            }`}
+          >
+            {available ? "Available" : "Unavailable"}
+          </span>
+        </div>
 
-              <div className="space-y-2 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-300">
-                <p className="flex items-center gap-2">
-                  <FiMapPin className="shrink-0 text-[#0095D9]" />
-                  {venue.location}
-                </p>
+        {/* Name */}
+        <div className={CARD}>
+          <h2 className={`text-xl font-bold ${VALUE}`}>{venue.venue}</h2>
 
-                <p className="flex items-center gap-2">
-                  <FiUsers className="shrink-0 text-[#0095D9]" />
-                  {venue.capacity} persons
-                </p>
+          {venue.description && (
+            <p className={`mt-1 text-sm ${MUTED}`}>{venue.description}</p>
+          )}
+        </div>
 
-                {venue.person_in_charge && (
-                  <p className="flex items-center gap-2">
-                    <FiUser className="shrink-0 text-[#0095D9]" />
-                    {venue.person_in_charge}
-                  </p>
-                )}
+        {/* Venue + PIC */}
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className={CARD}>
+            <SectionTitle
+              icon={<MapPin size={18} className="text-[#2E5A99]" />}
+              title="Venue Information"
+            />
 
-                {venue.pic_contact_number && (
-                  <p className="flex items-center gap-2">
-                    <FiPhone className="shrink-0 text-[#0095D9]" />
-                    {venue.pic_contact_number}
-                  </p>
-                )}
+            <div className="space-y-4 text-sm">
+              <InfoRow label="Location">{venue.location || "—"}</InfoRow>
+              <InfoRow label="Capacity">
+                <span className="inline-flex items-center gap-1.5">
+                  <Users size={14} className="text-[#2E5A99]" />
+                  {venue.capacity.toLocaleString()} persons
+                </span>
+              </InfoRow>
+              <InfoRow label="Resources on record">
+                {resources.length} items
+              </InfoRow>
+            </div>
+          </div>
 
-                {venue.pic_email && (
-                  <p className="flex items-center gap-2 break-all">
-                    <FiMail className="shrink-0 text-[#0095D9]" />
-                    {venue.pic_email}
-                  </p>
-                )}
-              </div>
+          <div className={CARD}>
+            <SectionTitle
+              icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+              title="Person in Charge"
+            />
 
-              <div className="space-y-1 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-300">
-                <p className="font-semibold text-gray-800 dark:text-gray-100">Overtime rates</p>
-                <p>Regular time: Monday–Friday, 8:00 AM – 5:00 PM</p>
-                {rateSummary ? (
-                  <>
-                    <p>{rateSummary.basis}: {rateSummary.base}</p>
-                    <p>Overtime rate per hour: {rateSummary.overtime}</p>
-                    <p>{rateSummary.policy}</p>
-                    {rateSummary.resources.length > 0 && (
-                      <ul className="list-disc pl-5">
-                        {rateSummary.resources.map((resource) => (
-                          <li key={resource.name}>
-                            {resource.name}: {resource.rate} per overtime hour
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </>
-                ) : (
-                  <p>No overtime rate is saved for this venue.</p>
-                )}
-              </div>
+            <div className="space-y-4 text-sm">
+              <InfoRow label="Full Name">
+                {venue.person_in_charge || "Not assigned"}
+              </InfoRow>
+              <InfoRow label="Contact Number">
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone size={14} className="text-[#2E5A99]" />
+                  {venue.pic_contact_number || "—"}
+                </span>
+              </InfoRow>
+              <InfoRow label="Email Address">
+                <span className="inline-flex items-center gap-1.5 break-all">
+                  <Mail size={14} className="shrink-0 text-[#2E5A99]" />
+                  {venue.pic_email || "—"}
+                </span>
+              </InfoRow>
+            </div>
+          </div>
+        </div>
 
-              <div className="space-y-1 border-t border-gray-100 pt-3 text-sm text-gray-600 dark:border-gray-800 dark:text-gray-300">
-                <p className="font-semibold text-gray-800 dark:text-gray-100">Venue resources</p>
-                {(venue.resources ?? []).length === 0 ? (
-                  <p>No resources are recorded.</p>
-                ) : (
-                  <ul className="list-disc pl-5">
-                    {venue.resources?.map((resource) => (
-                      <li key={resource.resource_id}>{resource.resource_name}</li>
+        {/* Overtime Rates */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Clock size={18} className="text-[#2E5A99]" />}
+            title="Overtime Rates"
+          />
+
+          <div className="space-y-3 text-sm">
+            <InfoRow label="Regular time">Monday–Friday, 8:00 AM – 5:00 PM</InfoRow>
+
+            {rateSummary ? (
+              <>
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <InfoRow label={rateSummary.basis}>
+                    {formatRate(rateSummary.base)}
+                  </InfoRow>
+                  <InfoRow label="Overtime rate per hour">
+                    {formatRate(rateSummary.overtime)}
+                  </InfoRow>
+                </div>
+
+                <p className={MUTED}>{rateSummary.policy}</p>
+
+                {rateSummary.resources.length > 0 && (
+                  <ul className="space-y-2">
+                    {rateSummary.resources.map((resource) => (
+                      <li
+                        key={resource.name}
+                        className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F8FF] px-3 py-2"
+                      >
+                        <span className={`font-medium ${VALUE}`}>
+                          {resource.name}
+                        </span>
+                        <span className={`text-xs ${MUTED}`}>
+                          {formatRate(resource.rate)} per overtime hour
+                        </span>
+                      </li>
                     ))}
                   </ul>
                 )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-3 pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="button"
-              onClick={handleDelete}
-              disabled={loading}
-              className="rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? "Moving..." : "Move to Trash"}
-            </button>
+              </>
+            ) : (
+              <p className={MUTED}>No overtime rate is saved for this venue.</p>
+            )}
           </div>
         </div>
+
+        {/* Resources */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Package size={18} className="text-[#2E5A99]" />}
+            title="Venue Resources"
+          />
+
+          {resources.length === 0 ? (
+            <p className={`text-sm ${MUTED}`}>No resources are recorded.</p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {resources.map((resource) => (
+                <span
+                  key={resource.resource_id}
+                  className="rounded-lg bg-[#E3EBFF] px-2.5 py-1 text-xs font-medium text-[#1F4FC0]"
+                >
+                  {resource.resource_name}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Warning */}
+        <div className="flex items-start gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[#B91C1C]" />
+
+          <p className="text-sm text-[#B91C1C]">
+            Are you sure you want to delete this venue? It will be moved to the
+            Trash Bin, where it can be restored or permanently deleted.
+          </p>
+        </div>
+
+        {/* Actions */}
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={loading}
+            className={BTN_SECONDARY}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDelete}
+            disabled={loading}
+            className={BTN_DELETE}
+          >
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Moving...
+              </>
+            ) : (
+              <>
+                <Trash2 size={17} />
+                Move to Trash
+              </>
+            )}
+          </button>
+        </div>
       </div>
-    </div>
+    </Modal>
   );
 };
+
+const SectionTitle: FC<{ icon: ReactNode; title: string }> = ({
+  icon,
+  title,
+}) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
+
+const InfoRow: FC<{ label: string; children: ReactNode }> = ({
+  label,
+  children,
+}) => (
+  <div>
+    <p className={MUTED}>{label}</p>
+    <p className={`font-medium ${VALUE}`}>{children}</p>
+  </div>
+);
 
 export default DeleteVenueFormModal;

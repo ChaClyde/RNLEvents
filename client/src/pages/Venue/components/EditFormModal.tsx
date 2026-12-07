@@ -1,21 +1,28 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FC, type ReactNode } from "react";
 import {
-  FiX,
-  FiUpload,
-  FiTrash2,
-  FiPlus,
-  FiPackage,
-  FiMapPin,
-  FiInfo,
-  FiImage,
-  FiUser,
-  FiPhone,
-  FiMail,
-} from "react-icons/fi";
+  AtSign,
+  CircleCheck,
+  Clock,
+  Image as ImageIcon,
+  Info,
+  Loader2,
+  MapPin,
+  Package,
+  Phone,
+  Plus,
+  Save,
+  Trash2,
+  Upload,
+  User as UserIcon,
+} from "lucide-react";
 
+import Modal from "../../../components/Modal";
 import VenueService from "../../../services/VenueService";
 import VenueMaintenanceSection from "./VenueMaintenanceSection";
-import type { VenueColumns, VenueResourceInput } from "../../../interfaces/VenueColumns";
+import type {
+  VenueColumns,
+  VenueResourceInput,
+} from "../../../interfaces/VenueColumns";
 
 interface EditVenueFormModalProps {
   isOpen: boolean;
@@ -24,12 +31,6 @@ interface EditVenueFormModalProps {
   onSuccess: () => void;
   onNotify: (message: string, isFailed?: boolean) => void;
 }
-
-const inputClass =
-  "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#0095D9] focus:bg-white focus:ring-2 focus:ring-[#0095D9]/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:bg-gray-800";
-
-const labelClass =
-  "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
 
 const defaultOvertimePolicy =
   "Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime.";
@@ -57,6 +58,29 @@ const emptyResource = (): VenueResourceInput => ({
   notes: "",
 });
 
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+// Palette shared with the Add User / Add Venue modals
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
+
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DANGER =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-2 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF] disabled:opacity-50";
+
 const EditVenueFormModal = ({
   isOpen,
   venue,
@@ -80,11 +104,15 @@ const EditVenueFormModal = ({
     "available",
   );
   const [resources, setResources] = useState<VenueResourceInput[]>([]);
-  const [pricingBasis, setPricingBasis] = useState<"hourly" | "daily">("hourly");
+  const [pricingBasis, setPricingBasis] = useState<"hourly" | "daily">(
+    "hourly",
+  );
   const [baseAmount, setBaseAmount] = useState("");
   const [overtimeRate, setOvertimeRate] = useState("");
   const [overtimePolicy, setOvertimePolicy] = useState(defaultOvertimePolicy);
-  const [overtimeResources, setOvertimeResources] = useState<OvertimeResourceRate[]>([]);
+  const [overtimeResources, setOvertimeResources] = useState<
+    OvertimeResourceRate[]
+  >([]);
   const [rateEffectiveFrom, setRateEffectiveFrom] = useState("");
   const [rateId, setRateId] = useState<number | null>(null);
   const [includedHours, setIncludedHours] = useState<string | null>(null);
@@ -156,10 +184,20 @@ const EditVenueFormModal = ({
           }>;
         }>;
         const today = new Date().toISOString().slice(0, 10);
-        const active = rates
-          .filter((rate) => rate.is_active && rate.effective_from <= today && (!rate.effective_to || rate.effective_to >= today))
-          .sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0]
-          ?? rates.sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0];
+        const active =
+          rates
+            .filter(
+              (rate) =>
+                rate.is_active &&
+                rate.effective_from <= today &&
+                (!rate.effective_to || rate.effective_to >= today),
+            )
+            .sort((left, right) =>
+              right.effective_from.localeCompare(left.effective_from),
+            )[0] ??
+          rates.sort((left, right) =>
+            right.effective_from.localeCompare(left.effective_from),
+          )[0];
 
         if (!active) return;
 
@@ -217,6 +255,13 @@ const EditVenueFormModal = ({
     };
   }, [imagePreview]);
 
+  const clearImageError = () => {
+    setErrors((previous) => {
+      const { venue_image: _removed, ...rest } = previous;
+      return rest;
+    });
+  };
+
   const handleImageChange = (file: File | null) => {
     if (imagePreview?.startsWith("blob:")) {
       URL.revokeObjectURL(imagePreview);
@@ -225,6 +270,34 @@ const EditVenueFormModal = ({
     setImage(file);
     setImagePreview(file ? URL.createObjectURL(file) : null);
     setRemoveImage(false);
+    clearImageError();
+  };
+
+  const handleImageInput = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] ?? null;
+
+    if (!file) return;
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      setErrors((previous) => ({
+        ...previous,
+        venue_image: "Please upload a JPG, PNG, or WEBP image.",
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    if (file.size > MAX_IMAGE_SIZE) {
+      setErrors((previous) => ({
+        ...previous,
+        venue_image: "Venue image must not exceed 5MB.",
+      }));
+      event.target.value = "";
+      return;
+    }
+
+    handleImageChange(file);
+    event.target.value = "";
   };
 
   const handleRemoveImage = () => {
@@ -299,16 +372,22 @@ const EditVenueFormModal = ({
     }
 
     if (overtimeRate !== "" && Number(overtimeRate) < 0) {
-      clientErrors["rate.overtime_rate"] = "Enter an overtime rate of zero or more.";
+      clientErrors["rate.overtime_rate"] =
+        "Enter an overtime rate of zero or more.";
     }
 
-    if (baseAmount === "" && (overtimeRate !== "" || overtimeResources.length > 0)) {
-      clientErrors["rate.base_amount"] = "Enter the base rental with the overtime rate.";
+    if (
+      baseAmount === "" &&
+      (overtimeRate !== "" || overtimeResources.length > 0)
+    ) {
+      clientErrors["rate.base_amount"] =
+        "Enter the base rental with the overtime rate.";
     }
 
     overtimeResources.forEach((resource, index) => {
       if (!resource.resource_name.trim()) {
-        clientErrors[`rate.resources.${index}.resource_name`] = "Resource name is required.";
+        clientErrors[`rate.resources.${index}.resource_name`] =
+          "Resource name is required.";
       }
       if (resource.overtime_rate === "" || Number(resource.overtime_rate) < 0) {
         clientErrors[`rate.resources.${index}.overtime_rate`] =
@@ -318,7 +397,8 @@ const EditVenueFormModal = ({
 
     resources.forEach((resource, index) => {
       if (!resource.resource_name.trim()) {
-        clientErrors[`resources.${index}.resource_name`] = "Resource name is required.";
+        clientErrors[`resources.${index}.resource_name`] =
+          "Resource name is required.";
       }
     });
 
@@ -360,16 +440,25 @@ const EditVenueFormModal = ({
 
     resources.forEach((resource, index) => {
       if (resource.resource_id) {
-        formData.append(`resources[${index}][resource_id]`, String(resource.resource_id));
+        formData.append(
+          `resources[${index}][resource_id]`,
+          String(resource.resource_id),
+        );
       }
-      formData.append(`resources[${index}][resource_name]`, resource.resource_name.trim());
+      formData.append(
+        `resources[${index}][resource_name]`,
+        resource.resource_name.trim(),
+      );
       formData.append(
         `resources[${index}][total_quantity]`,
         resource.total_quantity === null || resource.total_quantity === undefined
           ? ""
           : String(resource.total_quantity),
       );
-      formData.append(`resources[${index}][availability_type]`, resource.availability_type);
+      formData.append(
+        `resources[${index}][availability_type]`,
+        resource.availability_type,
+      );
       formData.append(`resources[${index}][condition]`, resource.condition);
       formData.append(
         `resources[${index}][coordination_office]`,
@@ -452,474 +541,558 @@ const EditVenueFormModal = ({
 
   if (!isOpen || !venue) return null;
 
+  const hasErrors = Object.keys(errors).length > 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
-      <div className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
-        <div className="flex shrink-0 items-center justify-between border-b border-gray-200 px-6 py-5 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-[#003B5C] p-2.5 text-white">
-              <FiMapPin size={22} />
+    <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
+      <form
+        onSubmit={handleSubmit}
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
+          <div className="relative flex items-center gap-4">
+            <div className="rounded-2xl bg-white/15 p-3">
+              <MapPin className="h-6 w-6 text-[#FFB800]" />
             </div>
+
             <div>
-              <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                Edit Venue
-              </h2>
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                Update venue information, overtime rates, resources, and the person in charge.
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+
+              <h1 className="text-2xl font-bold">Edit Venue</h1>
+
+              <p className="mt-1 text-sm text-white/80">
+                Update venue information, overtime rates, resources, and the
+                person in charge.
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={loading}
-            className="rounded-xl p-2 text-gray-500 transition hover:bg-gray-100 dark:hover:bg-gray-800"
-          >
-            <FiX size={21} />
-          </button>
         </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className="space-y-6 overflow-y-auto p-5 sm:p-6"
-        >
-          {/* Basic Information */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
-              <FiInfo className="text-[#0095D9]" size={19} />
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Basic Information
-              </h3>
-            </div>
+        {/* Validation summary */}
+        {hasErrors && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            Please fix the highlighted fields below and try again.
+          </div>
+        )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Venue Name *</label>
-                <input
-                  value={venueName}
-                  onChange={(e) => setVenueName(e.target.value)}
-                  maxLength={100}
-                  className={inputClass}
-                />
-                {errors.venue && (
-                  <p className="mt-1 text-xs text-red-500">{errors.venue}</p>
-                )}
-              </div>
+        {/* Venue Image (large) */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<ImageIcon size={18} className="text-[#2E5A99]" />}
+            title="Venue Image"
+          />
 
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Description</label>
-                <textarea
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  rows={3}
-                  placeholder="Enter venue description..."
-                  className={inputClass}
-                />
-                {errors.description && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.description}
-                  </p>
-                )}
-              </div>
+          {imagePreview ? (
+            <div className="relative h-72 w-full overflow-hidden rounded-2xl border-4 border-[#2E5A99] shadow-lg shadow-[#2E5A99]/20 sm:h-96">
+              <img
+                src={imagePreview}
+                alt={venueName}
+                className="h-full w-full object-cover"
+              />
 
-              <div>
-                <label className={labelClass}>Capacity *</label>
-                <input
-                  type="number"
-                  min="1"
-                  value={capacity}
-                  onChange={(e) => setCapacity(e.target.value)}
-                  className={inputClass}
-                />
-                {errors.capacity && (
-                  <p className="mt-1 text-xs text-red-500">{errors.capacity}</p>
-                )}
-              </div>
-
-              <div>
-                <label className={labelClass}>Location *</label>
-                <input
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  maxLength={150}
-                  className={inputClass}
-                />
-                {errors.location && (
-                  <p className="mt-1 text-xs text-red-500">{errors.location}</p>
-                )}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className={labelClass}>
-                  <span className="inline-flex items-center gap-2">
-                    <FiUser className="text-[#0095D9]" />
-                    Person in Charge
-                  </span>
+              <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-end gap-2 bg-gradient-to-t from-black/60 to-transparent p-4">
+                <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                  <Upload size={16} />
+                  Change Image
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={handleImageInput}
+                    className="hidden"
+                  />
                 </label>
-                <input
-                  type="text"
-                  value={personInCharge}
-                  onChange={(e) => setPersonInCharge(e.target.value)}
-                  placeholder="Enter the name of the person in charge"
-                  maxLength={150}
-                  className={inputClass}
-                />
-                {errors.person_in_charge && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.person_in_charge}
-                  </p>
-                )}
-              </div>
 
-              <div>
-                <label className={labelClass}>
-                  <span className="inline-flex items-center gap-2">
-                    <FiPhone className="text-[#0095D9]" />
-                    PIC Contact Number
-                  </span>
-                </label>
-                <input
-                  type="tel"
-                  value={picContactNumber}
-                  onChange={(e) => setPicContactNumber(e.target.value)}
-                  placeholder="e.g. 09123456789"
-                  maxLength={30}
-                  className={inputClass}
-                />
-                {errors.pic_contact_number && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.pic_contact_number}
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label className={labelClass}>
-                  <span className="inline-flex items-center gap-2">
-                    <FiMail className="text-[#0095D9]" />
-                    PIC Email Address
-                  </span>
-                </label>
-                <input
-                  type="email"
-                  value={picEmail}
-                  onChange={(e) => setPicEmail(e.target.value)}
-                  placeholder="e.g. person@filamer.edu.ph"
-                  maxLength={255}
-                  className={inputClass}
-                />
-                {errors.pic_email && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.pic_email}
-                  </p>
-                )}
-              </div>
-
-              <div className="sm:col-span-2">
-                <label className={labelClass}>Facilities</label>
-                <input
-                  value={facilities}
-                  onChange={(e) => setFacilities(e.target.value)}
-                  placeholder="Projector, Air Conditioning, Sound System"
-                  className={inputClass}
-                />
-                <p className="mt-1.5 text-xs text-gray-400">
-                  Separate each facility using a comma.
-                </p>
-                {errors.facilities && (
-                  <p className="mt-1 text-xs text-red-500">
-                    {errors.facilities}
-                  </p>
-                )}
+                <button
+                  type="button"
+                  onClick={handleRemoveImage}
+                  className={BTN_DANGER}
+                >
+                  <Trash2 size={15} />
+                  Remove
+                </button>
               </div>
             </div>
-          </section>
+          ) : (
+            <label className="flex h-72 w-full cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#C9D6EE] bg-[#F5F8FF] p-6 text-center transition hover:border-[#2E5A99] hover:bg-[#E3EBFF] sm:h-96">
+              <div className="mb-4 rounded-full bg-white p-5 shadow-md shadow-[#2E5A99]/15">
+                <Upload size={40} className="text-[#2E5A99]" />
+              </div>
 
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Availability
-              </h3>
+              <span className="text-lg font-bold text-[#112138]">
+                Click to upload venue image
+              </span>
+
+              <span className="mt-1 text-sm text-[#5B6678]">
+                JPG, PNG, or WEBP. Maximum file size: 5MB.
+              </span>
+
+              <span className="mt-1 text-xs text-[#8A97B8]">
+                A wide, landscape photo works best.
+              </span>
+
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleImageInput}
+                className="hidden"
+              />
+            </label>
+          )}
+
+          {removeImage && (
+            <p className="mt-3 text-xs text-[#B91C1C]">
+              The current image will be removed when you save.
+            </p>
+          )}
+
+          <FieldError message={errors.venue_image} />
+        </div>
+
+        {/* Basic Information */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Info size={18} className="text-[#2E5A99]" />}
+            title="Basic Information"
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="venue" className={LABEL}>
+                Venue Name <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                id="venue"
+                value={venueName}
+                onChange={(e) => setVenueName(e.target.value)}
+                maxLength={100}
+                className={INPUT}
+              />
+              <FieldError message={errors.venue} />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="description" className={LABEL}>
+                Description
+              </label>
+              <textarea
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                rows={3}
+                placeholder="Enter venue description..."
+                className={INPUT}
+              />
+              <FieldError message={errors.description} />
             </div>
 
             <div>
-              <label className={labelClass}>Venue Status</label>
+              <label htmlFor="capacity" className={LABEL}>
+                Capacity <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                id="capacity"
+                type="number"
+                min="1"
+                value={capacity}
+                onChange={(e) => setCapacity(e.target.value)}
+                className={INPUT}
+              />
+              <FieldError message={errors.capacity} />
+            </div>
+
+            <div>
+              <label htmlFor="location" className={LABEL}>
+                Location <span className="text-[#B91C1C]">*</span>
+              </label>
+              <input
+                id="location"
+                value={location}
+                onChange={(e) => setLocation(e.target.value)}
+                maxLength={150}
+                className={INPUT}
+              />
+              <FieldError message={errors.location} />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="facilities" className={LABEL}>
+                Facilities
+              </label>
+              <input
+                id="facilities"
+                value={facilities}
+                onChange={(e) => setFacilities(e.target.value)}
+                placeholder="Projector, Air Conditioning, Sound System"
+                className={INPUT}
+              />
+              <p className="mt-1.5 text-xs text-[#8A97B8]">
+                Separate each facility using a comma.
+              </p>
+              <FieldError message={errors.facilities} />
+            </div>
+
+            <div>
+              <label htmlFor="status" className={LABEL}>
+                Venue Status
+              </label>
               <select
+                id="status"
                 value={status}
                 onChange={(e) =>
                   setStatus(e.target.value as "available" | "unavailable")
                 }
-                className={inputClass}
+                className={INPUT}
               >
                 <option value="available">Available</option>
                 <option value="unavailable">Unavailable</option>
               </select>
-              {errors.status && (
-                <p className="mt-1 text-xs text-red-500">{errors.status}</p>
-              )}
+              <FieldError message={errors.status} />
             </div>
-          </section>
+          </div>
+        </div>
 
-          {/* Venue Image */}
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
-              <FiImage className="text-[#0095D9]" size={19} />
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Venue Image
-              </h3>
-            </div>
+        {/* Person in Charge */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+            title="Person in Charge"
+          />
 
-            {imagePreview && (
-              <div className="relative overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                <img
-                  src={imagePreview}
-                  alt={venueName}
-                  className="h-56 w-full object-cover"
-                />
-                <button
-                  type="button"
-                  onClick={handleRemoveImage}
-                  className="absolute right-3 top-3 rounded-lg bg-red-600 p-2 text-white shadow transition hover:bg-red-700"
-                >
-                  <FiTrash2 />
-                </button>
-              </div>
-            )}
-
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-gray-300 bg-gray-50 p-5 text-center transition hover:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800/50">
-              <FiUpload className="mb-2 text-2xl text-[#0095D9]" />
-              <span className="text-sm font-medium text-gray-700 dark:text-gray-200">
-                {imagePreview ? "Replace venue image" : "Upload venue image"}
-              </span>
-              <span className="mt-1 text-xs text-gray-400">
-                JPG, JPEG, PNG, or WEBP (maximum 5MB)
-              </span>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="person_in_charge" className={LABEL}>
+                Full Name
+              </label>
               <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                className="hidden"
-                onChange={(e) => handleImageChange(e.target.files?.[0] ?? null)}
+                id="person_in_charge"
+                type="text"
+                value={personInCharge}
+                onChange={(e) => setPersonInCharge(e.target.value)}
+                placeholder="Enter the name of the person in charge"
+                maxLength={150}
+                className={INPUT}
               />
-            </label>
+              <FieldError message={errors.person_in_charge} />
+            </div>
 
-            {removeImage && (
-              <p className="text-xs text-red-500">
-                The current image will be removed when you save.
+            <div>
+              <label htmlFor="pic_contact_number" className={LABEL}>
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone size={14} className="text-[#2E5A99]" />
+                  Contact Number
+                </span>
+              </label>
+              <input
+                id="pic_contact_number"
+                type="tel"
+                value={picContactNumber}
+                onChange={(e) => setPicContactNumber(e.target.value)}
+                placeholder="e.g. 09123456789"
+                maxLength={30}
+                className={INPUT}
+              />
+              <FieldError message={errors.pic_contact_number} />
+            </div>
+
+            <div>
+              <label htmlFor="pic_email" className={LABEL}>
+                <span className="inline-flex items-center gap-1.5">
+                  <AtSign size={14} className="text-[#2E5A99]" />
+                  Email Address
+                </span>
+              </label>
+              <input
+                id="pic_email"
+                type="email"
+                value={picEmail}
+                onChange={(e) => setPicEmail(e.target.value)}
+                placeholder="e.g. person@filamer.edu.ph"
+                maxLength={255}
+                className={INPUT}
+              />
+              <FieldError message={errors.pic_email} />
+            </div>
+          </div>
+        </div>
+
+        {/* Overtime Rates */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Clock size={18} className="text-[#2E5A99]" />}
+            title="Overtime Rates"
+          />
+
+          <p className="mb-4 text-sm text-[#5B6678]">
+            Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday,
+            Sunday, time before 8:00 AM, and time from 5:00 PM onward are
+            overtime.
+          </p>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div>
+              <label className={LABEL}>Regular time</label>
+              <input
+                value="Monday–Friday, 8:00 AM – 5:00 PM"
+                readOnly
+                className={`${INPUT} bg-[#F5F8FF]`}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="pricing_basis" className={LABEL}>
+                Billing basis
+              </label>
+              <select
+                id="pricing_basis"
+                value={pricingBasis}
+                onChange={(e) =>
+                  setPricingBasis(e.target.value as "hourly" | "daily")
+                }
+                className={INPUT}
+              >
+                <option value="hourly">Hourly rental</option>
+                <option value="daily">Daily rental</option>
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="base_amount" className={LABEL}>
+                {pricingBasis === "hourly"
+                  ? "Base rental per hour"
+                  : "Base rental per day"}
+              </label>
+              <input
+                id="base_amount"
+                type="number"
+                min="0"
+                step="0.01"
+                value={baseAmount}
+                onChange={(e) => setBaseAmount(e.target.value)}
+                className={INPUT}
+              />
+              <FieldError message={errors["rate.base_amount"]} />
+            </div>
+
+            <div>
+              <label htmlFor="overtime_rate" className={LABEL}>
+                Overtime rate per hour
+              </label>
+              <input
+                id="overtime_rate"
+                type="number"
+                min="0"
+                step="0.01"
+                value={overtimeRate}
+                onChange={(e) => setOvertimeRate(e.target.value)}
+                className={INPUT}
+              />
+              <FieldError message={errors["rate.overtime_rate"]} />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="rate_effective_from" className={LABEL}>
+                Effective date
+              </label>
+              <input
+                id="rate_effective_from"
+                type="date"
+                value={rateEffectiveFrom}
+                onChange={(e) => setRateEffectiveFrom(e.target.value)}
+                className={INPUT}
+              />
+              <FieldError message={errors.effective_from} />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="overtime_policy" className={LABEL}>
+                Overtime note / policy
+              </label>
+              <textarea
+                id="overtime_policy"
+                value={overtimePolicy}
+                onChange={(e) => setOvertimePolicy(e.target.value)}
+                rows={3}
+                className={INPUT}
+              />
+            </div>
+          </div>
+
+          {/* Resource overtime rates */}
+          <div className="mt-5 border-t border-[#E5E8EF] pt-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-[#112138]">
+                Resource overtime rates
+              </p>
+
+              <button
+                type="button"
+                onClick={addOvertimeResource}
+                className={BTN_SECONDARY}
+              >
+                <Plus size={16} />
+                Add
+              </button>
+            </div>
+
+            {overtimeResources.length === 0 && (
+              <p className="text-sm text-[#5B6678]">
+                No overtime resource rates yet. Use Add to charge a resource for
+                each overtime hour.
               </p>
             )}
 
-            {errors.venue_image && (
-              <p className="text-xs text-red-500">{errors.venue_image}</p>
-            )}
-          </section>
-
-          <section className="space-y-4">
-            <div className="flex items-center gap-2 border-b border-gray-100 pb-3 dark:border-gray-800">
-              <h3 className="font-semibold text-gray-900 dark:text-white">
-                Overtime Rates
-              </h3>
-            </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime.
-            </p>
-            <div className="space-y-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-700 dark:bg-gray-800/40">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>Regular time</label>
-                  <input value="Monday–Friday, 8:00 AM – 5:00 PM" readOnly className={inputClass} />
-                </div>
-                <div>
-                  <label className={labelClass}>Billing basis</label>
-                  <select
-                    value={pricingBasis}
-                    onChange={(e) => setPricingBasis(e.target.value as "hourly" | "daily")}
-                    className={inputClass}
-                  >
-                    <option value="hourly">Hourly rental</option>
-                    <option value="daily">Daily rental</option>
-                  </select>
-                </div>
-                <div>
-                  <label className={labelClass}>
-                    {pricingBasis === "hourly" ? "Base rental per hour" : "Base rental per day"}
-                  </label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={baseAmount}
-                    onChange={(e) => setBaseAmount(e.target.value)}
-                    className={inputClass}
-                  />
-                  {errors["rate.base_amount"] && (
-                    <p className="mt-1 text-xs text-red-500">{errors["rate.base_amount"]}</p>
-                  )}
-                </div>
-                <div>
-                  <label className={labelClass}>Overtime rate per hour</label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={overtimeRate}
-                    onChange={(e) => setOvertimeRate(e.target.value)}
-                    className={inputClass}
-                  />
-                  {errors["rate.overtime_rate"] && (
-                    <p className="mt-1 text-xs text-red-500">{errors["rate.overtime_rate"]}</p>
-                  )}
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Effective date</label>
-                  <input
-                    type="date"
-                    value={rateEffectiveFrom}
-                    onChange={(e) => setRateEffectiveFrom(e.target.value)}
-                    className={inputClass}
-                  />
-                  {errors.effective_from && (
-                    <p className="mt-1 text-xs text-red-500">{errors.effective_from}</p>
-                  )}
-                </div>
-                <div className="sm:col-span-2">
-                  <label className={labelClass}>Overtime note / policy</label>
-                  <textarea
-                    value={overtimePolicy}
-                    onChange={(e) => setOvertimePolicy(e.target.value)}
-                    rows={3}
-                    className={inputClass}
-                  />
-                </div>
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-200 pt-3 dark:border-gray-700">
-                <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                  Resource overtime rates
-                </p>
-                <button
-                  type="button"
-                  onClick={addOvertimeResource}
-                  className="flex items-center gap-2 rounded-xl bg-[#003B5C] px-3 py-2 text-sm font-medium text-white transition hover:bg-[#00679E]"
-                >
-                  <FiPlus />
-                  Add
-                </button>
-              </div>
-              {overtimeResources.length === 0 && (
-                <p className="text-sm text-gray-500 dark:text-gray-400">
-                  No overtime resource rates yet. Use Add to charge a resource for each overtime hour.
-                </p>
-              )}
+            <div className="space-y-3">
               {overtimeResources.map((resource, index) => (
                 <div
                   key={index}
-                  className="grid gap-3 rounded-xl border border-gray-200 bg-white p-3 sm:grid-cols-[1fr_1fr_auto] dark:border-gray-700 dark:bg-gray-900"
+                  className="grid grid-cols-1 gap-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4 sm:grid-cols-[1fr_1fr_auto]"
                 >
                   <div>
-                    <label className={labelClass}>Resource name</label>
+                    <label className={LABEL}>Resource name</label>
                     <input
                       value={resource.resource_name}
-                      onChange={(e) => updateOvertimeResource(index, "resource_name", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateOvertimeResource(
+                          index,
+                          "resource_name",
+                          e.target.value,
+                        )
+                      }
+                      className={INPUT}
                     />
-                    {errors[`rate.resources.${index}.resource_name`] && (
-                      <p className="mt-1 text-xs text-red-500">
-                        {errors[`rate.resources.${index}.resource_name`]}
-                      </p>
-                    )}
+                    <FieldError
+                      message={errors[`rate.resources.${index}.resource_name`]}
+                    />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Rate per overtime hour</label>
+                    <label className={LABEL}>Rate per overtime hour</label>
                     <input
                       type="number"
                       min="0"
                       step="0.01"
                       value={resource.overtime_rate}
-                      onChange={(e) => updateOvertimeResource(index, "overtime_rate", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateOvertimeResource(
+                          index,
+                          "overtime_rate",
+                          e.target.value,
+                        )
+                      }
+                      className={INPUT}
                     />
-                    {errors[`rate.resources.${index}.overtime_rate`] && (
-                      <p className="mt-1 text-xs text-red-500">
-                        {errors[`rate.resources.${index}.overtime_rate`]}
-                      </p>
-                    )}
+                    <FieldError
+                      message={errors[`rate.resources.${index}.overtime_rate`]}
+                    />
                   </div>
+
                   <div className="flex items-end">
                     <button
                       type="button"
                       onClick={() =>
-                        setOvertimeResources((previous) => previous.filter((_, i) => i !== index))
+                        setOvertimeResources((previous) =>
+                          previous.filter((_, i) => i !== index),
+                        )
                       }
-                      className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-red-600 transition hover:bg-red-50 dark:hover:bg-red-900/20"
+                      className={BTN_DANGER}
                     >
-                      <FiTrash2 size={14} />
+                      <Trash2 size={14} />
                       Remove
                     </button>
                   </div>
                 </div>
               ))}
             </div>
-          </section>
+          </div>
+        </div>
 
-          <section className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-3 dark:border-gray-800">
-              <div className="flex items-center gap-2">
-                <FiPackage className="text-[#0095D9]" size={19} />
-                <h3 className="font-semibold text-gray-900 dark:text-white">
-                  Venue Resources & Inventory
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setResources((previous) => [...previous, emptyResource()])}
-                className="flex items-center gap-2 rounded-xl bg-[#003B5C] px-3 py-2 text-sm font-medium text-white transition hover:bg-[#00679E]"
-              >
-                <FiPlus />
-                Add Resource
-              </button>
+        {/* Venue Resources */}
+        <div className={CARD}>
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Package size={18} className="text-[#2E5A99]" />
+              <h3 className="font-semibold text-[#112138]">
+                Venue Resources &amp; Inventory
+              </h3>
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Record equipment and supplies available at this venue.
-            </p>
-            {resources.length === 0 && (
-              <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500 dark:border-gray-700 dark:text-gray-400">
-                No resources added yet. Click "Add Resource" to get started.
-              </div>
-            )}
+
+            <button
+              type="button"
+              onClick={() =>
+                setResources((previous) => [...previous, emptyResource()])
+              }
+              className={BTN_SECONDARY}
+            >
+              <Plus size={16} />
+              Add Resource
+            </button>
+          </div>
+
+          <p className="mb-4 text-sm text-[#5B6678]">
+            Record equipment and supplies available at this venue.
+          </p>
+
+          {resources.length === 0 && (
+            <div className="rounded-2xl border border-dashed border-[#C9D6EE] bg-[#F5F8FF] p-6 text-center text-sm text-[#5B6678]">
+              No resources added yet. Click &quot;Add Resource&quot; to get
+              started.
+            </div>
+          )}
+
+          <div className="space-y-4">
             {resources.map((resource, index) => (
               <div
                 key={resource.resource_id ?? `new-${index}`}
-                className="space-y-3 rounded-xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-700 dark:bg-gray-800/40"
+                className="space-y-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4"
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-semibold text-[#003B5C] dark:text-[#0095D9]">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-bold text-[#2E5A99]">
+                    <CircleCheck size={15} />
                     Resource #{index + 1}
                   </span>
+
                   <button
                     type="button"
-                    onClick={() => setResources((previous) => previous.filter((_, i) => i !== index))}
-                    className="flex items-center gap-1 rounded-lg px-3 py-2 text-sm text-red-600 transition hover:bg-red-50 dark:hover:bg-red-900/20"
+                    onClick={() =>
+                      setResources((previous) =>
+                        previous.filter((_, i) => i !== index),
+                      )
+                    }
+                    className={BTN_DANGER}
                   >
-                    <FiTrash2 size={14} />
+                    <Trash2 size={14} />
                     Remove
                   </button>
                 </div>
-                <div className="grid gap-3 sm:grid-cols-2">
+
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
-                    <label className={labelClass}>Resource Name *</label>
+                    <label className={LABEL}>
+                      Resource Name <span className="text-[#B91C1C]">*</span>
+                    </label>
                     <input
                       value={resource.resource_name}
-                      onChange={(e) => updateResource(index, "resource_name", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateResource(index, "resource_name", e.target.value)
+                      }
+                      className={INPUT}
                     />
-                    {errors[`resources.${index}.resource_name`] && (
-                      <p className="mt-1 text-xs text-red-500">
-                        {errors[`resources.${index}.resource_name`]}
-                      </p>
-                    )}
+                    <FieldError
+                      message={errors[`resources.${index}.resource_name`]}
+                    />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Quantity</label>
+                    <label className={LABEL}>Quantity</label>
                     <input
                       type="number"
                       min="0"
@@ -930,33 +1103,46 @@ const EditVenueFormModal = ({
                             i === index
                               ? {
                                   ...item,
-                                  total_quantity: e.target.value === "" ? null : Number(e.target.value),
+                                  total_quantity:
+                                    e.target.value === ""
+                                      ? null
+                                      : Number(e.target.value),
                                 }
                               : item,
                           ),
                         )
                       }
-                      className={inputClass}
+                      className={INPUT}
                     />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Availability</label>
+                    <label className={LABEL}>Availability</label>
                     <select
                       value={resource.availability_type}
-                      onChange={(e) => updateResource(index, "availability_type", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateResource(
+                          index,
+                          "availability_type",
+                          e.target.value,
+                        )
+                      }
+                      className={INPUT}
                     >
                       <option value="available">Available</option>
                       <option value="consult_required">Consult required</option>
                       <option value="borrowed">Borrowed</option>
                     </select>
                   </div>
+
                   <div>
-                    <label className={labelClass}>Condition</label>
+                    <label className={LABEL}>Condition</label>
                     <select
                       value={resource.condition}
-                      onChange={(e) => updateResource(index, "condition", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateResource(index, "condition", e.target.value)
+                      }
+                      className={INPUT}
                     >
                       <option value="good">Good</option>
                       <option value="fair">Fair</option>
@@ -964,55 +1150,89 @@ const EditVenueFormModal = ({
                       <option value="not_applicable">Not applicable</option>
                     </select>
                   </div>
+
                   <div>
-                    <label className={labelClass}>Coordination office</label>
+                    <label className={LABEL}>Coordination office</label>
                     <input
                       value={resource.coordination_office ?? ""}
-                      onChange={(e) => updateResource(index, "coordination_office", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateResource(
+                          index,
+                          "coordination_office",
+                          e.target.value,
+                        )
+                      }
+                      className={INPUT}
                     />
                   </div>
+
                   <div>
-                    <label className={labelClass}>Notes</label>
+                    <label className={LABEL}>Notes</label>
                     <input
                       value={resource.notes ?? ""}
-                      onChange={(e) => updateResource(index, "notes", e.target.value)}
-                      className={inputClass}
+                      onChange={(e) =>
+                        updateResource(index, "notes", e.target.value)
+                      }
+                      className={INPUT}
                     />
                   </div>
                 </div>
               </div>
             ))}
-          </section>
-
-          {venue && (
-            <VenueMaintenanceSection
-              venueId={venue.venue_id}
-              onChanged={onSuccess}
-            />
-          )}
-
-          <div className="flex justify-end gap-3 border-t border-gray-200 pt-5 dark:border-gray-700">
-            <button
-              type="button"
-              onClick={handleClose}
-              disabled={loading}
-              className="rounded-xl border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="rounded-xl bg-linear-to-r from-[#003B5C] to-[#00679E] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-[#00679E] hover:to-[#0095D9] disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {loading ? "Updating Venue..." : "Save Changes"}
-            </button>
           </div>
-        </form>
-      </div>
-    </div>
+        </div>
+
+        {/* Scheduled Maintenance (existing component) */}
+        <div className={CARD}>
+          <VenueMaintenanceSection
+            venueId={venue.venue_id}
+            onChanged={onSuccess}
+          />
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={loading}
+            className={BTN_SECONDARY}
+          >
+            Cancel
+          </button>
+
+          <button type="submit" disabled={loading} className={BTN_PRIMARY}>
+            {loading ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Updating Venue...
+              </>
+            ) : (
+              <>
+                <Save size={17} />
+                Save Changes
+              </>
+            )}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };
+
+// Card heading with an icon, same pattern as the Add User modal.
+const SectionTitle: FC<{ icon: ReactNode; title: string }> = ({
+  icon,
+  title,
+}) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
+
+// Inline validation message
+const FieldError: FC<{ message?: string }> = ({ message }) =>
+  message ? <p className="mt-1 text-xs text-[#B91C1C]">{message}</p> : null;
 
 export default EditVenueFormModal;

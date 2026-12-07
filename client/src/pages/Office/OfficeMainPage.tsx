@@ -1,17 +1,23 @@
 import { useState } from "react";
-import { Building2 } from "lucide-react";
 
 import OfficeList from "./components/OfficeList";
 import EditOfficeModal from "./components/EditOfficeModal";
 import DeleteOfficeModal from "./components/DeleteOfficeModal";
+import AddOfficeModal from "./components/AddOfficeForm";
+import ToastMessage from "../../components/ToastMessage/ToastMessage";
+import { useToastMessage } from "../../hooks/useToastMessage";
 
 import type { OfficeColumns } from "../../interfaces/OfficeColumns";
-import AddOfficeModal from "./components/AddOfficeForm";
 
 const OfficeMainPage = () => {
+  const { message, isVisible, showToastMessage, closeToastMessage } =
+    useToastMessage("", false);
+
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+
+  // Edit and delete open while an office is selected
   const [editingOffice, setEditingOffice] = useState<OfficeColumns | null>(
     null,
   );
@@ -23,47 +29,31 @@ const OfficeMainPage = () => {
     setRefreshKey((previous) => previous + 1);
   };
 
-  const handleOfficeAdded = () => {
+  // Each handler works whether or not the modal passes a message back
+  const handleOfficeAdded = (message?: string) => {
     setIsAddOpen(false);
     refreshOffices();
+    showToastMessage(message ?? "Office added successfully.");
   };
 
-  const handleOfficeUpdated = () => {
+  const handleOfficeUpdated = (message?: string) => {
     setEditingOffice(null);
     refreshOffices();
+    showToastMessage(message ?? "Office updated successfully.");
   };
 
-  const handleOfficeDeleted = () => {
+  const handleOfficeDeleted = (message?: string) => {
     setDeletingOffice(null);
     refreshOffices();
+    showToastMessage(message ?? "Office deleted successfully.");
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
-      {/* Page Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0095D9]/10">
-            <Building2 className="h-6 w-6 text-[#0095D9]" />
-          </div>
-
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-              Office Management
-            </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Manage university offices, contact information, and assignments.
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* Office List */}
-      <OfficeList
-        refreshKey={refreshKey}
-        onAdd={() => setIsAddOpen(true)}
-        onEdit={setEditingOffice}
-        onDelete={setDeletingOffice}
+    <>
+      <ToastMessage
+        message={message}
+        isVisible={isVisible}
+        onClose={closeToastMessage}
       />
 
       {/* Add Office Modal */}
@@ -86,7 +76,15 @@ const OfficeMainPage = () => {
         onClose={() => setDeletingOffice(null)}
         onOfficeDeleted={handleOfficeDeleted}
       />
-    </div>
+
+      {/* The banner, stats, filters and table all live inside OfficeList */}
+      <OfficeList
+        refreshKey={refreshKey}
+        onAdd={() => setIsAddOpen(true)}
+        onEdit={setEditingOffice}
+        onDelete={setDeletingOffice}
+      />
+    </>
   );
 };
 

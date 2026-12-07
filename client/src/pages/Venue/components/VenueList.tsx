@@ -1,31 +1,51 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import {
-  FiSearch,
-  FiMapPin,
-  FiUsers,
-  FiUser,
-  FiEdit2,
-  FiEye,
-  FiTrash2,
-  FiChevronLeft,
-  FiChevronRight,
-  FiPackage,
-  FiClock,
-  FiFilter,
-  FiX,
-} from "react-icons/fi";
+  Building2,
+  CircleCheck,
+  CircleX,
+  Download,
+  Eye,
+  MapPin,
+  Package,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
+} from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
+import Spinner from "../../../components/Spinner/Spinner";
 import VenueService from "../../../services/VenueService";
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
-import { VenueDetailsCard } from "./VenueSelect";
 
 interface VenueListProps {
   venues: VenueColumns[];
+  loading?: boolean;
+  error?: string;
+  tabs?: ReactNode; // rendered between the filters and the table
+  onAddVenue?: () => void;
+  onView: (venue: VenueColumns) => void;
   onEdit: (venue: VenueColumns) => void;
   onDelete: (venue: VenueColumns) => void;
+  onRefresh?: () => void;
 }
 
-const ITEMS_PER_PAGE = 6;
+const ITEMS_PER_PAGE = 10;
+
+// Palette shared with the User List
+const GRADIENT = "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
+
+const FIELD =
+  "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
+
+const PAGE_BUTTON =
+  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
+
+const ROW_BUTTON =
+  "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
 
 interface DatedOvertime {
   venue_id: number;
@@ -35,6 +55,10 @@ interface DatedOvertime {
   effective_to: string | null;
   is_active: boolean;
 }
+
+// ==========================================
+// HELPERS
+// ==========================================
 
 const activeOvertimeLabel = (rates: DatedOvertime[]) => {
   const today = new Date().toISOString().slice(0, 10);
@@ -58,14 +82,43 @@ const activeOvertimeLabel = (rates: DatedOvertime[]) => {
   })} per hour`;
 };
 
-const VenueList = ({ venues, onEdit, onDelete }: VenueListProps) => {
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+const getInitials = (venue: VenueColumns): string =>
+  (venue.venue ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join("")
+    .toUpperCase();
+
+const isAvailable = (status: string | null | undefined): boolean =>
+  (status ?? "").toLowerCase() === "available";
+
+const VenueList: FC<VenueListProps> = ({
+  venues,
+  loading = false,
+  error,
+  tabs,
+  onAddVenue,
+  onView,
+  onEdit,
+  onDelete,
+  onRefresh,
+}) => {
+  // Filters
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+
+  // Pagination
   const [currentPage, setCurrentPage] = useState(1);
+
   const [overtimeLabels, setOvertimeLabels] = useState<Record<number, string>>(
     {},
   );
-  const [viewVenue, setViewVenue] = useState<VenueColumns | null>(null);
+
+  // ==========================================
+  // LOAD OVERTIME RATES
+  // ==========================================
 
   useEffect(() => {
     let cancelled = false;
@@ -93,8 +146,12 @@ const VenueList = ({ venues, onEdit, onDelete }: VenueListProps) => {
     };
   }, [venues]);
 
+  // ==========================================
+  // SEARCH AND FILTER
+  // ==========================================
+
   const filteredVenues = useMemo(() => {
-    const keyword = search.toLowerCase().trim();
+    const keyword = searchTerm.toLowerCase().trim();
 
     return venues.filter((venue) => {
       const matchesSearch =
@@ -110,384 +167,562 @@ const VenueList = ({ venues, onEdit, onDelete }: VenueListProps) => {
           resource.resource_name.toLowerCase().includes(keyword),
         );
 
-      const matchesStatus =
-        statusFilter === "all" || venue.status === statusFilter;
+      const matchesStatus = statusFilter === "" || venue.status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [venues, search, statusFilter]);
+  }, [venues, searchTerm, statusFilter]);
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter);
+
+  const handleClearFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("");
+    setCurrentPage(1);
+  };
+
+  // ==========================================
+  // PAGINATION
+  // ==========================================
 
   const totalPages = Math.max(
     1,
     Math.ceil(filteredVenues.length / ITEMS_PER_PAGE),
   );
 
-  const paginatedVenues = filteredVenues.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
+  const paginatedVenues = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+
+    return filteredVenues.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredVenues, currentPage]);
+
+  // Reset pagination whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
+
+  // Keep current page valid when the number of results changes
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  // ==========================================
+  // STATISTICS
+  // ==========================================
+
+  const totalVenues = venues.length;
+
+  const availableVenues = venues.filter((venue) =>
+    isAvailable(venue.status),
+  ).length;
+
+  const unavailableVenues = totalVenues - availableVenues;
+
+  const totalCapacity = venues.reduce(
+    (sum, venue) => sum + (venue.capacity ?? 0),
+    0,
   );
 
-  const handleSearchChange = (value: string) => {
-    setSearch(value);
-    setCurrentPage(1);
+  const totalResources = venues.reduce(
+    (sum, venue) => sum + (venue.resources?.length ?? 0),
+    0,
+  );
+
+  // ==========================================
+  // EXPORT PDF
+  // ==========================================
+
+  const handleExportPDF = () => {
+    if (filteredVenues.length === 0) return;
+
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+    });
+
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(17, 33, 56);
+    doc.text("Venue Management Report", 148.5, 15, {
+      align: "center",
+    });
+
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100);
+    doc.text(`Generated on: ${new Date().toLocaleString("en-PH")}`, 14, 23);
+    doc.text(`Total Records: ${filteredVenues.length}`, 14, 29);
+
+    autoTable(doc, {
+      startY: 35,
+      head: [
+        [
+          "#",
+          "Venue",
+          "Location",
+          "Capacity",
+          "Person in Charge",
+          "Overtime Rate",
+          "Resources",
+          "Status",
+        ],
+      ],
+      body: filteredVenues.map((venue, index) => [
+        index + 1,
+        venue.venue,
+        venue.location ?? "-",
+        `${(venue.capacity ?? 0).toLocaleString()} persons`,
+        venue.person_in_charge || "Not assigned",
+        // The default PDF font can't render the peso sign
+        (overtimeLabels[venue.venue_id] ?? "Not yet configured").replace(
+          "₱",
+          "PHP ",
+        ),
+        `${venue.resources?.length ?? 0} items`,
+        isAvailable(venue.status) ? "Available" : "Unavailable",
+      ]),
+      theme: "grid",
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+        overflow: "linebreak",
+        valign: "middle",
+      },
+      headStyles: {
+        fillColor: [46, 90, 153],
+        textColor: [255, 255, 255],
+        fontStyle: "bold",
+        halign: "center",
+      },
+      alternateRowStyles: {
+        fillColor: [245, 248, 255],
+      },
+      columnStyles: {
+        0: { halign: "center", cellWidth: 10 },
+        3: { halign: "center" },
+        6: { halign: "center" },
+        7: { halign: "center" },
+      },
+      margin: {
+        top: 35,
+        left: 14,
+        right: 14,
+      },
+    });
+
+    doc.save("filsched_venue_list.pdf");
   };
 
-  const handleStatusChange = (value: string) => {
-    setStatusFilter(value);
-    setCurrentPage(1);
-  };
-
-  const clearFilters = () => {
-    setSearch("");
-    setStatusFilter("all");
-    setCurrentPage(1);
-  };
+  // ==========================================
+  // MAIN UI
+  // ==========================================
 
   return (
-    <div className="space-y-5">
-      {/* List Header */}
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="space-y-6">
+      {/* BANNER */}
+      <header
+        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{
+          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+        }}
+      >
         <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-            University Venues
-          </h2>
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Browse and manage registered venues.
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+            FilSched
+          </p>
+          <h1 className="text-[32px] font-bold leading-[1.15]">
+            Venue Management
+          </h1>
+          <p className="text-lg leading-tight text-white">
+            Browse and manage registered university venues.
           </p>
         </div>
 
-        <span className="w-fit rounded-full bg-[#0095D9]/10 px-3 py-1.5 text-xs font-semibold text-[#00679E] dark:text-[#38BDF8]">
-          {filteredVenues.length}{" "}
-          {filteredVenues.length === 1 ? "venue" : "venues"} found
-        </span>
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={!onRefresh || loading}
+          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+            <RefreshCw
+              size={14}
+              aria-hidden="true"
+              className={loading ? "animate-spin" : ""}
+            />
+          </span>
+          Refresh
+        </button>
+      </header>
+
+      {/* STATISTICS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          label="Total Venues"
+          value={totalVenues}
+          icon={<Building2 size={18} />}
+          edge="var(--stat-1)"
+        />
+        <StatCard
+          label="Available Venues"
+          value={availableVenues}
+          icon={<CircleCheck size={18} />}
+          edge="var(--stat-7)"
+        />
+        <StatCard
+          label="Unavailable Venues"
+          value={unavailableVenues}
+          icon={<CircleX size={18} />}
+          edge="var(--stat-8)"
+        />
+        <StatCard
+          label="Total Capacity"
+          value={totalCapacity}
+          icon={<Users size={18} />}
+          edge="var(--stat-2)"
+        />
+        <StatCard
+          label="Total Resources"
+          value={totalResources}
+          icon={<Package size={18} />}
+          edge="var(--stat-3)"
+        />
       </div>
 
-      {/* Search and Filters */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm sm:flex-row dark:border-gray-700 dark:bg-gray-900">
-        <div className="relative flex-1">
-          <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            placeholder="Search venue, location, PIC, or resources..."
-            className="w-full rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-          />
-        </div>
+      {/* LOAD ERROR */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-2 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C] sm:flex-row sm:items-center"
+        >
+          <span>{error}</span>
 
-        <div className="relative sm:w-48">
-          <FiFilter className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <select
-            value={statusFilter}
-            onChange={(e) => handleStatusChange(e.target.value)}
-            className="w-full appearance-none rounded-xl border border-gray-200 bg-gray-50 py-2.5 pl-10 pr-4 text-sm text-gray-700 outline-none focus:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-          >
-            <option value="all">All Status</option>
-            <option value="available">Available</option>
-            <option value="unavailable">Unavailable</option>
-          </select>
-        </div>
-
-        {(search || statusFilter !== "all") && (
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-4 py-2.5 text-sm text-gray-600 transition hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            <FiX />
-            Clear
-          </button>
-        )}
-      </div>
-
-      {/* Venue Cards */}
-      {paginatedVenues.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-300 bg-white px-5 py-16 text-center dark:border-gray-700 dark:bg-gray-900">
-          <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#0095D9]/10 text-[#0095D9]">
-            <FiMapPin size={26} />
-          </div>
-
-          <h3 className="font-semibold text-gray-900 dark:text-white">
-            No venues found
-          </h3>
-
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {search || statusFilter !== "all"
-              ? "Try adjusting your search or filters."
-              : "Start by adding your first university venue."}
-          </p>
-
-          {(search || statusFilter !== "all") && (
+          {onRefresh && (
             <button
               type="button"
-              onClick={clearFilters}
-              className="mt-4 text-sm font-semibold text-[#0095D9] hover:underline"
+              onClick={onRefresh}
+              className="font-semibold underline"
             >
-              Clear filters
+              Try again
             </button>
           )}
         </div>
-      ) : (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3">
-          {paginatedVenues.map((venue) => (
-            <article
-              key={venue.venue_id}
-              className="group overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-lg dark:border-gray-700 dark:bg-gray-900"
-            >
-              {/* Image */}
-              <div className="relative h-48 overflow-hidden bg-gray-100 dark:bg-gray-800">
-                {venue.venue_image ? (
-                  <img
-                    src={VenueService.getVenueImage(venue.venue_id)}
-                    alt={venue.venue}
-                    className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                  />
-                ) : (
-                  <div className="flex h-full w-full flex-col items-center justify-center text-gray-400">
-                    <FiMapPin size={34} />
-                    <span className="mt-2 text-xs">No venue image</span>
-                  </div>
-                )}
-
-                <div className="absolute left-3 top-3">
-                  <span
-                    className={`rounded-full px-3 py-1.5 text-xs font-semibold shadow-sm ${
-                      venue.status === "available"
-                        ? "bg-green-100 text-green-700 dark:bg-green-900/80 dark:text-green-300"
-                        : "bg-red-100 text-red-700 dark:bg-red-900/80 dark:text-red-300"
-                    }`}
-                  >
-                    {venue.status === "available" ? "Available" : "Unavailable"}
-                  </span>
-                </div>
-
-                <div className="absolute bottom-3 right-3 flex gap-2 opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100">
-                  <button
-                    type="button"
-                    onClick={() => setViewVenue(venue)}
-                    title="View venue"
-                    className="rounded-lg bg-white/95 p-2.5 text-[#00679E] shadow-md transition hover:bg-[#00679E] hover:text-white"
-                  >
-                    <FiEye size={16} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onEdit(venue)}
-                    title="Edit venue"
-                    className="rounded-lg bg-white/95 p-2.5 text-[#00679E] shadow-md transition hover:bg-[#00679E] hover:text-white"
-                  >
-                    <FiEdit2 size={16} />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onDelete(venue)}
-                    title="Delete venue"
-                    className="rounded-lg bg-white/95 p-2.5 text-red-600 shadow-md transition hover:bg-red-600 hover:text-white"
-                  >
-                    <FiTrash2 size={16} />
-                  </button>
-                </div>
-              </div>
-
-              {/* Venue Details */}
-              <div className="space-y-4 p-5">
-                <div>
-                  <h3 className="text-lg font-bold text-gray-900 dark:text-white">
-                    {venue.venue}
-                  </h3>
-
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-gray-500 dark:text-gray-400">
-                    <FiMapPin className="shrink-0 text-[#0095D9]" />
-                    {venue.location}
-                  </p>
-
-                  {venue.description && (
-                    <p className="mt-2 line-clamp-2 text-sm text-gray-500 dark:text-gray-400">
-                      {venue.description}
-                    </p>
-                  )}
-                </div>
-
-                {/* Capacity and PIC */}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800">
-                    <div className="flex items-center gap-2 text-gray-400">
-                      <FiUsers size={15} />
-                      <span className="text-xs">Capacity</span>
-                    </div>
-                    <p className="mt-1 text-sm font-semibold text-gray-800 dark:text-gray-200">
-                      {venue.capacity.toLocaleString()} persons
-                    </p>
-                  </div>
-
-                  <div className="rounded-xl bg-gray-50 p-3 dark:bg-gray-800">
-                    <div className="flex items-center gap-2 text-gray-400">
-                      <FiUser size={15} />
-                      <span className="text-xs">Person in Charge</span>
-                    </div>
-                    <p
-                      className="mt-1 truncate text-sm font-semibold text-gray-800 dark:text-gray-200"
-                      title={venue.person_in_charge ?? "Not assigned"}
-                    >
-                      {venue.person_in_charge || "Not assigned"}
-                    </p>
-                  </div>
-                </div>
-
-                {/* Facilities */}
-                {venue.facilities && venue.facilities.length > 0 && (
-                  <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                      Facilities
-                    </p>
-
-                    <div className="flex flex-wrap gap-1.5">
-                      {venue.facilities.slice(0, 4).map((facility, index) => (
-                        <span
-                          key={`${facility}-${index}`}
-                          className="rounded-lg bg-[#0095D9]/10 px-2.5 py-1 text-xs font-medium text-[#00679E] dark:text-[#38BDF8]"
-                        >
-                          {facility}
-                        </span>
-                      ))}
-
-                      {venue.facilities.length > 4 && (
-                        <span className="rounded-lg bg-gray-100 px-2.5 py-1 text-xs font-medium text-gray-500 dark:bg-gray-800 dark:text-gray-400">
-                          +{venue.facilities.length - 4} more
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {/* Resources */}
-                <div className="flex items-center justify-between border-t border-gray-100 pt-3 dark:border-gray-800">
-                  <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                    <FiPackage className="text-[#0095D9]" />
-                    <span>Resources</span>
-                  </div>
-
-                  <span className="text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    {venue.resources?.length ?? 0} items
-                  </span>
-                </div>
-
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400">
-                    <FiClock className="text-[#0095D9]" />
-                    <span>Overtime Rate</span>
-                  </div>
-
-                  <span className="text-right text-sm font-semibold text-gray-800 dark:text-gray-200">
-                    {overtimeLabels[venue.venue_id] ?? "Not yet configured"}
-                  </span>
-                </div>
-
-                {/* Actions */}
-                <div className="grid grid-cols-3 gap-2 border-t border-gray-100 pt-3 dark:border-gray-800">
-                  <button
-                    type="button"
-                    onClick={() => setViewVenue(venue)}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-emerald-200 px-3 py-2.5 text-sm font-semibold text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-900 dark:text-emerald-300 dark:hover:bg-emerald-950/30"
-                  >
-                    <FiEye size={15} />
-                    View
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onEdit(venue)}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-[#0095D9]/30 px-3 py-2.5 text-sm font-semibold text-[#00679E] transition hover:bg-[#0095D9]/10 dark:text-[#38BDF8]"
-                  >
-                    <FiEdit2 size={15} />
-                    Edit
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onDelete(venue)}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-red-200 px-3 py-2.5 text-sm font-semibold text-red-600 transition hover:bg-red-50 dark:border-red-900 dark:text-red-400 dark:hover:bg-red-900/20"
-                  >
-                    <FiTrash2 size={15} />
-                    Delete
-                  </button>
-                </div>
-              </div>
-            </article>
-          ))}
-        </div>
       )}
 
-      {/* Pagination */}
-      {filteredVenues.length > ITEMS_PER_PAGE && (
-        <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border border-gray-200 bg-white p-4 sm:flex-row dark:border-gray-700 dark:bg-gray-900">
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Showing{" "}
-            <span className="font-semibold text-gray-800 dark:text-gray-200">
-              {(currentPage - 1) * ITEMS_PER_PAGE + 1}
-            </span>{" "}
-            to{" "}
-            <span className="font-semibold text-gray-800 dark:text-gray-200">
-              {Math.min(currentPage * ITEMS_PER_PAGE, filteredVenues.length)}
-            </span>{" "}
-            of{" "}
-            <span className="font-semibold text-gray-800 dark:text-gray-200">
-              {filteredVenues.length}
-            </span>{" "}
-            venues
-          </p>
+      {/* FILTERS */}
+      <section className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+        <div className="relative min-w-[240px] flex-1 basis-64">
+          <Search
+            size={18}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A97B8]"
+            aria-hidden="true"
+          />
 
-          <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search venue, location, PIC, or resources..."
+            aria-label="Search venues"
+            className={`w-full pl-11 ${FIELD}`}
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(event) => setStatusFilter(event.target.value)}
+          aria-label="Filter by status"
+          className={`${FIELD} min-w-0`}
+        >
+          <option value="">All Status</option>
+          <option value="available">Available</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="text-sm font-semibold text-[#5B6678] underline transition hover:text-[#2E5A99]"
+          >
+            Clear Filters
+          </button>
+        )}
+
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            disabled={filteredVenues.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" />
+            Export PDF
+          </button>
+
+          {onAddVenue && (
             <button
               type="button"
-              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-              disabled={currentPage === 1}
-              className="rounded-lg border border-gray-200 p-2 text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              onClick={onAddVenue}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
             >
-              <FiChevronLeft />
+              <Plus size={16} aria-hidden="true" />
+              Add Venue
             </button>
+          )}
+        </div>
+      </section>
 
-            <span className="px-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              Page {currentPage} of {totalPages}
-            </span>
+      {/* TABS (passed in by the page) */}
+      {tabs}
 
-            <button
-              type="button"
-              onClick={() =>
-                setCurrentPage((page) => Math.min(totalPages, page + 1))
-              }
-              disabled={currentPage === totalPages}
-              className="rounded-lg border border-gray-200 p-2 text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              <FiChevronRight />
-            </button>
+      {/* VENUE TABLE */}
+      <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+        {loading ? (
+          <div className="flex min-h-[300px] items-center justify-center">
+            <Spinner />
           </div>
-        </div>
-      )}
+        ) : filteredVenues.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <MapPin size={36} className="mx-auto mb-3 text-[#8A97B8]" />
 
-      {viewVenue && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-gray-900">
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">
-                Venue details
-              </h2>
-              <button
-                type="button"
-                onClick={() => setViewVenue(null)}
-                className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-800"
-                aria-label="Close venue details"
-              >
-                <FiX />
-              </button>
+            <h3 className="font-semibold text-[#112138]">No venues found</h3>
+
+            <p className="mt-1 text-sm text-[#5B6678]">
+              {hasActiveFilters
+                ? "Try adjusting your search or filters."
+                : "Start by adding your first university venue."}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1100px] text-left text-sm">
+                <thead style={{ backgroundImage: GRADIENT }}>
+                  <tr className="text-xs font-bold uppercase tracking-wide text-white">
+                    <th className="px-5 py-4 text-center">No.</th>
+                    <th className="px-5 py-4 text-center">Image</th>
+                    <th className="px-5 py-4">Venue</th>
+                    <th className="px-5 py-4">Location</th>
+                    <th className="px-5 py-4">Capacity</th>
+                    <th className="px-5 py-4">Person in Charge</th>
+                    <th className="px-5 py-4">Overtime Rate</th>
+                    <th className="px-5 py-4 text-center">Resources</th>
+                    <th className="px-5 py-4">Status</th>
+                    <th className="px-5 py-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-[#E5E8EF]">
+                  {paginatedVenues.map((venue, index) => {
+                    const available = isAvailable(venue.status);
+
+                    return (
+                      <tr
+                        key={venue.venue_id}
+                        className="transition hover:bg-[#F5F8FF]"
+                      >
+                        {/* NUMBER */}
+                        <td className="px-5 py-4 text-center tabular-nums text-[#5B6678]">
+                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                        </td>
+
+                        {/* IMAGE */}
+                        <td className="px-5 py-4">
+                          {venue.venue_image ? (
+                            <img
+                              src={VenueService.getVenueImage(venue.venue_id)}
+                              alt={venue.venue}
+                              className="mx-auto h-10 w-14 rounded-lg border border-[#C9D6EE] object-cover"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div
+                              className="mx-auto flex h-10 w-14 items-center justify-center rounded-lg text-xs font-bold text-white"
+                              style={{ backgroundImage: GRADIENT }}
+                            >
+                              {getInitials(venue)}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* VENUE */}
+                        <td className="max-w-[260px] px-5 py-4">
+                          <div className="font-semibold text-[#112138]">
+                            {venue.venue}
+                          </div>
+
+                          {venue.description && (
+                            <p className="mt-0.5 line-clamp-1 text-xs text-[#8A97B8]">
+                              {venue.description}
+                            </p>
+                          )}
+                        </td>
+
+                        {/* LOCATION */}
+                        <td className="px-5 py-4 text-[#5B6678]">
+                          <span className="inline-flex items-center gap-1.5">
+                            <MapPin
+                              size={14}
+                              className="shrink-0 text-[#2E5A99]"
+                            />
+                            {venue.location || "-"}
+                          </span>
+                        </td>
+
+                        {/* CAPACITY */}
+                        <td className="px-5 py-4 tabular-nums text-[#5B6678]">
+                          {(venue.capacity ?? 0).toLocaleString()} persons
+                        </td>
+
+                        {/* PERSON IN CHARGE */}
+                        <td className="px-5 py-4 text-[#5B6678]">
+                          {venue.person_in_charge || "Not assigned"}
+                        </td>
+
+                        {/* OVERTIME RATE */}
+                        <td className="px-5 py-4 text-[#5B6678]">
+                          {overtimeLabels[venue.venue_id] ??
+                            "Not yet configured"}
+                        </td>
+
+                        {/* RESOURCES */}
+                        <td className="px-5 py-4 text-center tabular-nums text-[#5B6678]">
+                          {venue.resources?.length ?? 0}
+                        </td>
+
+                        {/* STATUS */}
+                        <td className="px-5 py-4">
+                          <span
+                            className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
+                              available
+                                ? "bg-[#DCFCE7] text-[#15803D]"
+                                : "bg-[#FEE2E2] text-[#B91C1C]"
+                            }`}
+                          >
+                            {available ? "Available" : "Unavailable"}
+                          </span>
+                        </td>
+
+                        {/* ACTIONS */}
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-center gap-2">
+                            {/* VIEW */}
+                            <button
+                              type="button"
+                              onClick={() => onView(venue)}
+                              aria-label={`View ${venue.venue}`}
+                              title="View"
+                              className={`${ROW_BUTTON} border-[#B7E8C6] bg-[#DCFCE7] text-[#15803D] hover:bg-[#C8F5D8]`}
+                            >
+                              <Eye size={13} />
+                              <span className="hidden 2xl:inline">View</span>
+                            </button>
+
+                            {/* EDIT */}
+                            <button
+                              type="button"
+                              onClick={() => onEdit(venue)}
+                              aria-label={`Edit ${venue.venue}`}
+                              title="Edit"
+                              className={`${ROW_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
+                            >
+                              <Pencil size={13} />
+                              <span className="hidden 2xl:inline">Edit</span>
+                            </button>
+
+                            {/* DELETE */}
+                            <button
+                              type="button"
+                              onClick={() => onDelete(venue)}
+                              aria-label={`Delete ${venue.venue}`}
+                              title="Delete"
+                              className={`${ROW_BUTTON} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
+                            >
+                              <Trash2 size={13} />
+                              <span className="hidden 2xl:inline">Delete</span>
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            <VenueDetailsCard venue={viewVenue} />
-          </div>
-        </div>
-      )}
+
+            {/* PAGINATION */}
+            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-sm text-[#5B6678]">
+                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
+                {Math.min(currentPage * ITEMS_PER_PAGE, filteredVenues.length)}{" "}
+                of {filteredVenues.length} venues
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Previous
+                </button>
+
+                <span className="text-sm text-[#5B6678]">
+                  Page {currentPage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
     </div>
+  );
+};
+
+// ==========================================
+// STAT CARD COMPONENT
+// ==========================================
+
+interface StatCardProps {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  edge: string; // left edge color
+}
+
+const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
+  return (
+    <article
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge }}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
+          {label}
+        </p>
+        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
+          {value.toLocaleString()}
+        </p>
+      </div>
+
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+        {icon}
+      </span>
+    </article>
   );
 };
 

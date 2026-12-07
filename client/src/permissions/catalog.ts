@@ -112,6 +112,8 @@ export const permissionCatalog: Record<
     [Permission.MESSENGER_VIEW]: global(),
     [Permission.REPORTS_VIEW]: global(),
     [Permission.REPORTS_VIEW_EVENT]: global(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.VEHICLE_ADMIN]: {
@@ -127,6 +129,8 @@ export const permissionCatalog: Record<
     [Permission.MESSENGER_VIEW]: global(),
     [Permission.REPORTS_VIEW]: global(),
     [Permission.REPORTS_VIEW_VEHICLE]: global(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.ADMIN_APPROVALS]: {
@@ -147,6 +151,9 @@ export const permissionCatalog: Record<
     [Permission.MESSENGER_VIEW]: global(),
     [Permission.REPORTS_VIEW]: global({ limited: true }),
     [Permission.REPORTS_VIEW_EVENT]: global({ limited: true }),
+    [Permission.REPORTS_VIEW_VEHICLE]: global({ limited: true }),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.OIC_BUDGET]: {
@@ -160,6 +167,38 @@ export const permissionCatalog: Record<
     [Permission.MESSENGER_VIEW]: global(),
     [Permission.REPORTS_VIEW]: global({ limited: true }),
     [Permission.REPORTS_VIEW_VEHICLE]: global({ limited: true }),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
+  },
+
+  [RoleSlug.ADVISER]: {
+    [Permission.DASHBOARD_VIEW]: global(),
+    [Permission.EVENTS_VIEW]: office(),
+    [Permission.EVENT_BOOKINGS_VIEW]: office(),
+    [Permission.EVENT_APPROVALS_VIEW]: office(),
+    [Permission.EVENT_APPROVALS_APPROVE]: office({
+      approvalPipeline: ApprovalPipeline.EVENT,
+      approvalStages: [ApprovalStage.OFFICE_HEAD],
+    }),
+    [Permission.MESSENGER_VIEW]: global(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
+  },
+
+  [RoleSlug.VP_FINANCE]: {
+    [Permission.DASHBOARD_VIEW]: global(),
+    [Permission.EVENTS_VIEW]: global(),
+    [Permission.EVENT_BOOKINGS_VIEW]: global(),
+    [Permission.EVENT_APPROVALS_VIEW]: global(),
+    [Permission.EVENT_APPROVALS_APPROVE]: global({
+      approvalPipeline: ApprovalPipeline.EVENT,
+      approvalStages: [ApprovalStage.VP_FINANCE],
+    }),
+    [Permission.MESSENGER_VIEW]: global(),
+    [Permission.REPORTS_VIEW]: global({ limited: true }),
+    [Permission.REPORTS_VIEW_EVENT]: global({ limited: true }),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.DEAN_OFFICE_HEAD]: {
@@ -187,6 +226,8 @@ export const permissionCatalog: Record<
     [Permission.MESSENGER_VIEW]: global(),
     [Permission.REPORTS_VIEW]: office(),
     [Permission.REPORTS_VIEW_OFFICE]: office(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.FACULTY_STAFF]: {
@@ -203,6 +244,8 @@ export const permissionCatalog: Record<
     [Permission.EVENT_APPROVALS_VIEW]: own(),
     [Permission.VEHICLE_APPROVALS_VIEW]: own(),
     [Permission.MESSENGER_VIEW]: global(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 
   [RoleSlug.STUDENT_REPUBLIC]: {
@@ -214,6 +257,8 @@ export const permissionCatalog: Record<
     [Permission.EVENT_BOOKINGS_DELETE]: own(),
     [Permission.EVENT_APPROVALS_VIEW]: own(),
     [Permission.MESSENGER_VIEW]: global(),
+    [Permission.SYSTEM_HISTORY_VIEW]: own(),
+    [Permission.SETTINGS_VIEW]: global(),
   },
 };
 

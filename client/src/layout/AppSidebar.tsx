@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { useSidebar } from "../contexts/SidebarContext";
-import { useAuth } from "../contexts/AuthContext";
-import { getVisibleSidebarItems } from "../permissions";
+import { ROLE_LABELS, useAuth } from "../contexts/AuthContext";
+import { getVisibleSidebarItems, RoleSlug } from "../permissions";
 import {
   FiHome,
   FiUsers,
@@ -31,15 +31,16 @@ import VehicleBookingService from "../services/VehicleBookingService";
 
 /*
 |--------------------------------------------------------------------------
-| FCU Light Theme (tokens come from fcu-theme.css)
+| FilSched Sidebar Theme (matches AppHeader)
 |--------------------------------------------------------------------------
-| surface        #FFFFFF  Sidebar background
-| line           #E2E8F0  Borders and dividers
-| ink            #0F1F3D  Strong text, tooltip background
-| muted          #5B6678  Inactive links and icons
-| primary        #1D4ED8  Active text and indicator bar
-| primary-soft   #EAF0FD  Hover and active background
-| accent         #F5B800  Pending badge (navy text on top)
+| bg gradient    #112138 -> #1A3560  Same navy the header starts with
+| divider        white/10            Borders and dividers
+| inactive       #B8C4D9             Muted text and icons
+| hover          white/10 + white    Hover background and text
+| active         white/10 + white    Active pill, with a yellow bar on the left
+| yellow         #FBDB1B             Active bar, badges, footer dot (logo "Sched")
+| focus          #FFB800             Focus rings (same as header)
+| tooltip        #FFFFFF / #112138   Background / text
 */
 
 // The sidebar clips overflow, so the tooltip is `fixed` and positioned from
@@ -72,10 +73,10 @@ const Tooltip = ({
         <div
           role="tooltip"
           style={{ top: pos.top, left: pos.left }}
-          className="pointer-events-none fixed z-[60] -translate-y-1/2 whitespace-nowrap rounded-lg bg-ink px-3 py-2 text-xs font-medium text-white shadow-md"
+          className="pointer-events-none fixed z-60 -translate-y-1/2 whitespace-nowrap rounded-lg bg-white px-3 py-2 text-xs font-semibold text-[#112138] shadow-lg"
         >
           {label}
-          <div className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-ink" />
+          <div className="absolute right-full top-1/2 -translate-y-1/2 border-[5px] border-transparent border-r-white" />
         </div>
       )}
     </div>
@@ -96,6 +97,9 @@ const navIcons: Record<string, React.ReactNode> = {
   vehicles: <FiList />,
   drivers: <FiUser />,
   trips: <FiClipboard />,
+  my_bookings: <FiBookOpen />,
+  "my-events": <FiCalendar />,
+  "my-vehicles": <FiTruck />,
   booking_management: <FiBookOpen />,
   "event-bookings": <FiList />,
   "vehicle-bookings": <FiList />,
@@ -120,7 +124,7 @@ const AppSidebar = () => {
   const toggleMenu = (menu: string) =>
     setOpenMenus((prev) => ({ ...prev, [menu]: !prev[menu] }));
 
-  // Number of event requests waiting on the logged-in approver
+  // Number of approval requests waiting on the logged-in approver
   const [pendingApprovals, setPendingApprovals] = useState(0);
 
   useEffect(() => {
@@ -132,8 +136,10 @@ const AppSidebar = () => {
       VehicleBookingService.awaitingMyApproval(),
     ]).then(([events, vehicles]) => {
       if (cancelled) return;
-      const eventCount = events.status === "fulfilled" ? events.value.length : 0;
-      const vehicleCount = vehicles.status === "fulfilled" ? vehicles.value.length : 0;
+      const eventCount =
+        events.status === "fulfilled" ? events.value.length : 0;
+      const vehicleCount =
+        vehicles.status === "fulfilled" ? vehicles.value.length : 0;
       setPendingApprovals(eventCount + vehicleCount);
     });
 
@@ -147,17 +153,34 @@ const AppSidebar = () => {
     [user, pendingApprovals],
   );
 
-  // Muted text on white; soft blue pill on hover; active item gets the same
-  // pill in royal blue text plus a blue indicator bar on the left edge
-  const inactiveLink = "text-[#6B7790] hover:bg-[#E3EBFF] hover:text-[#002583]";
-  const activeLink = "bg-[#002583] text-white font-semibold shadow-md";
-  const activeChild = "bg-[#002583] text-white font-semibold shadow-md";
+  const displayName = user?.full_name || [user?.first_name, user?.last_name].filter(Boolean).join(" ") || "Signed in";
+  const nameParts = displayName.split(/\s+/).filter(Boolean);
+  const initials = (nameParts.length > 1
+    ? `${nameParts[0][0]}${nameParts[nameParts.length - 1][0]}`
+    : displayName.slice(0, 1)
+  ).toUpperCase();
+  const roleSlug = user?.role?.slug as RoleSlug | undefined;
+  const roleLabel = roleSlug ? ROLE_LABELS[roleSlug] : user?.role?.name;
+
+  // Shared focus style, same yellow ring as the header buttons
+  const focusRing =
+    "focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800]/60";
+
+  // Muted blue-grey on navy; soft white pill on hover; active item gets the
+  // pill in bold white text plus a yellow indicator bar on the left edge
+  const inactiveLink = "text-[#B8C4D9] hover:bg-white/10 hover:text-white";
+  const activeLink = `
+    bg-white/10 text-white font-semibold
+    before:absolute before:left-0 before:top-1/2 before:h-6 before:w-1
+    before:-translate-y-1/2 before:rounded-r-full before:bg-[#FBDB1B]
+  `;
+  const activeChild = activeLink;
 
   return (
     <>
       {isOpen && (
         <div
-          className="fixed inset-0 z-30 bg-ink/30 sm:hidden"
+          className="fixed inset-0 z-30 bg-[#112138]/40 sm:hidden"
           onClick={toggleSidebar}
         />
       )}
@@ -166,9 +189,9 @@ const AppSidebar = () => {
       <aside
         id="top-bar-sidebar"
         className={`
-          fixed top-16 bottom-3 left-0 z-40 rounded-br-3xl shadow-sm
-          bg-white
-          border-r border-[#E5E8EF]
+          fixed top-20 bottom-0 left-0 z-40 shadow-lg
+          bg-linear-to-b from-[#112138] to-[#1A3560]
+          border-r border-white/10
           flex flex-col
           transition-[width] duration-300 ease-in-out overflow-hidden
           ${isOpen ? "w-64" : "w-0 sm:w-17"}
@@ -185,8 +208,8 @@ const AppSidebar = () => {
                     to={item.path!}
                     end={item.path === "/"}
                     className={({ isActive }) => `
-                      flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-                      transition-colors duration-150
+                      relative flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
+                      transition-colors duration-150 ${focusRing}
                       ${isActive ? activeLink : inactiveLink}
                     `}
                   >
@@ -202,8 +225,8 @@ const AppSidebar = () => {
                       end={item.path === "/"}
                       aria-label={item.text}
                       className={({ isActive }) => `
-                        flex items-center justify-center w-full py-2.5 rounded-lg text-base
-                        transition-colors duration-150
+                        relative flex items-center justify-center w-full py-2.5 rounded-lg text-base
+                        transition-colors duration-150 ${focusRing}
                         ${isActive ? activeLink : inactiveLink}
                       `}
                     >
@@ -218,7 +241,7 @@ const AppSidebar = () => {
                   <>
                     <button
                       onClick={() => toggleMenu(item.text)}
-                      className={`flex w-full items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ${inactiveLink}`}
+                      className={`flex w-full items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium transition-colors duration-150 ${focusRing} ${inactiveLink}`}
                     >
                       <div className="flex items-center gap-3">
                         <span className="text-base shrink-0">
@@ -229,7 +252,7 @@ const AppSidebar = () => {
 
                       <div className="flex items-center gap-2">
                         {item.badge !== undefined && item.badge > 0 && (
-                          <span className="rounded-full bg-accent px-2 py-0.5 text-[10px] font-bold text-on-accent">
+                          <span className="rounded-full bg-[#FBDB1B] px-2 py-0.5 text-[10px] font-bold text-[#112138]">
                             {item.badge > 99 ? "99+" : item.badge}
                           </span>
                         )}
@@ -248,15 +271,15 @@ const AppSidebar = () => {
                         openMenus[item.text] ? "max-h-60" : "max-h-0"
                       }`}
                     >
-                      <div className="ml-3 mt-0.5 space-y-0.5 border-l border-line pl-3 pb-1">
+                      <div className="ml-3 mt-0.5 space-y-0.5 border-l border-white/10 pl-3 pb-1">
                         {item.children.map((child) => (
                           <NavLink
                             key={child.id}
                             to={child.path}
                             end
                             className={({ isActive }) => `
-                              flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm
-                              transition-colors duration-150
+                              relative flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm
+                              transition-colors duration-150 ${focusRing}
                               ${isActive ? activeChild : inactiveLink}
                             `}
                           >
@@ -276,11 +299,11 @@ const AppSidebar = () => {
                      clickable link */
                   <div className="space-y-0.5">
                     <Tooltip label={item.text}>
-                      <div className="relative flex w-full items-center justify-center py-2 rounded-lg text-base text-muted/60 cursor-default select-none">
+                      <div className="relative flex w-full cursor-default select-none items-center justify-center rounded-lg py-2 text-base text-[#B8C4D9]/50">
                         {navIcons[item.id]}
 
                         {item.badge !== undefined && item.badge > 0 && (
-                          <span className="absolute right-3 top-1 h-2 w-2 rounded-full bg-accent" />
+                          <span className="absolute right-3 top-1 h-2 w-2 rounded-full bg-[#FBDB1B]" />
                         )}
                       </div>
                     </Tooltip>
@@ -292,8 +315,8 @@ const AppSidebar = () => {
                           end
                           aria-label={child.text}
                           className={({ isActive }) => `
-                            flex items-center justify-center w-full py-2.5 rounded-lg text-base
-                            transition-colors duration-150
+                            relative flex items-center justify-center w-full py-2.5 rounded-lg text-base
+                            transition-colors duration-150 ${focusRing}
                             ${isActive ? activeLink : inactiveLink}
                           `}
                         >
@@ -307,19 +330,27 @@ const AppSidebar = () => {
           ))}
         </nav>
 
-        {/* Footer */}
-        <div className="border-t border-line shrink-0 p-3">
+        <div className="shrink-0 border-t border-white/10 p-3">
           {isOpen ? (
-            <div className="flex items-center gap-2 rounded-lg bg-page px-3 py-2.5">
-              <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
-              <p className="text-[10px] text-muted whitespace-nowrap">
-                Event Management System
-              </p>
+            <div className="flex items-center gap-3 rounded-lg bg-white/5 px-3 py-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FBDB1B] text-xs font-bold text-[#112138]">
+                {initials}
+              </span>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold text-white">{displayName}</p>
+                {roleLabel ? (
+                  <p className="truncate text-[11px] text-[#B8C4D9]">{roleLabel}</p>
+                ) : null}
+              </div>
             </div>
           ) : (
-            <div className="flex justify-center py-1">
-              <div className="h-2 w-2 rounded-full bg-primary" />
-            </div>
+            <Tooltip label={displayName}>
+              <div className="flex justify-center py-1">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#FBDB1B] text-xs font-bold text-[#112138]">
+                  {initials}
+                </span>
+              </div>
+            </Tooltip>
           )}
         </div>
       </aside>

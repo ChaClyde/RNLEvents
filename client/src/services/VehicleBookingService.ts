@@ -177,6 +177,12 @@ const VehicleBookingService = {
     );
   },
 
+  deleteLetter(bookingId: number, attachmentId: number) {
+    return AxiosInstance.delete(
+      `${BASE_URL}/${bookingId}/attachments/${attachmentId}`,
+    );
+  },
+
   downloadLetter(bookingId: number, attachmentId: number) {
     return AxiosInstance.get(
       `${BASE_URL}/${bookingId}/attachments/${attachmentId}/download`,

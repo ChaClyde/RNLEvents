@@ -5,9 +5,10 @@ import type {
 } from "../../../interfaces/EventBookingFlow";
 
 export const EVENT_STAGES: { key: ApprovalStageKey; label: string }[] = [
-  { key: "office_head", label: "Office Head / Dean" },
+  { key: "office_head", label: "Office Head / Dean / Advisers" },
   { key: "event_admin", label: "Event Admin" },
   { key: "event_approval", label: "Admin Approvals" },
+  { key: "vp_finance", label: "VP Finance" },
   { key: "super_admin", label: "Super Admin" },
 ];
 
@@ -87,10 +88,11 @@ function approverLine(booking: EventBooking, stage: ApprovalStageKey): string {
 }
 
 const circle: Record<StepState, string> = {
-  approved: "bg-primary text-white border-primary",
-  rejected: "bg-danger text-white border-danger",
-  current: "bg-accent text-on-accent border-accent",
-  upcoming: "bg-surface text-muted border-line",
+  approved: "border-[#00679E] bg-[#00679E] text-white",
+  rejected: "border-red-600 bg-red-600 text-white",
+  current: "border-amber-400 bg-amber-400 text-[#003B5C]",
+  upcoming:
+    "border-gray-300 bg-white text-gray-400 dark:border-gray-600 dark:bg-gray-900",
 };
 
 export default function ApprovalProgress({
@@ -98,9 +100,13 @@ export default function ApprovalProgress({
 }: {
   booking: EventBooking;
 }) {
+  const stages = booking.emergency_bypass
+    ? EVENT_STAGES.filter((stage) => stage.key !== "office_head")
+    : EVENT_STAGES;
+
   return (
     <ol className="flex w-full items-start">
-      {EVENT_STAGES.map((stage, index) => {
+      {stages.map((stage, index) => {
         const state = stateFor(booking, stage.key);
         const decision = booking.approvals?.find(
           (a) => a.approval_stage === stage.key,
@@ -112,14 +118,18 @@ export default function ApprovalProgress({
             {index > 0 && (
               <span
                 className={`absolute left-0 top-3.5 h-0.5 w-1/2 ${
-                  state === "upcoming" ? "bg-line" : "bg-primary"
+                  state === "upcoming"
+                    ? "bg-gray-200 dark:bg-gray-700"
+                    : "bg-[#00679E]"
                 }`}
               />
             )}
-            {index < EVENT_STAGES.length - 1 && (
+            {index < stages.length - 1 && (
               <span
                 className={`absolute right-0 top-3.5 h-0.5 w-1/2 ${
-                  state === "approved" ? "bg-primary" : "bg-line"
+                  state === "approved"
+                    ? "bg-[#00679E]"
+                    : "bg-gray-200 dark:bg-gray-700"
                 }`}
               />
             )}
@@ -136,10 +146,10 @@ export default function ApprovalProgress({
               )}
             </span>
 
-            <p className="mt-2 px-1 text-xs font-medium text-ink">
+            <p className="mt-2 px-1 text-xs font-semibold text-[#003B5C] dark:text-white">
               {stage.label}
             </p>
-            <p className="px-1 text-[11px] text-muted">
+            <p className="px-1 text-[11px] text-gray-500 dark:text-gray-400">
               {state === "current" && "Waiting"}
               {state === "upcoming" && "Not yet"}
               {names || decision?.approver?.full_name}

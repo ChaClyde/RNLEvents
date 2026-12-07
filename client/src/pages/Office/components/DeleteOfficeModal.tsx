@@ -1,204 +1,256 @@
-import { useState } from "react";
-import { AlertTriangle, Building2, Users, X } from "lucide-react";
-import type { AxiosError } from "axios";
-
+import { useEffect, useState, type FC, type FormEvent } from "react";
+import { isAxiosError } from "axios";
+import {
+  Trash2,
+  Building2,
+  FileText,
+  ToggleRight,
+  Info,
+  AlertTriangle,
+  Phone,
+} from "lucide-react";
+import Modal from "../../../components/Modal";
+import CloseButton from "../../../components/Button/CloseButton";
+import SubmitButton from "../../../components/Button/SubmitButton";
 import OfficeService from "../../../services/OfficeService";
 import type { OfficeColumns } from "../../../interfaces/OfficeColumns";
 
-import CloseButton from "../../../components/Button/CloseButton";
-
 interface DeleteOfficeModalProps {
-  office: OfficeColumns | null;
+  office: OfficeColumns | null; // the modal is open while an office is selected
   onClose: () => void;
-  onOfficeDeleted: () => void;
+  onOfficeDeleted: (message: string) => void;
+  refreshKey?: () => void;
 }
 
-const DeleteOfficeModal = ({
+const DeleteOfficeModal: FC<DeleteOfficeModalProps> = ({
   office,
   onClose,
   onOfficeDeleted,
-}: DeleteOfficeModalProps) => {
-  const [isDeleting, setIsDeleting] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
+  refreshKey,
+}) => {
+  const [loadingDestroy, setLoadingDestroy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
 
-  if (!office) return null;
+  const blockedReason = !office
+    ? ""
+    : office.users_count > 0
+      ? `This office is assigned to ${office.users_count} user${office.users_count === 1 ? "" : "s"}. Reassign them before deleting it.`
+      : "";
 
-  const hasUsers = office.users_count > 0;
+  useEffect(() => {
+    if (office) setDeleteError("");
+  }, [office]);
 
-  const handleDelete = async () => {
-    if (hasUsers || isDeleting) return;
+  const handleDestroyOffice = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!office || blockedReason) return;
 
     try {
-      setIsDeleting(true);
-      setErrorMessage("");
+      setLoadingDestroy(true);
+      setDeleteError("");
 
-      const response = await OfficeService.destroyOffice(office.office_id);
+      const res = await OfficeService.destroyOffice(office.office_id);
 
-      if (response.status === 200) {
-        onOfficeDeleted();
-        onClose();
-      }
+      onOfficeDeleted(res.data.message);
+      refreshKey?.();
+      onClose();
     } catch (error) {
-      const axiosError = error as AxiosError<{
-        message?: string;
-        errors?: Record<string, string[]>;
-      }>;
-
-      setErrorMessage(
-        axiosError.response?.data?.message ||
-          "Unable to delete this office. Please try again.",
+      setDeleteError(
+        isAxiosError(error) && error.response?.data?.message
+          ? error.response.data.message
+          : "Unable to delete the office. Please try again.",
       );
-
-      console.error("Error deleting office:", error);
+      console.error("Unexpected error occurred during deleting office: ", error);
     } finally {
-      setIsDeleting(false);
+      setLoadingDestroy(false);
     }
   };
 
-  return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-      onClick={isDeleting ? undefined : onClose}
+  if (!office) return null;
+
+  const isActive = office.status === "active";
+
+  const statusBadge = (
+    <span
+      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+        isActive
+          ? "bg-[#E7F6E3] text-[#3A9D23]"
+          : "bg-[#F1F3F7] text-[#5B6678]"
+      }`}
     >
-      <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900"
-        onClick={(e) => e.stopPropagation()}
-      >
+      {isActive ? "Active" : "Inactive"}
+    </span>
+  );
+
+  return (
+    <Modal
+      isOpen={office !== null}
+      // don't allow closing while the delete request is in flight
+      onClose={loadingDestroy ? () => {} : onClose}
+      showCloseButton
+    >
+      <form onSubmit={handleDestroyOffice} className="space-y-6">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-red-100 text-red-600 dark:bg-red-500/10 dark:text-red-400">
-              <AlertTriangle size={21} />
-            </div>
-
-            <div>
-              <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-                Move Office to Trash
-              </h2>
-
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Confirm before proceeding
-              </p>
-            </div>
+        <div className="flex items-center gap-4 rounded-2xl bg-[linear-gradient(90deg,#B91C1C_0%,#3F0D0D_100%)] px-5 py-4 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]">
+          <div className="rounded-xl bg-white/15 p-3 text-white ring-1 ring-white/25">
+            <Trash2 className="h-6 w-6" />
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isDeleting}
-            className="rounded-lg p-2 text-gray-400 transition hover:bg-gray-100 hover:text-gray-700 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:text-white"
-          >
-            <X size={20} />
-          </button>
+          <div>
+            <h1 className="text-xl font-bold">Delete Office</h1>
+            <p className="mt-1 text-sm text-white/85">
+              This office will be moved to Trash and can be restored later.
+            </p>
+          </div>
         </div>
 
-        {/* Body */}
-        <div className="space-y-5 p-6">
-          <p className="text-sm leading-relaxed text-gray-600 dark:text-gray-300">
-            Are you sure you want to move this office to the Trash Bin? You can
-            restore it later if needed.
-          </p>
+        {/* Office Summary */}
+        <div className="rounded-2xl bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+          <div className="flex flex-col items-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#FEE2E2] text-[#B91C1C]">
+              <Building2 size={32} />
+            </div>
 
-          {/* Office Details */}
-          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 dark:border-gray-700 dark:bg-gray-800/60">
-            <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#0095D9]/10 text-[#0095D9]">
-                <Building2 size={20} />
-              </div>
+            <h2 className="mt-4 text-xl font-bold text-[#112138]">
+              {office.office_name}
+            </h2>
+            <p className="text-[#5B6678]">
+              {office.office_code}
+              {office.office_type && ` • ${office.office_type}`}
+            </p>
 
+            <div className="mt-3">{statusBadge}</div>
+          </div>
+        </div>
+
+        {/* Office Information + Contact + Status + Details */}
+        <div className="grid grid-cols-1 gap-4">
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <FileText className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">
+                Office Information
+              </h3>
+            </div>
+            <div className="space-y-4 text-sm">
               <div>
-                <p className="font-semibold text-gray-900 dark:text-white">
+                <p className="text-[#5B6678]">Office Name</p>
+                <p className="font-semibold text-[#112138]">
                   {office.office_name}
                 </p>
-
-                <p className="text-xs text-gray-500 dark:text-gray-400">
-                  {office.office_code}
+              </div>
+              <div>
+                <p className="text-[#5B6678]">Office Type</p>
+                <p className="font-semibold text-[#112138]">
+                  {office.office_type || "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#5B6678]">Description</p>
+                <p className="font-semibold text-[#112138]">
+                  {office.description || "—"}
                 </p>
               </div>
             </div>
-
-            <div className="space-y-2 text-sm">
-              <div className="flex justify-between gap-4">
-                <span className="text-gray-500 dark:text-gray-400">
-                  Office Type
-                </span>
-
-                <span className="text-right text-gray-800 dark:text-gray-200">
-                  {office.office_type || "Not specified"}
-                </span>
-              </div>
-
-              <div className="flex justify-between gap-4">
-                <span className="text-gray-500 dark:text-gray-400">
-                  Assigned Users
-                </span>
-
-                <span className="font-medium text-gray-800 dark:text-gray-200">
-                  {office.users_count}
-                </span>
-              </div>
-
-              <div className="flex justify-between gap-4">
-                <span className="text-gray-500 dark:text-gray-400">Status</span>
-
-                <span className="capitalize text-gray-800 dark:text-gray-200">
-                  {office.status}
-                </span>
-              </div>
-            </div>
-
-            {office.description && (
-              <div className="mt-4 border-t border-gray-200 pt-3 dark:border-gray-700">
-                <p className="mb-1 text-xs font-medium text-gray-500 dark:text-gray-400">
-                  Description
-                </p>
-
-                <p className="text-sm text-gray-700 dark:text-gray-300">
-                  {office.description}
-                </p>
-              </div>
-            )}
           </div>
 
-          {/* Assigned Users Warning */}
-          {hasUsers && (
-            <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-3 dark:border-amber-500/30 dark:bg-amber-500/10">
-              <Users
-                size={19}
-                className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-400"
-              />
-
-              <p className="text-sm text-amber-800 dark:text-amber-300">
-                This office currently has {office.users_count} assigned user(s).
-                Reassign or remove those users before moving this office to
-                Trash.
-              </p>
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <Phone className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">
+                Contact Information
+              </h3>
             </div>
-          )}
-
-          {/* Backend Error */}
-          {errorMessage && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-400">
-              {errorMessage}
+            <div className="grid grid-cols-1 gap-4 text-sm md:grid-cols-2">
+              <div>
+                <p className="text-[#5B6678]">Contact Email</p>
+                <p className="break-words font-semibold text-[#112138]">
+                  {office.contact_email || "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#5B6678]">Contact Number</p>
+                <p className="font-semibold text-[#112138]">
+                  {office.contact_number || "—"}
+                </p>
+              </div>
             </div>
-          )}
+          </div>
+
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <ToggleRight className="text-[#3A9D23]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Office Status</h3>
+            </div>
+            {statusBadge}
+          </div>
+
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <Info className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Details</h3>
+            </div>
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="text-[#5B6678]">Assigned Users</p>
+                <p className="font-semibold tabular-nums text-[#112138]">
+                  {office.users_count}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#5B6678]">Office Location</p>
+                <p className="font-semibold text-[#112138]">
+                  {office.location || "—"}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Footer */}
-        <div className="flex flex-col-reverse gap-3 border-t border-gray-200 bg-gray-50 px-6 py-4 dark:border-gray-700 dark:bg-gray-800/50 sm:flex-row sm:justify-end">
-          <CloseButton label="Cancel" onClose={onClose} disabled={isDeleting} />
-
-          <button
-            type="button"
-            onClick={handleDelete}
-            disabled={isDeleting || hasUsers}
-            className="rounded-lg bg-red-600 px-4 py-3 text-sm font-medium text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+        {/* Blocked / Error (red) or Trash notice (yellow) */}
+        {blockedReason || deleteError ? (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4"
           >
-            {isDeleting ? "Moving..." : "Move to Trash"}
-          </button>
+            <AlertTriangle
+              size={18}
+              className="mt-0.5 shrink-0 text-[#B91C1C]"
+            />
+            <p className="text-sm text-[#B91C1C]">
+              {blockedReason || deleteError}
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-start gap-3 rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] p-4">
+            <AlertTriangle
+              size={18}
+              className="mt-0.5 shrink-0 text-[#7A5600]"
+            />
+            <p className="text-sm text-[#7A5600]">
+              This moves the office to Trash Bin — you can restore or
+              permanently delete it from there.
+            </p>
+          </div>
+        )}
+
+        {/* Actions */}
+        <div className="flex justify-end gap-3 border-t border-[#E5E8EF] pt-5">
+          {!loadingDestroy && (
+            <CloseButton
+              label={blockedReason ? "Close" : "Cancel"}
+              onClose={onClose}
+            />
+          )}
+          {!blockedReason && (
+            <SubmitButton
+              label="Move to Trash"
+              loading={loadingDestroy}
+              loadingLabel="Deleting..."
+            />
+          )}
         </div>
-      </div>
-    </div>
+      </form>
+    </Modal>
   );
 };
 

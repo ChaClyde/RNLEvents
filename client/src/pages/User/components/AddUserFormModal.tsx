@@ -1,19 +1,26 @@
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import {
-  X,
-  UserPlus,
-  Upload,
-  Image as ImageIcon,
-  RefreshCw,
+  AtSign,
+  CheckCircle2,
+  Copy,
   Eye,
   EyeOff,
+  Image as ImageIcon,
+  KeyRound,
   Loader2,
-  Copy,
-  CheckCircle2,
+  RefreshCw,
+  Upload,
+  User as UserIcon,
+  UserPlus,
 } from "lucide-react";
+import Modal from "../../../components/Modal";
+import { useAuth } from "../../../contexts/AuthContext";
+import { RoleSlug } from "../../../permissions";
 import RoleService from "../../../services/RoleService";
 import OfficeService from "../../../services/OfficeService";
 import UserService from "../../../services/UserService";
+import type { UserPayload } from "../../../interfaces/UserColumns";
 
 interface AddUserFormModalProps {
   isOpen: boolean;
@@ -70,6 +77,23 @@ const initialFormData: FormDataState = {
   password_confirmation: "",
 };
 
+// Palette taken from the role pages
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
+
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
 const generateTemporaryPassword = (): string => {
   const characters =
     "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$";
@@ -113,6 +137,8 @@ const AddUserFormModal = ({
   onClose,
   onSuccess,
 }: AddUserFormModalProps) => {
+  const { user } = useAuth();
+  const officeHeadLocked = user?.role?.slug === RoleSlug.DEAN_OFFICE_HEAD;
   const [formData, setFormData] = useState<FormDataState>(initialFormData);
 
   const [roles, setRoles] = useState<RoleOption[]>([]);
@@ -136,7 +162,7 @@ const AddUserFormModal = ({
 
   // Load active roles and offices.
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || officeHeadLocked) return;
 
     const loadOptions = async () => {
       setLoadingOptions(true);
@@ -171,7 +197,7 @@ const AddUserFormModal = ({
     };
 
     loadOptions();
-  }, [isOpen]);
+  }, [isOpen, officeHeadLocked]);
 
   // Reset form when the modal closes.
   useEffect(() => {
@@ -281,12 +307,12 @@ const AddUserFormModal = ({
       return false;
     }
 
-    if (!formData.role_id) {
+    if (!officeHeadLocked && !formData.role_id) {
       setErrorMessage("Please select a role.");
       return false;
     }
 
-    if (!formData.office_id) {
+    if (!officeHeadLocked && !formData.office_id) {
       setErrorMessage("Please select an office.");
       return false;
     }
@@ -332,15 +358,19 @@ const AddUserFormModal = ({
         username: formData.username.trim(),
         position: formData.position.trim() || null,
         contact_number: formData.contact_number.trim() || null,
-        role_id: Number(formData.role_id),
-        office_id: Number(formData.office_id),
+        ...(officeHeadLocked
+          ? {}
+          : {
+              role_id: Number(formData.role_id),
+              office_id: Number(formData.office_id),
+            }),
         account_status: formData.account_status,
         password: formData.password,
         password_confirmation: formData.password_confirmation,
       };
 
       // Create user account.
-      const response = await UserService.storeUser(payload);
+      const response = await UserService.storeUser(payload as UserPayload);
 
       const createdUserId = response.data.user?.user_id;
 
@@ -397,395 +427,434 @@ const AddUserFormModal = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-2xl dark:border-gray-700 dark:bg-gray-900">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 bg-[#003B5C] px-6 py-4 text-white dark:border-gray-700">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-white/15 p-2">
-              <UserPlus size={22} />
+    <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
+      <form
+        onSubmit={handleSubmit}
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
+          <div className="relative flex items-center gap-4">
+            <div className="rounded-2xl bg-white/15 p-3">
+              <UserPlus className="h-6 w-6 text-[#FFB800]" />
             </div>
 
             <div>
-              <h2 className="text-lg font-semibold">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+
+              <h1 className="text-2xl font-bold">
                 {accountCreated ? "User Account Created" : "Add New User"}
-              </h2>
-              <p className="text-sm text-blue-100">
-                Create a new FilSched user account
+              </h1>
+
+              <p className="mt-1 text-sm text-white/80">
+                {accountCreated
+                  ? "The account is ready. Share the temporary password below."
+                  : "Create a new FilSched user account."}
               </p>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleClose}
-            disabled={submitting}
-            className="rounded-lg p-2 transition hover:bg-white/15 disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Close modal"
-          >
-            <X size={21} />
-          </button>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="overflow-y-auto px-6 py-5">
-          {/* Success */}
-          {successMessage && (
-            <div className="mb-5 flex items-start gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900 dark:bg-green-950/40 dark:text-green-300">
-              <CheckCircle2 size={20} className="mt-0.5 shrink-0" />
-              <div>{successMessage}</div>
+        {/* Alerts */}
+        {successMessage && (
+          <div
+            role="status"
+            className="flex items-start gap-3 rounded-2xl border border-[#B7E8C6] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]"
+          >
+            <CheckCircle2 size={20} className="mt-0.5 shrink-0" />
+            <div>{successMessage}</div>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            {errorMessage}
+          </div>
+        )}
+
+        {photoUploadWarning && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] px-4 py-3 text-sm text-[#7A5600]"
+          >
+            {photoUploadWarning}
+          </div>
+        )}
+
+        {/* Generated password */}
+        {accountCreated && createdPassword && (
+          <div className={CARD}>
+            <SectionTitle
+              icon={<KeyRound size={18} className="text-[#2E5A99]" />}
+              title="Temporary Password"
+            />
+
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="break-all rounded-lg bg-[#F1F4FA] px-3 py-2 text-sm text-[#112138]">
+                {createdPassword}
+              </code>
+
+              <button
+                type="button"
+                onClick={handleCopyPassword}
+                className={BTN_SECONDARY}
+              >
+                <Copy size={15} />
+                Copy Password
+              </button>
             </div>
-          )}
 
-          {/* Error */}
-          {errorMessage && (
-            <div className="mb-5 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-              {errorMessage}
-            </div>
-          )}
+            <p className="mt-3 text-xs text-[#5B6678]">
+              Save this password and provide it securely to the account holder.
+              They should change it after signing in.
+            </p>
+          </div>
+        )}
 
-          {/* Photo warning */}
-          {photoUploadWarning && (
-            <div className="mb-5 rounded-lg border border-yellow-200 bg-yellow-50 px-4 py-3 text-sm text-yellow-800 dark:border-yellow-900 dark:bg-yellow-950/40 dark:text-yellow-300">
-              {photoUploadWarning}
-            </div>
-          )}
+        {!accountCreated && (
+          <>
+            {/* Profile Photo */}
+            <div className={CARD}>
+              <div className="flex flex-col items-center">
+                <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-[#2E5A99] bg-[#F1F4FA] shadow-lg shadow-[#2E5A99]/20">
+                  {photoPreview ? (
+                    <img
+                      src={photoPreview}
+                      alt="Profile preview"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <ImageIcon size={36} className="text-[#8A97B8]" />
+                  )}
+                </div>
 
-          {/* Generated password */}
-          {accountCreated && createdPassword && (
-            <div className="mb-5 rounded-lg border border-blue-200 bg-blue-50 p-4 dark:border-blue-900 dark:bg-blue-950/40">
-              <p className="mb-2 text-sm font-semibold text-blue-900 dark:text-blue-200">
-                Temporary Password
-              </p>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <code className="break-all rounded-md bg-white px-3 py-2 text-sm text-gray-800 dark:bg-gray-800 dark:text-gray-100">
-                  {createdPassword}
-                </code>
-
-                <button
-                  type="button"
-                  onClick={handleCopyPassword}
-                  className="inline-flex items-center gap-2 rounded-md bg-[#00679E] px-3 py-2 text-sm font-medium text-white hover:bg-[#005477]"
-                >
-                  <Copy size={15} />
-                  Copy Password
-                </button>
-              </div>
-
-              <p className="mt-2 text-xs text-blue-800 dark:text-blue-300">
-                Save this password and provide it securely to the account
-                holder. They should change it after signing in.
-              </p>
-            </div>
-          )}
-
-          {/* Profile Photo */}
-          {!accountCreated && (
-            <>
-              <div className="mb-7">
-                <h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-gray-700 dark:text-gray-200">
+                <h2 className="mt-4 text-lg font-bold text-[#112138]">
                   Profile Photo
-                </h3>
+                </h2>
 
-                <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-gray-300 p-5 dark:border-gray-700 sm:flex-row">
-                  <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gray-100 dark:bg-gray-800">
-                    {photoPreview ? (
-                      <img
-                        src={photoPreview}
-                        alt="Profile preview"
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <ImageIcon size={34} className="text-gray-400" />
-                    )}
-                  </div>
+                <p className="mt-1 text-xs text-[#5B6678]">
+                  JPG, PNG, or WEBP. Maximum file size: 2MB.
+                </p>
 
-                  <div className="flex-1 text-center sm:text-left">
-                    <p className="text-sm font-medium text-gray-800 dark:text-gray-200">
-                      Upload a profile picture
-                    </p>
+                <div className="mt-3 flex flex-wrap justify-center gap-2">
+                  <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                    <Upload size={16} />
+                    Choose Photo
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/jpg,image/webp"
+                      onChange={handlePhotoChange}
+                      className="hidden"
+                    />
+                  </label>
 
-                    <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                      JPG, PNG, or WEBP. Maximum file size: 2MB.
-                    </p>
+                  {photoPreview && (
+                    <button
+                      type="button"
+                      onClick={handleRemovePhoto}
+                      className="rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-5 py-2.5 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF]"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
 
-                    <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
-                      <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#00679E] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#005477]">
-                        <Upload size={16} />
-                        Choose Photo
-                        <input
-                          type="file"
-                          accept="image/jpeg,image/png,image/jpg,image/webp"
-                          onChange={handlePhotoChange}
-                          className="hidden"
-                        />
+            {/* Personal Information */}
+            <div className={CARD}>
+              <SectionTitle
+                icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+                title="Personal Information"
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <InputField
+                  label="First Name"
+                  name="first_name"
+                  value={formData.first_name}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter first name"
+                />
+
+                <InputField
+                  label="Middle Name"
+                  name="middle_name"
+                  value={formData.middle_name}
+                  onChange={handleChange}
+                  placeholder="Enter middle name"
+                />
+
+                <InputField
+                  label="Last Name"
+                  name="last_name"
+                  value={formData.last_name}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter last name"
+                />
+
+                <InputField
+                  label="Suffix"
+                  name="suffix_name"
+                  value={formData.suffix_name}
+                  onChange={handleChange}
+                  placeholder="e.g. Jr., Sr., III"
+                />
+
+                <InputField
+                  label="Position"
+                  name="position"
+                  value={formData.position}
+                  onChange={handleChange}
+                  placeholder="e.g. Office Secretary"
+                />
+
+                <InputField
+                  label="Contact Number"
+                  name="contact_number"
+                  value={formData.contact_number}
+                  onChange={handleChange}
+                  placeholder="Enter contact number"
+                />
+              </div>
+            </div>
+
+            {/* Account Information */}
+            <div className={CARD}>
+              <SectionTitle
+                icon={<AtSign size={18} className="text-[#2E5A99]" />}
+                title="Account Information"
+              />
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <InputField
+                  label="Email Address"
+                  name="email"
+                  type="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter email address"
+                />
+
+                <InputField
+                  label="Username"
+                  name="username"
+                  value={formData.username}
+                  onChange={handleChange}
+                  required
+                  placeholder="Enter username"
+                />
+
+                {officeHeadLocked ? (
+                  <>
+                    <div>
+                      <label htmlFor="locked_role" className={LABEL}>
+                        Role
                       </label>
-
-                      {photoPreview && (
-                        <button
-                          type="button"
-                          onClick={handleRemovePhoto}
-                          className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                        >
-                          Remove
-                        </button>
-                      )}
+                      <input
+                        id="locked_role"
+                        value="Faculty/Staff"
+                        readOnly
+                        className={INPUT}
+                      />
                     </div>
-                  </div>
-                </div>
-              </div>
+                    <div>
+                      <label htmlFor="locked_office" className={LABEL}>
+                        Office
+                      </label>
+                      <input
+                        id="locked_office"
+                        value={user?.office?.office_name ?? "Your office"}
+                        readOnly
+                        className={INPUT}
+                      />
+                      <p className="mt-1.5 text-xs text-[#5B6678]">
+                        New users are Faculty/Staff in your office.
+                      </p>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                {/* Role */}
+                <div>
+                  <label htmlFor="role_id" className={LABEL}>
+                    Role <span className="text-[#B91C1C]">*</span>
+                  </label>
 
-              {/* Personal Information */}
-              <div className="mb-7">
-                <h3 className="mb-4 border-b border-gray-200 pb-2 text-sm font-semibold uppercase tracking-wide text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                  Personal Information
-                </h3>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <InputField
-                    label="First Name"
-                    name="first_name"
-                    value={formData.first_name}
+                  <select
+                    id="role_id"
+                    name="role_id"
+                    value={formData.role_id}
                     onChange={handleChange}
                     required
-                    placeholder="Enter first name"
-                  />
-
-                  <InputField
-                    label="Middle Name"
-                    name="middle_name"
-                    value={formData.middle_name}
-                    onChange={handleChange}
-                    placeholder="Enter middle name"
-                  />
-
-                  <InputField
-                    label="Last Name"
-                    name="last_name"
-                    value={formData.last_name}
-                    onChange={handleChange}
-                    required
-                    placeholder="Enter last name"
-                  />
-
-                  <InputField
-                    label="Suffix"
-                    name="suffix_name"
-                    value={formData.suffix_name}
-                    onChange={handleChange}
-                    placeholder="e.g. Jr., Sr., III"
-                  />
-
-                  <InputField
-                    label="Position"
-                    name="position"
-                    value={formData.position}
-                    onChange={handleChange}
-                    placeholder="e.g. Office Secretary"
-                  />
-
-                  <InputField
-                    label="Contact Number"
-                    name="contact_number"
-                    value={formData.contact_number}
-                    onChange={handleChange}
-                    placeholder="Enter contact number"
-                  />
-                </div>
-              </div>
-
-              {/* Account Information */}
-              <div className="mb-7">
-                <h3 className="mb-4 border-b border-gray-200 pb-2 text-sm font-semibold uppercase tracking-wide text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                  Account Information
-                </h3>
-
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <InputField
-                    label="Email Address"
-                    name="email"
-                    type="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    required
-                    placeholder="Enter email address"
-                  />
-
-                  <InputField
-                    label="Username"
-                    name="username"
-                    value={formData.username}
-                    onChange={handleChange}
-                    required
-                    placeholder="Enter username"
-                  />
-
-                  {/* Role */}
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Role <span className="text-red-500">*</span>
-                    </label>
-
-                    <select
-                      name="role_id"
-                      value={formData.role_id}
-                      onChange={handleChange}
-                      required
-                      disabled={loadingOptions}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                    >
-                      <option value="">
-                        {loadingOptions ? "Loading roles..." : "Select role"}
-                      </option>
-
-                      {roles.map((role) => (
-                        <option key={role.role_id} value={role.role_id}>
-                          {role.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Office */}
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Office <span className="text-red-500">*</span>
-                    </label>
-
-                    <select
-                      name="office_id"
-                      value={formData.office_id}
-                      onChange={handleChange}
-                      required
-                      disabled={loadingOptions}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 disabled:opacity-60 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                    >
-                      <option value="">
-                        {loadingOptions
-                          ? "Loading offices..."
-                          : "Select office"}
-                      </option>
-
-                      {offices.map((office) => (
-                        <option key={office.office_id} value={office.office_id}>
-                          {office.office_name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  {/* Account Status */}
-                  <div>
-                    <label className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Account Status
-                    </label>
-
-                    <select
-                      name="account_status"
-                      value={formData.account_status}
-                      onChange={handleChange}
-                      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
-                    >
-                      <option value="Active">Active</option>
-                      <option value="Inactive">Inactive</option>
-                    </select>
-                  </div>
-                </div>
-              </div>
-
-              {/* Temporary Password */}
-              <div className="mb-7">
-                <h3 className="mb-4 border-b border-gray-200 pb-2 text-sm font-semibold uppercase tracking-wide text-gray-700 dark:border-gray-700 dark:text-gray-200">
-                  Temporary Password
-                </h3>
-
-                <div className="rounded-xl bg-gray-50 p-4 dark:bg-gray-800/60">
-                  <p className="mb-3 text-sm text-gray-600 dark:text-gray-400">
-                    Generate a temporary password for the new user. The user
-                    should change this password after their first successful
-                    login.
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={handleGeneratePassword}
-                    className="mb-4 inline-flex items-center gap-2 rounded-lg bg-[#00679E] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#005477]"
+                    disabled={loadingOptions}
+                    className={INPUT}
                   >
-                    <RefreshCw size={16} />
-                    Generate Temporary Password
-                  </button>
+                    <option value="">
+                      {loadingOptions ? "Loading roles..." : "Select role"}
+                    </option>
 
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <PasswordField
-                      label="Password"
-                      name="password"
-                      value={formData.password}
-                      visible={showPassword}
-                      onToggle={() => setShowPassword((value) => !value)}
-                      onChange={handleChange}
-                    />
+                    {roles.map((role) => (
+                      <option key={role.role_id} value={role.role_id}>
+                        {role.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-                    <PasswordField
-                      label="Confirm Password"
-                      name="password_confirmation"
-                      value={formData.password_confirmation}
-                      visible={showConfirmation}
-                      onToggle={() => setShowConfirmation((value) => !value)}
-                      onChange={handleChange}
-                    />
-                  </div>
+                {/* Office */}
+                <div>
+                  <label htmlFor="office_id" className={LABEL}>
+                    Office <span className="text-[#B91C1C]">*</span>
+                  </label>
+
+                  <select
+                    id="office_id"
+                    name="office_id"
+                    value={formData.office_id}
+                    onChange={handleChange}
+                    required
+                    disabled={loadingOptions}
+                    className={INPUT}
+                  >
+                    <option value="">
+                      {loadingOptions ? "Loading offices..." : "Select office"}
+                    </option>
+
+                    {offices.map((office) => (
+                      <option key={office.office_id} value={office.office_id}>
+                        {office.office_name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                  </>
+                )}
+
+                {/* Account Status */}
+                <div>
+                  <label htmlFor="account_status" className={LABEL}>
+                    Account Status
+                  </label>
+
+                  <select
+                    id="account_status"
+                    name="account_status"
+                    value={formData.account_status}
+                    onChange={handleChange}
+                    className={INPUT}
+                  >
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
                 </div>
               </div>
-            </>
-          )}
+            </div>
 
-          {/* Footer */}
-          <div className="flex flex-col-reverse gap-3 border-t border-gray-200 pt-5 dark:border-gray-700 sm:flex-row sm:justify-end">
-            {accountCreated ? (
+            {/* Temporary Password */}
+            <div className={CARD}>
+              <SectionTitle
+                icon={<KeyRound size={18} className="text-[#2E5A99]" />}
+                title="Temporary Password"
+              />
+
+              <p className="mb-4 text-sm text-[#5B6678]">
+                Generate a temporary password for the new user. The user should
+                change this password after their first successful login.
+              </p>
+
+              <button
+                type="button"
+                onClick={handleGeneratePassword}
+                className={`${BTN_SECONDARY} mb-4`}
+              >
+                <RefreshCw size={16} />
+                Generate Temporary Password
+              </button>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <PasswordField
+                  label="Password"
+                  name="password"
+                  value={formData.password}
+                  visible={showPassword}
+                  onToggle={() => setShowPassword((value) => !value)}
+                  onChange={handleChange}
+                />
+
+                <PasswordField
+                  label="Confirm Password"
+                  name="password_confirmation"
+                  value={formData.password_confirmation}
+                  visible={showConfirmation}
+                  onToggle={() => setShowConfirmation((value) => !value)}
+                  onChange={handleChange}
+                />
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* Footer */}
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          {accountCreated ? (
+            <button type="button" onClick={handleClose} className={BTN_PRIMARY}>
+              Done
+            </button>
+          ) : (
+            <>
               <button
                 type="button"
                 onClick={handleClose}
-                className="rounded-lg bg-[#00679E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#005477]"
+                disabled={submitting}
+                className={BTN_SECONDARY}
               >
-                Done
+                Cancel
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={handleClose}
-                  disabled={submitting}
-                  className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                >
-                  Cancel
-                </button>
 
-                <button
-                  type="submit"
-                  disabled={submitting || loadingOptions}
-                  className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00679E] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#005477] disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 size={17} className="animate-spin" />
-                      Creating Account...
-                    </>
-                  ) : (
-                    <>
-                      <UserPlus size={17} />
-                      Create User
-                    </>
-                  )}
-                </button>
-              </>
-            )}
-          </div>
-        </form>
-      </div>
-    </div>
+              <button
+                type="submit"
+                disabled={submitting || loadingOptions}
+                className={BTN_PRIMARY}
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 size={17} className="animate-spin" />
+                    Creating Account...
+                  </>
+                ) : (
+                  <>
+                    <UserPlus size={17} />
+                    Create User
+                  </>
+                )}
+              </button>
+            </>
+          )}
+        </div>
+      </form>
+    </Modal>
   );
 };
+
+// Card heading with an icon, same pattern as the view modal.
+const SectionTitle = ({ icon, title }: { icon: ReactNode; title: string }) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
 
 // Reusable text input.
 interface InputFieldProps {
@@ -808,11 +877,8 @@ const InputField = ({
   placeholder = "",
 }: InputFieldProps) => (
   <div>
-    <label
-      htmlFor={name}
-      className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
-    >
-      {label} {required && <span className="text-red-500">*</span>}
+    <label htmlFor={name} className={LABEL}>
+      {label} {required && <span className="text-[#B91C1C]">*</span>}
     </label>
 
     <input
@@ -823,7 +889,7 @@ const InputField = ({
       onChange={onChange}
       required={required}
       placeholder={placeholder}
-      className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-800 outline-none transition placeholder:text-gray-400 focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+      className={INPUT}
     />
   </div>
 );
@@ -847,10 +913,7 @@ const PasswordField = ({
   onChange,
 }: PasswordFieldProps) => (
   <div>
-    <label
-      htmlFor={name}
-      className="mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300"
-    >
+    <label htmlFor={name} className={LABEL}>
       {label}
     </label>
 
@@ -864,13 +927,13 @@ const PasswordField = ({
         required
         minLength={8}
         placeholder="Generate a password"
-        className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 pr-11 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-100"
+        className={`${INPUT} pr-11`}
       />
 
       <button
         type="button"
         onClick={onToggle}
-        className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#8A97B8] hover:text-[#2E5A99]"
         aria-label={visible ? "Hide password" : "Show password"}
       >
         {visible ? <EyeOff size={17} /> : <Eye size={17} />}

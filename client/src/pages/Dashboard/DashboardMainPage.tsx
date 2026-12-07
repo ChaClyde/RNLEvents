@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { isAxiosError } from "axios";
-import { FiCalendar, FiChevronDown } from "react-icons/fi";
+import { FiCalendar } from "react-icons/fi";
+import { FaCaretDown } from "react-icons/fa";
 
 import { ROLE_LABELS, useAuth } from "../../contexts/AuthContext";
 import { RoleSlug } from "../../permissions";
@@ -13,6 +14,10 @@ import DashboardSection from "./components/DashboardSection";
 import DashboardSkeleton from "./components/DashboardSkeleton";
 import StatCard from "./components/StatCard";
 import AnnouncementBoard from "../Announcements/AnnouncementBoard";
+import {
+  DASHBOARD_PERIOD_KEY,
+  readDashboardPeriod,
+} from "../Settings/preferences";
 
 const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: "7d", label: "Last 7 days" },
@@ -21,7 +26,7 @@ const PERIODS: { value: DashboardPeriod; label: string }[] = [
   { value: "12m", label: "Last 12 months" },
 ];
 
-// Where "View More" goes on the trend charts. Change these two paths if your
+// Where "View details" goes on the trend charts. Change these two paths if your
 // booking pages live somewhere else.
 const EVENT_BOOKINGS_PATH = "/event-bookings";
 const VEHICLE_BOOKINGS_PATH = "/vehicle-bookings";
@@ -38,7 +43,7 @@ const getChartLink = (key: string, title: string): string | undefined => {
 
 const DashboardMainPage = () => {
   const { user } = useAuth();
-  const [period, setPeriod] = useState<DashboardPeriod>("30d");
+  const [period, setPeriod] = useState<DashboardPeriod>(readDashboardPeriod);
   const [dashboard, setDashboard] = useState<DashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -93,34 +98,40 @@ const DashboardMainPage = () => {
   return (
     <div className="space-y-6">
       {/* WELCOME BANNER */}
-      <header className="flex flex-col gap-4 rounded-2xl bg-linear-to-r from-[#0B3A9F] via-[#002583] to-[#0A1A45] px-6 py-5 text-white shadow-md lg:flex-row lg:items-center lg:justify-between">
+      <header
+        className="flex flex-col gap-5 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{
+          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+        }}
+      >
         <div>
-          <p className="text-sm font-extrabold tracking-wider text-[#FFB800] [font-variant-caps:small-caps]">
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
             FilSched
           </p>
-          <h1 className="mt-1 text-2xl font-bold">
+          <h1 className="text-[32px] font-bold leading-[1.15]">
             Welcome, {dashboard?.user.full_name ?? user?.full_name ?? "there"}
           </h1>
-          <p className="mt-1 text-sm text-white/90">
+          <p className="text-lg leading-tight text-white">
             {roleLabel}
-            {dashboard?.user.office ? ` · ${dashboard.user.office}` : ""}
+            {dashboard?.user.office ? ` - ${dashboard.user.office}` : ""}
           </p>
         </div>
 
-        <label className="flex flex-col gap-1.5 text-xs font-semibold text-white/90">
+        <label className="flex flex-col gap-1.5 text-sm font-semibold text-white">
           Chart period
-          <span className="relative">
-            <FiCalendar
-              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#2F63D4]"
-              size={16}
-            />
+          <span className="relative block">
+            <span className="pointer-events-none absolute left-3 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+              <FiCalendar size={14} aria-hidden="true" />
+            </span>
 
             <select
               value={period}
-              onChange={(event) =>
-                setPeriod(event.target.value as DashboardPeriod)
-              }
-              className="w-full min-w-48 appearance-none rounded-lg bg-white py-2.5 pl-10 pr-9 text-sm font-semibold text-[#002583] shadow-sm outline-none transition focus:ring-2 focus:ring-[#FFB800]"
+              onChange={(event) => {
+                const next = event.target.value as DashboardPeriod;
+                setPeriod(next);
+                localStorage.setItem(DASHBOARD_PERIOD_KEY, next);
+              }}
+              className="w-full min-w-52 appearance-none rounded-full bg-white py-3 pl-12 pr-11 text-sm font-bold text-[#1B3A80] shadow-sm outline-none transition focus:ring-2 focus:ring-[#FFB800]"
             >
               {PERIODS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -129,9 +140,10 @@ const DashboardMainPage = () => {
               ))}
             </select>
 
-            <FiChevronDown
-              className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[#002583]"
-              size={16}
+            <FaCaretDown
+              className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[#1B3A80]"
+              size={18}
+              aria-hidden="true"
             />
           </span>
         </label>
@@ -142,14 +154,17 @@ const DashboardMainPage = () => {
       {loading && <DashboardSkeleton />}
 
       {!loading && error && (
-        <div className="rounded-2xl border border-danger/20 bg-danger-soft p-5 text-danger">
-          <p>{error}</p>
+        <div
+          role="alert"
+          className="rounded-2xl border border-danger/20 bg-danger-soft p-5 text-danger"
+        >
+          <p className="font-medium">{error}</p>
           <button
             type="button"
             onClick={() => void loadDashboard()}
-            className="mt-3 rounded-lg bg-[#002583] px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-[#0B3A9F]"
+            className="mt-3 rounded-lg bg-[#002583] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#0B3A9F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#002583]"
           >
-            Retry
+            Try again
           </button>
         </div>
       )}
@@ -157,7 +172,7 @@ const DashboardMainPage = () => {
       {!loading && !error && dashboard && (
         <>
           {dashboard.cards.length === 0 ? (
-            <p className="rounded-2xl bg-white p-6 text-sm text-[#5B6678] shadow-[0_4px_14px_rgba(0,37,131,0.08)] ring-1 ring-[#E5E8EF]/70">
+            <p className="rounded-2xl bg-white p-6 text-sm text-[#5B6678] shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
               No dashboard statistics are available for this account.
             </p>
           ) : (

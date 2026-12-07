@@ -13,48 +13,11 @@ import {
   FiCheckCircle,
 } from "react-icons/fi";
 
-import type {
-  EventBookingColumns,
-  EventBookingFeeLine,
-} from "../../../interfaces/EventBookingColumns";
+import type { EventBookingColumns } from "../../../interfaces/EventBookingColumns";
 import EventBookingService from "../../../services/EventBookingService";
+import LetterPreview from "../../../components/LetterPreview";
 import SignatureService from "../../../services/SignatureService";
 import { Link } from "react-router-dom";
-
-const feeCategory = (type: string) => {
-  switch (type) {
-    case "venue":
-      return "Base facility rental";
-    case "overtime":
-      return "Overtime";
-    case "facility":
-      return "Additional facility charges";
-    case "equipment":
-      return "Equipment charges";
-    case "service":
-      return "Additional service charges";
-    default:
-      return "Additional charges";
-  }
-};
-
-const feeGroups = (lines: EventBookingFeeLine[]) => {
-  const order = ["venue", "overtime", "facility", "equipment", "service", "additional"];
-  const totals = new Map<string, number>();
-  lines.forEach((line) => {
-    const type = order.includes(line.line_type) ? line.line_type : "additional";
-    totals.set(type, (totals.get(type) ?? 0) + Number(line.line_amount));
-  });
-  return order
-    .filter((type) => totals.has(type))
-    .map((type) => ({
-      category: feeCategory(type),
-      amount: (totals.get(type) ?? 0).toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-      }),
-    }));
-};
 
 const isFcuGym = (name?: string | null) => {
   const normalized = (name ?? "")
@@ -65,9 +28,14 @@ const isFcuGym = (name?: string | null) => {
   return normalized === "fcu gym" || normalized === "gym";
 };
 import {
+  describeFeeLine,
   EVENT_APPROVAL_PIPELINE,
+  formatApprovalTime,
+  formatPeso,
   getApprovalStageLabel,
+  getApprovalStageName,
   getLifecycleLabel,
+  RENTAL_FEE_EXPLAINER,
   getStatusLabel,
   getStatusStyle,
 } from "../../../interfaces/EventBookingHelpers";
@@ -82,9 +50,12 @@ interface EventBookingViewProps {
   onClose: () => void;
   canApprove?: boolean;
   canCancel?: boolean;
+  canResend?: boolean;
   isActing?: boolean;
   onApprove?: (remarks: string) => Promise<void> | void;
   onReject?: (remarks: string) => Promise<void> | void;
+  onReturn?: (reason: string) => Promise<void> | void;
+  onResend?: () => Promise<void> | void;
   onCancel?: (reason: string) => Promise<void> | void;
 }
 
@@ -104,23 +75,27 @@ const EventBookingView = ({
   onClose,
   canApprove = false,
   canCancel = false,
+  canResend = false,
   isActing = false,
   onApprove,
   onReject,
+  onReturn,
+  onResend,
   onCancel,
 }: EventBookingViewProps) => {
   const resources = booking.resources ?? [];
   const approvals = booking.approvals ?? [];
   const scheduleSummary = getScheduleSummary(booking);
   const scheduleGroups = groupSchedules(booking);
-  const currentIndex = EVENT_APPROVAL_PIPELINE.findIndex(
+  const approvalPipeline = booking.emergency_bypass
+    ? EVENT_APPROVAL_PIPELINE.filter((stage) => stage !== "office_head")
+    : [...EVENT_APPROVAL_PIPELINE];
+  const currentIndex = approvalPipeline.findIndex(
     (stage) => stage === booking.approval_stage,
   );
 
   const [remarks, setRemarks] = useState("");
   const [cancelReason, setCancelReason] = useState("");
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [attachmentError, setAttachmentError] = useState("");
   const [slipError, setSlipError] = useState("");
   const [needsSignature, setNeedsSignature] = useState(false);
   const [requesterSignatureUrl, setRequesterSignatureUrl] = useState("");
@@ -146,48 +121,6 @@ const EventBookingView = ({
       if (url) URL.revokeObjectURL(url);
     };
   }, [booking.event_booking_id, booking.has_requester_signature]);
-
-  const openLetter = async (mode: "preview" | "download" | "print") => {
-    if (!letter) return;
-    setAttachmentError("");
-
-    try {
-      const response =
-        mode === "download"
-          ? await EventBookingService.downloadAttachment(
-              booking.event_booking_id,
-              letter.attachment_id,
-            )
-          : await EventBookingService.previewAttachment(
-              booking.event_booking_id,
-              letter.attachment_id,
-            );
-      const blob = new Blob([response.data], {
-        type: letter.mime_type || response.data.type,
-      });
-      const url = URL.createObjectURL(blob);
-
-      if (mode === "download") {
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = letter.original_filename;
-        link.click();
-        URL.revokeObjectURL(url);
-        return;
-      }
-
-      if (mode === "print") {
-        const popup = window.open(url);
-        popup?.addEventListener("load", () => popup.print());
-        return;
-      }
-
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      setPreviewUrl(url);
-    } catch {
-      setAttachmentError("Unable to open the letter of request.");
-    }
-  };
 
   const openSlip = async (mode: "preview" | "download" | "print") => {
     setSlipError("");
@@ -219,7 +152,7 @@ const EventBookingView = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
       <div className="flex max-h-[95vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-gray-50 shadow-2xl dark:bg-gray-950">
         <div className="bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] px-6 py-5">
           <div className="flex items-start justify-between gap-3">
@@ -304,8 +237,13 @@ const EventBookingView = ({
               Approval Progress
             </h3>
 
-            <ol className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-              {EVENT_APPROVAL_PIPELINE.map((stage, index) => {
+            {booking.emergency_bypass && (
+              <p className="mb-3 text-sm text-[#1B3A80]">
+                Emergency booking. Office Head, Dean, and Adviser approval is not required.
+              </p>
+            )}
+            <ol className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              {approvalPipeline.map((stage, index) => {
                 const decided = stageDecision(approvals, stage);
                 const isCurrent =
                   booking.status === "pending" &&
@@ -350,9 +288,12 @@ const EventBookingView = ({
                   >
                     <p className="font-semibold">Step {index + 1}</p>
                     <p className="mt-1 leading-snug">
-                      {getApprovalStageLabel(stage).replace("Pending ", "")}
+                      {getApprovalStageName(stage)}
                     </p>
                     <p className="mt-1 capitalize">{state}</p>
+                    {decided?.created_at && (
+                      <p className="mt-1">{formatApprovalTime(decided.created_at)}</p>
+                    )}
                   </li>
                 );
               })}
@@ -529,24 +470,16 @@ const EventBookingView = ({
             )}
             {booking.fee_snapshot?.lines && booking.fee_snapshot.lines.length > 0 && (
               <div className="space-y-2">
-                {feeGroups(booking.fee_snapshot.lines).map((group) => (
-                  <p key={group.category} className="flex justify-between gap-3 text-sm font-medium text-gray-800 dark:text-gray-100">
-                    <span>{group.category}</span>
-                    <span>{group.amount}</span>
+                <p className="text-sm leading-5 text-gray-600 dark:text-gray-300">
+                  {RENTAL_FEE_EXPLAINER}
+                </p>
+                {booking.fee_snapshot.lines.map((line, index) => (
+                  <p key={`${line.label}-${index}`} className="text-sm text-gray-800 dark:text-gray-100">
+                    {describeFeeLine(line)}
                   </p>
                 ))}
-                {booking.fee_snapshot.lines.map((line, index) => (
-                  <div key={`${line.label}-${index}`} className="flex justify-between gap-3 text-sm">
-                    <span className={labelClass}>
-                      {feeCategory(line.line_type)} · {line.label}
-                      {line.schedule_date ? ` · ${line.schedule_date}` : ""}
-                      {` · ${line.quantity} ${line.unit} at ${line.unit_amount}`}
-                    </span>
-                    <span className={valueClass}>{line.line_amount}</span>
-                  </div>
-                ))}
                 <p className="font-semibold text-gray-900 dark:text-white">
-                  Grand total {booking.fee_snapshot.total_amount ?? "Not recorded"}
+                  Grand total {formatPeso(booking.fee_snapshot.total_amount)}
                 </p>
                 {booking.fee_snapshot.calculation_confirmed_at && (
                   <p className={labelClass}>Calculation confirmed by Admin Approvals.</p>
@@ -564,53 +497,21 @@ const EventBookingView = ({
               Letter of Request
             </h3>
             {letter ? (
-              <div className="space-y-3">
-                <p className={valueClass}>{letter.original_filename}</p>
-                <p className={labelClass}>
-                  {(letter.file_size / 1024).toFixed(1)} KB
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void openLetter("preview")}
-                    className="rounded-xl bg-[#00679E] px-3 py-2 text-sm font-semibold text-white"
-                  >
-                    Preview
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void openLetter("download")}
-                    className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold"
-                  >
-                    <FiDownload size={14} /> Download
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void openLetter("print")}
-                    className="inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold"
-                  >
-                    <FiPrinter size={14} /> Print
-                  </button>
-                </div>
-                {previewUrl ? (
-                  letter.mime_type.startsWith("image/") ? (
-                    <img
-                      src={previewUrl}
-                      alt="Letter of request"
-                      className="max-h-80 rounded-lg border border-gray-200"
-                    />
-                  ) : (
-                    <iframe
-                      title="Letter of request"
-                      src={previewUrl}
-                      className="h-80 w-full rounded-lg border border-gray-200"
-                    />
-                  )
-                ) : null}
-                {attachmentError ? (
-                  <p className="text-sm text-red-600">{attachmentError}</p>
-                ) : null}
-              </div>
+              <LetterPreview
+                sourceKey={`${booking.event_booking_id}-${letter.attachment_id}`}
+                filename={letter.original_filename}
+                mimeType={letter.mime_type}
+                fileSize={letter.file_size}
+                load={async () => {
+                  const response = await EventBookingService.previewAttachment(
+                    booking.event_booking_id,
+                    letter.attachment_id,
+                  );
+                  return new Blob([response.data], {
+                    type: letter.mime_type || response.data.type || "application/pdf",
+                  });
+                }}
+              />
             ) : (
               <p className="text-sm text-gray-500">No letter was attached.</p>
             )}
@@ -737,7 +638,9 @@ const EventBookingView = ({
               <div>
                 <p className={labelClass}>Current Approval Stage</p>
                 <p className={valueClass}>
-                  {getApprovalStageLabel(booking.approval_stage)}
+                  {booking.status === "pending"
+                    ? getApprovalStageLabel(booking.approval_stage)
+                    : getStatusLabel(booking.status)}
                 </p>
               </div>
             </div>
@@ -749,14 +652,15 @@ const EventBookingView = ({
                     key={row.event_booking_approval_id}
                     className="rounded-xl border border-gray-100 p-3 text-sm dark:border-gray-800"
                   >
-                    <p className="font-semibold capitalize text-gray-800 dark:text-gray-200">
-                      {row.action} · {decisionLabel(row)}
+                    <p className="font-semibold text-gray-800 dark:text-gray-200">
+                      {row.action === "approved" ? "Approved" : "Rejected"} · {decisionLabel(row)}
                     </p>
                     <p className="mt-1 text-xs text-gray-500">
                       {row.approver
                         ? `${row.approver.first_name ?? ""} ${row.approver.last_name ?? ""}`.trim()
                         : `User #${row.approver_user_id}`}
-                      {row.created_at ? ` · ${row.created_at}` : ""}
+                      {" · "}
+                      {formatApprovalTime(row.created_at)}
                     </p>
                     {row.remarks && (
                       <p className="mt-2 text-gray-600 dark:text-gray-300">
@@ -796,7 +700,7 @@ const EventBookingView = ({
                 </p>
               )}
               <label className="text-xs font-semibold text-gray-500">
-                Remarks {onReject ? "(required to reject)" : ""}
+                Remarks (required to reject or return)
               </label>
               <textarea
                 value={remarks}
@@ -806,6 +710,14 @@ const EventBookingView = ({
                 placeholder="Add remarks for this decision"
               />
               <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isActing || !remarks.trim()}
+                  onClick={() => onReturn?.(remarks.trim())}
+                  className="rounded-xl border border-orange-300 bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-800 disabled:opacity-40"
+                >
+                  Return
+                </button>
                 <button
                   type="button"
                   disabled={isActing || !remarks.trim()}
@@ -821,6 +733,27 @@ const EventBookingView = ({
                   className="rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
                 >
                   Approve current stage
+                </button>
+              </div>
+            </div>
+          )}
+
+          {canResend && (
+            <div className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-4">
+              <p className="text-sm font-semibold text-orange-800">
+                Returned for correction
+              </p>
+              <p className="text-sm text-orange-800">
+                {booking.return_reason || booking.approval_remarks || "Update the booking, then send it back for approval."}
+              </p>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={isActing}
+                  onClick={() => onResend?.()}
+                  className="rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  Resend
                 </button>
               </div>
             </div>
@@ -910,7 +843,7 @@ function decisionLabel(row: NonNullable<EventBookingColumns["approvals"]>[number
     return "VP-Finance";
   }
 
-  return getApprovalStageLabel(row.approval_stage);
+  return getApprovalStageName(row.approval_stage);
 }
 
 export default EventBookingView;

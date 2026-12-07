@@ -1,9 +1,7 @@
 import { useEffect, useState, type FC, type FormEvent } from "react";
-import { UserRound } from "lucide-react";
+import { Loader2, UserRound } from "lucide-react";
 
 import Modal from "../../../components/Modal";
-import SubmitButton from "../../../components/Button/SubmitButton";
-import CloseButton from "../../../components/Button/CloseButton";
 import DriverService from "../../../services/DriverService";
 import type { DriverFieldErrors } from "../../../interfaces/DriverColumns";
 import {
@@ -21,6 +19,15 @@ interface AddDriverFormModalProps {
   onClose: () => void;
   refreshKey: () => void;
 }
+
+// Palette shared with the Add Vehicle and Add Venue modals
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
 
 const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
   onDriverAdded,
@@ -41,6 +48,11 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
       setServerError("");
     }
   }, [isOpen]);
+
+  const closeModal = () => {
+    if (loadingStore) return;
+    onClose();
+  };
 
   const handleChange = <K extends keyof DriverFormValues>(
     field: K,
@@ -86,27 +98,48 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
     }
   };
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} showCloseButton>
-      <form onSubmit={handleStoreDriver} className="space-y-6">
-        {/* Header */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#0095D9]/20 bg-[#0095D9]/5 p-6">
-          <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#0095D9]/15 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-[#003B5C]/10 blur-3xl" />
+  const hasErrors = Object.values(errors).some(Boolean);
 
+  return (
+    <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
+      <form
+        onSubmit={handleStoreDriver}
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
           <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-linear-to-r from-[#003B5C] to-[#0095D9] p-3">
-              <UserRound className="h-6 w-6 text-white" />
+            <div className="rounded-2xl bg-white/15 p-3">
+              <UserRound className="h-6 w-6 text-[#FFB800]" />
             </div>
+
             <div>
-              <h1 className="text-2xl font-bold text-[#003B5C]">Add Driver</h1>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+
+              <h1 className="text-2xl font-bold">Add Driver</h1>
+
+              <p className="mt-1 text-sm text-white/80">
                 Register a driver with their contact details and current
                 availability.
               </p>
             </div>
           </div>
         </div>
+
+        {/* Validation summary */}
+        {hasErrors && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            Please fix the highlighted fields below and try again.
+          </div>
+        )}
 
         <DriverFormError message={serverError} />
 
@@ -118,13 +151,29 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
         />
 
         {/* Footer */}
-        <div className="flex justify-end gap-3 border-t border-[#0095D9]/10 pt-6">
-          {!loadingStore && <CloseButton label="Cancel" onClose={onClose} />}
-          <SubmitButton
-            label="Save Driver"
-            loading={loadingStore}
-            loadingLabel="Saving Driver..."
-          />
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={closeModal}
+            disabled={loadingStore}
+            className={BTN_SECONDARY}
+          >
+            Cancel
+          </button>
+
+          <button type="submit" disabled={loadingStore} className={BTN_PRIMARY}>
+            {loadingStore ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Saving Driver...
+              </>
+            ) : (
+              <>
+                <UserRound size={17} />
+                Save Driver
+              </>
+            )}
+          </button>
         </div>
       </form>
     </Modal>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FC } from "react";
-import { CalendarClock, Plus, Trash2, Wrench } from "lucide-react";
+import { CalendarClock, Plus, Trash2 } from "lucide-react";
 
 import VehicleMaintenanceService from "../../../services/VehicleMaintenanceService";
 import type {
@@ -28,11 +28,28 @@ interface Props {
   onChanged?: () => void; // called after a saved record changes (Edit form)
 }
 
-const controlClass =
-  "w-full rounded-xl border border-[#0095D9]/20 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#0095D9]";
-const labelClass = "mb-1.5 block text-xs font-medium text-gray-500";
-const actionClass =
-  "rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:opacity-40";
+// Palette shared with the Add Vehicle and Add Venue modals
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const ITEM = "rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4";
+
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
+
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DANGER =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-2 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF] disabled:opacity-50";
+
+const ACTION =
+  "inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40";
 
 const emptyDraft: MaintenanceDraft = {
   reason: "",
@@ -181,83 +198,98 @@ const VehicleMaintenanceSection: FC<Props> = ({
   const isEmpty = isDraftMode ? drafts.length === 0 : records.length === 0;
 
   return (
-    <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
-      <div className="mb-2 flex items-center justify-between gap-2">
+    <div className={CARD}>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Wrench size={18} className="text-[#0095D9]" />
-          <h2 className="font-semibold text-[#003B5C]">Maintenance</h2>
+          <CalendarClock size={18} className="text-[#2E5A99]" />
+          <h3 className="font-semibold text-[#112138]">
+            Scheduled Maintenance
+          </h3>
         </div>
 
         {!showForm && (
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-1.5 rounded-xl border border-[#0095D9]/30 bg-[#0095D9]/10 px-3 py-2 text-xs font-medium text-[#0095D9] hover:bg-[#0095D9]/20"
+            className={BTN_SECONDARY}
           >
-            <Plus size={14} />
+            <Plus size={16} />
             Schedule Maintenance
           </button>
         )}
       </div>
 
-      <p className="mb-4 text-xs text-gray-400">
+      <p className="mb-4 text-sm text-[#5B6678]">
         Days the vehicle is out of service. It can't be booked on these dates.
         {isDraftMode && " These are saved together with the vehicle."}
       </p>
 
       {error && (
-        <p className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-700">
+        <p
+          role="alert"
+          className="mb-4 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-3 text-sm text-[#B91C1C]"
+        >
           {error}
         </p>
       )}
 
       {/* Inline form */}
       {showForm && (
-        <div className="mb-4 space-y-3 rounded-xl border border-[#0095D9]/20 bg-[#0095D9]/5 p-4">
+        <div className={`mb-4 space-y-3 ${ITEM}`}>
           <div>
-            <label className={labelClass}>Reason (e.g. Oil change)</label>
+            <label className={LABEL}>
+              Reason <span className="text-[#B91C1C]">*</span>
+            </label>
             <input
               type="text"
               value={form.reason}
               onChange={(e) => set("reason", e.target.value)}
-              className={controlClass}
+              placeholder="e.g. Oil change"
+              className={INPUT}
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
-              <label className={labelClass}>First day out of service</label>
+              <label className={LABEL}>
+                First day out of service{" "}
+                <span className="text-[#B91C1C]">*</span>
+              </label>
               <input
                 type="date"
                 min={today}
                 value={form.date_start}
                 onChange={(e) => set("date_start", e.target.value)}
-                className={controlClass}
+                className={INPUT}
               />
             </div>
             <div>
-              <label className={labelClass}>Last day out of service</label>
+              <label className={LABEL}>
+                Last day out of service{" "}
+                <span className="text-[#B91C1C]">*</span>
+              </label>
               <input
                 type="date"
                 min={form.date_start || today}
                 value={form.date_end}
                 onChange={(e) => set("date_end", e.target.value)}
-                className={controlClass}
+                className={INPUT}
               />
             </div>
           </div>
 
           <div>
-            <label className={labelClass}>Notes (optional)</label>
+            <label className={LABEL}>Notes</label>
             <textarea
               rows={2}
               value={form.notes}
               onChange={(e) => set("notes", e.target.value)}
-              className={controlClass}
+              placeholder="Optional details"
+              className={INPUT}
             />
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse justify-end gap-2 sm:flex-row">
             <button
               type="button"
               disabled={saving}
@@ -266,7 +298,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
                 setForm(emptyDraft);
                 setError("");
               }}
-              className="rounded-xl border border-gray-200 bg-white px-4 py-2 text-sm text-gray-600 hover:bg-gray-50"
+              className={BTN_SECONDARY}
             >
               Cancel
             </button>
@@ -274,7 +306,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
               type="button"
               disabled={saving}
               onClick={handleAdd}
-              className="rounded-xl bg-[#0095D9] px-4 py-2 text-sm font-medium text-white hover:bg-[#003B5C] disabled:opacity-60"
+              className={BTN_PRIMARY}
             >
               {saving ? "Saving..." : isDraftMode ? "Add to list" : "Schedule"}
             </button>
@@ -284,21 +316,23 @@ const VehicleMaintenanceSection: FC<Props> = ({
 
       {/* List */}
       {loading ? (
-        <p className="py-4 text-center text-sm text-gray-400">Loading...</p>
+        <p className="py-4 text-center text-sm text-[#5B6678]">Loading...</p>
       ) : isEmpty ? (
-        <p className="rounded-xl border border-dashed border-gray-200 py-6 text-center text-sm text-gray-400">
+        <div className="rounded-2xl border border-dashed border-[#C9D6EE] bg-[#F5F8FF] p-6 text-center text-sm text-[#5B6678]">
           No maintenance scheduled.
-        </p>
+        </div>
       ) : isDraftMode ? (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {drafts.map((d, i) => (
             <li
               key={`${d.date_start}-${i}`}
-              className="flex items-center justify-between gap-3 rounded-xl border border-gray-200 p-3"
+              className={`flex items-center justify-between gap-3 ${ITEM}`}
             >
               <div className="min-w-0">
-                <p className="text-sm font-medium text-gray-900">{d.reason}</p>
-                <p className="flex items-center gap-1.5 text-xs text-gray-500">
+                <p className="text-sm font-semibold text-[#112138]">
+                  {d.reason}
+                </p>
+                <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#5B6678]">
                   <CalendarClock size={12} />
                   {formatDateRange(d.date_start, d.date_end)}
                 </p>
@@ -308,34 +342,32 @@ const VehicleMaintenanceSection: FC<Props> = ({
                 onClick={() =>
                   onDraftsChange?.(drafts.filter((_, idx) => idx !== i))
                 }
-                className="rounded-lg border border-red-200 bg-red-50 p-2 text-red-600 hover:bg-red-100"
-                aria-label="Remove"
+                className={BTN_DANGER}
+                aria-label={`Remove ${d.reason}`}
               >
                 <Trash2 size={14} />
+                Remove
               </button>
             </li>
           ))}
         </ul>
       ) : (
-        <ul className="space-y-2">
+        <ul className="space-y-3">
           {records.map((r) => {
             const busy = busyId === r.maintenance_id;
             return (
-              <li
-                key={r.maintenance_id}
-                className="rounded-xl border border-gray-200 p-3"
-              >
+              <li key={r.maintenance_id} className={ITEM}>
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium text-gray-900">
+                    <p className="text-sm font-semibold text-[#112138]">
                       {r.reason}
                     </p>
-                    <p className="flex items-center gap-1.5 text-xs text-gray-500">
+                    <p className="mt-0.5 flex items-center gap-1.5 text-xs text-[#5B6678]">
                       <CalendarClock size={12} />
                       {formatDateRange(r.date_start, r.date_end)}
                     </p>
                     {r.notes && (
-                      <p className="mt-0.5 text-xs text-gray-400">{r.notes}</p>
+                      <p className="mt-0.5 text-xs text-[#8A97B8]">{r.notes}</p>
                     )}
                   </div>
                   <span
@@ -354,7 +386,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => changeStatus(r, "completed")}
-                        className={`${actionClass} border-green-200 bg-green-50 text-green-700 hover:bg-green-100`}
+                        className={`${ACTION} border-[#B7E8C6] bg-[#DCFCE7] text-[#15803D] hover:bg-[#C8F5D8]`}
                       >
                         Mark done
                       </button>
@@ -362,7 +394,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
                         type="button"
                         disabled={busy}
                         onClick={() => changeStatus(r, "cancelled")}
-                        className={`${actionClass} border-gray-200 bg-gray-50 text-gray-600 hover:bg-gray-100`}
+                        className={`${ACTION} border-[#D3D9E6] bg-[#EDF0F5] text-[#5B6678] hover:bg-[#E3EBFF]`}
                       >
                         Cancel
                       </button>
@@ -372,7 +404,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
                       type="button"
                       disabled={busy}
                       onClick={() => changeStatus(r, "scheduled")}
-                      className={`${actionClass} border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100`}
+                      className={`${ACTION} border-[#F0DC8C] bg-[#FFF1C2] text-[#7A5600] hover:bg-[#FFE89A]`}
                     >
                       Reopen
                     </button>
@@ -381,7 +413,7 @@ const VehicleMaintenanceSection: FC<Props> = ({
                     type="button"
                     disabled={busy}
                     onClick={() => remove(r)}
-                    className={`${actionClass} border-red-200 bg-red-50 text-red-600 hover:bg-red-100`}
+                    className={`${ACTION} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
                   >
                     Delete
                   </button>

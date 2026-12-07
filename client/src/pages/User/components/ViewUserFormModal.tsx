@@ -26,6 +26,16 @@ interface UserViewModalProps {
   user: UserColumns | null;
 }
 
+// Palette shared with the Add User and Edit User modals
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD_BASE =
+  "rounded-2xl border border-[#C9D6EE] bg-white shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const MUTED = "text-[#5B6678]";
+const VALUE = "text-[#112138]";
+const HEADING = "text-[#112138]";
+
 const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
   if (!isOpen || !user) return null;
 
@@ -75,8 +85,8 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
       format: "a4",
     });
 
-    // Header
-    doc.setFillColor(0, 59, 92);
+    // Header (#101F35)
+    doc.setFillColor(16, 31, 53);
     doc.rect(0, 0, 210, 35, "F");
 
     doc.setFont("helvetica", "bold");
@@ -86,8 +96,10 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
       align: "center",
     });
 
+    // Subtitle in accent yellow (#FFB800)
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
+    doc.setTextColor(255, 184, 0);
     doc.text("FilSched - User Management System", 105, 23, {
       align: "center",
     });
@@ -101,7 +113,7 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
 
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.setTextColor(110, 110, 110);
+    doc.setTextColor(91, 102, 120);
     doc.text(`Username: @${user.username}`, 14, 54);
 
     // Account status
@@ -115,9 +127,9 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
     doc.setFont("helvetica", "normal");
 
     if (accountStatus === "Active") {
-      doc.setTextColor(0, 130, 75);
+      doc.setTextColor(21, 128, 61);
     } else {
-      doc.setTextColor(200, 50, 50);
+      doc.setTextColor(185, 28, 28);
     }
 
     doc.text(accountStatus.toUpperCase(), 145, 54);
@@ -153,7 +165,7 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         overflow: "linebreak",
       },
       headStyles: {
-        fillColor: [0, 103, 158],
+        fillColor: [46, 90, 153],
         textColor: [255, 255, 255],
         fontStyle: "bold",
       },
@@ -192,7 +204,7 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         cellPadding: 3,
       },
       headStyles: {
-        fillColor: [0, 59, 92],
+        fillColor: [16, 31, 53],
         textColor: [255, 255, 255],
         fontStyle: "bold",
       },
@@ -232,21 +244,19 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
     <Modal isOpen={isOpen} onClose={onClose} showCloseButton>
       <div className="max-h-[85vh] space-y-6 overflow-y-auto pr-1">
         {/* Hero Header */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#0095D9]/20 bg-[#0095D9]/5 p-6 dark:border-gray-700 dark:bg-gray-800">
-          <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#0095D9]/15 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-[#003B5C]/10 blur-3xl" />
-
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
           <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-gradient-to-r from-[#003B5C] to-[#0095D9] p-3">
-              <UserIcon className="h-6 w-6 text-white" />
+            <div className="rounded-2xl bg-white/15 p-3">
+              <UserIcon className="h-6 w-6 text-[#FFB800]" />
             </div>
 
             <div>
-              <h1 className="text-2xl font-bold text-[#003B5C] dark:text-white">
-                User Profile
-              </h1>
+              <h1 className="text-2xl font-bold text-white">User Profile</h1>
 
-              <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+              <p className="mt-1 text-sm text-white/80">
                 Complete information and account details.
               </p>
             </div>
@@ -254,35 +264,38 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         </div>
 
         {/* Profile Section */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-6 dark:border-gray-700 dark:bg-gray-900">
+        <div className={`${CARD_BASE} p-6`}>
           <div className="flex flex-col items-center">
             {user.profile_photo_url ? (
               <img
                 src={user.profile_photo_url}
                 alt={`${getFullName()} profile`}
-                className="h-28 w-28 rounded-full border-4 border-[#0095D9] object-cover shadow-lg shadow-[#0095D9]/20"
+                className="h-28 w-28 rounded-full border-4 border-[#2E5A99] object-cover shadow-lg shadow-[#2E5A99]/20"
               />
             ) : (
-              <div className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white bg-gradient-to-br from-[#003B5C] to-[#0095D9] text-3xl font-bold text-white shadow-lg dark:border-gray-800">
+              <div
+                className="flex h-28 w-28 items-center justify-center rounded-full border-4 border-white text-3xl font-bold text-white shadow-lg"
+                style={{ backgroundImage: GRADIENT }}
+              >
                 {getInitials()}
               </div>
             )}
 
-            <h2 className="mt-4 text-xl font-bold text-[#003B5C] dark:text-white">
+            <h2 className={`mt-4 text-xl font-bold ${HEADING}`}>
               {getFullName()}
             </h2>
 
-            <p className="text-gray-500 dark:text-gray-400">@{user.username}</p>
+            <p className={MUTED}>@{user.username}</p>
 
             {/* Account Status */}
             <div className="mt-3">
               {user.account_status === "Active" ? (
-                <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-4 py-1 text-xs font-medium text-emerald-600 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#B7E8C6] bg-[#DCFCE7] px-4 py-1 text-xs font-medium text-[#15803D]">
                   <CircleCheck size={14} />
                   ACTIVE
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-2 rounded-full border border-red-200 bg-red-50 px-4 py-1 text-xs font-medium text-red-600 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-400">
+                <span className="inline-flex items-center gap-2 rounded-full border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-1 text-xs font-medium text-[#B91C1C]">
                   <CircleX size={14} />
                   INACTIVE
                 </span>
@@ -293,11 +306,11 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
             <div className="mt-3 flex items-center gap-2 text-xs">
               <span
                 className={`h-2.5 w-2.5 rounded-full ${
-                  user.online_status ? "bg-emerald-500" : "bg-gray-400"
+                  user.online_status ? "bg-[#15803D]" : "bg-[#8A97B8]"
                 }`}
               />
 
-              <span className="text-gray-500 dark:text-gray-400">
+              <span className={MUTED}>
                 {user.online_status ? "Currently Online" : "Offline"}
               </span>
             </div>
@@ -307,51 +320,43 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         {/* Information Cards */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Account Information */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-4 flex items-center gap-2">
-              <AtSign className="text-[#0095D9]" size={18} />
+              <AtSign className="text-[#2E5A99]" size={18} />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
+              <h3 className={`font-semibold ${HEADING}`}>
                 Account Information
               </h3>
             </div>
 
             <div className="space-y-4 text-sm">
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Username</p>
+                <p className={MUTED}>Username</p>
 
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {user.username}
-                </p>
+                <p className={`font-medium ${VALUE}`}>{user.username}</p>
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">
-                  Email Address
-                </p>
+                <p className={MUTED}>Email Address</p>
 
-                <p className="break-all font-medium text-gray-900 dark:text-white">
-                  {user.email}
-                </p>
+                <p className={`break-all font-medium ${VALUE}`}>{user.email}</p>
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">
-                  Email Verification
-                </p>
+                <p className={MUTED}>Email Verification</p>
 
                 <div className="mt-1 flex items-center gap-2">
                   {user.email_verified_at ? (
                     <>
-                      <CheckCircle2 size={15} className="text-emerald-500" />
-                      <span className="font-medium text-emerald-600 dark:text-emerald-400">
+                      <CheckCircle2 size={15} className="text-[#15803D]" />
+                      <span className="font-medium text-[#15803D]">
                         Verified
                       </span>
                     </>
                   ) : (
                     <>
-                      <XCircle size={15} className="text-red-500" />
-                      <span className="font-medium text-red-600 dark:text-red-400">
+                      <XCircle size={15} className="text-[#B91C1C]" />
+                      <span className="font-medium text-[#B91C1C]">
                         Not Verified
                       </span>
                     </>
@@ -360,14 +365,12 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">
-                  Password Change
-                </p>
+                <p className={MUTED}>Password Change</p>
 
                 <div className="mt-1 flex items-center gap-2">
-                  <KeyRound size={15} className="text-[#0095D9]" />
+                  <KeyRound size={15} className="text-[#2E5A99]" />
 
-                  <span className="font-medium text-gray-900 dark:text-white">
+                  <span className={`font-medium ${VALUE}`}>
                     {user.must_change_password
                       ? "Password change required"
                       : "No change required"}
@@ -378,101 +381,78 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
           </div>
 
           {/* Organization */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-4 flex items-center gap-2">
-              <Shield
-                className="text-[#003B5C] dark:text-[#0095D9]"
-                size={18}
-              />
+              <Shield className="text-[#2E5A99]" size={18} />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
-                Organization
-              </h3>
+              <h3 className={`font-semibold ${HEADING}`}>Organization</h3>
             </div>
 
             <div className="space-y-4 text-sm">
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Role</p>
+                <p className={MUTED}>Role</p>
 
-                <p className="font-medium text-gray-900 dark:text-white">
+                <p className={`font-medium ${VALUE}`}>
                   {user.role?.name ?? "Not Assigned"}
                 </p>
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Office</p>
+                <p className={MUTED}>Office</p>
 
-                <p className="font-medium text-gray-900 dark:text-white">
+                <p className={`font-medium ${VALUE}`}>
                   {user.office?.office_name ?? "Not Assigned"}
                 </p>
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Role ID</p>
+                <p className={MUTED}>Role ID</p>
 
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {user.role_id}
-                </p>
+                <p className={`font-medium ${VALUE}`}>{user.role_id}</p>
               </div>
 
               <div>
-                <p className="text-gray-500 dark:text-gray-400">Office ID</p>
+                <p className={MUTED}>Office ID</p>
 
-                <p className="font-medium text-gray-900 dark:text-white">
-                  {user.office_id}
-                </p>
+                <p className={`font-medium ${VALUE}`}>{user.office_id}</p>
               </div>
             </div>
           </div>
         </div>
 
         {/* Personal Information */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+        <div className={`${CARD_BASE} p-5`}>
           <div className="mb-5 flex items-center gap-2">
-            <UserIcon size={18} className="text-[#0095D9]" />
+            <UserIcon size={18} className="text-[#2E5A99]" />
 
-            <h3 className="font-semibold text-[#003B5C] dark:text-white">
-              Personal Information
-            </h3>
+            <h3 className={`font-semibold ${HEADING}`}>Personal Information</h3>
           </div>
 
           <div className="grid grid-cols-2 gap-5 md:grid-cols-4">
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                First Name
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>First Name</p>
 
-              <p className="mt-1 font-medium text-gray-900 dark:text-white">
-                {user.first_name}
-              </p>
+              <p className={`mt-1 font-medium ${VALUE}`}>{user.first_name}</p>
             </div>
 
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                Middle Name
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>Middle Name</p>
 
-              <p className="mt-1 font-medium text-gray-900 dark:text-white">
+              <p className={`mt-1 font-medium ${VALUE}`}>
                 {user.middle_name || "—"}
               </p>
             </div>
 
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                Last Name
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>Last Name</p>
 
-              <p className="mt-1 font-medium text-gray-900 dark:text-white">
-                {user.last_name}
-              </p>
+              <p className={`mt-1 font-medium ${VALUE}`}>{user.last_name}</p>
             </div>
 
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                Suffix
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>Suffix</p>
 
-              <p className="mt-1 font-medium text-gray-900 dark:text-white">
+              <p className={`mt-1 font-medium ${VALUE}`}>
                 {user.suffix_name || "—"}
               </p>
             </div>
@@ -482,63 +462,53 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         {/* Employment / Contact Information */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Position */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-3 flex items-center gap-2">
-              <Briefcase size={18} className="text-[#0095D9]" />
+              <Briefcase size={18} className="text-[#2E5A99]" />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
-                Position
-              </h3>
+              <h3 className={`font-semibold ${HEADING}`}>Position</h3>
             </div>
 
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <p className={`text-sm font-medium ${VALUE}`}>
               {user.position || "Not Specified"}
             </p>
           </div>
 
           {/* Contact */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-3 flex items-center gap-2">
-              <Phone size={18} className="text-[#0095D9]" />
+              <Phone size={18} className="text-[#2E5A99]" />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
-                Contact Number
-              </h3>
+              <h3 className={`font-semibold ${HEADING}`}>Contact Number</h3>
             </div>
 
-            <p className="text-sm font-medium text-gray-700 dark:text-gray-300">
+            <p className={`text-sm font-medium ${VALUE}`}>
               {user.contact_number || "Not Provided"}
             </p>
           </div>
         </div>
 
         {/* Activity Information */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+        <div className={`${CARD_BASE} p-5`}>
           <div className="mb-5 flex items-center gap-2">
-            <Clock size={18} className="text-[#0095D9]" />
+            <Clock size={18} className="text-[#2E5A99]" />
 
-            <h3 className="font-semibold text-[#003B5C] dark:text-white">
-              Account Activity
-            </h3>
+            <h3 className={`font-semibold ${HEADING}`}>Account Activity</h3>
           </div>
 
           <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                Last Login
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>Last Login</p>
 
-              <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+              <p className={`mt-1 text-sm font-medium ${VALUE}`}>
                 {formatDate(user.last_login_at, true)}
               </p>
             </div>
 
             <div>
-              <p className="text-xs uppercase text-gray-500 dark:text-gray-400">
-                Last Activity
-              </p>
+              <p className={`text-xs uppercase ${MUTED}`}>Last Activity</p>
 
-              <p className="mt-1 text-sm font-medium text-gray-900 dark:text-white">
+              <p className={`mt-1 text-sm font-medium ${VALUE}`}>
                 {formatDate(user.last_activity_at, true)}
               </p>
             </div>
@@ -548,47 +518,36 @@ const UserViewModal: FC<UserViewModalProps> = ({ isOpen, onClose, user }) => {
         {/* Dates */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           {/* Created */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-3 flex items-center gap-2">
-              <Calendar size={18} className="text-[#0095D9]" />
+              <Calendar size={18} className="text-[#2E5A99]" />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
-                Created
-              </h3>
+              <h3 className={`font-semibold ${HEADING}`}>Created</h3>
             </div>
 
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              {formatDate(user.created_at)}
-            </p>
+            <p className={`text-sm ${VALUE}`}>{formatDate(user.created_at)}</p>
           </div>
 
           {/* Updated */}
-          <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5 dark:border-gray-700 dark:bg-gray-900">
+          <div className={`${CARD_BASE} p-5`}>
             <div className="mb-3 flex items-center gap-2">
-              <Calendar
-                size={18}
-                className="text-[#003B5C] dark:text-[#0095D9]"
-              />
+              <Calendar size={18} className="text-[#2E5A99]" />
 
-              <h3 className="font-semibold text-[#003B5C] dark:text-white">
-                Last Updated
-              </h3>
+              <h3 className={`font-semibold ${HEADING}`}>Last Updated</h3>
             </div>
 
-            <p className="text-sm text-gray-700 dark:text-gray-300">
-              {formatDate(user.updated_at)}
-            </p>
+            <p className={`text-sm ${VALUE}`}>{formatDate(user.updated_at)}</p>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#0095D9]/10 pt-6 dark:border-gray-700 sm:flex-row">
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
           <CloseButton label="Close" onClose={onClose} />
 
           <button
             type="button"
             onClick={handleExportPDF}
-            className="flex items-center justify-center gap-2 rounded-2xl bg-red-600 px-5 py-3 text-sm font-medium text-white transition-all hover:bg-red-500 hover:shadow-lg hover:shadow-red-500/25"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-[#FFB800] px-5 py-3 text-sm font-bold text-[#112138] transition-all hover:bg-[#E5A500] hover:shadow-lg hover:shadow-[#FFB800]/30"
           >
             <Download size={16} />
             Export PDF

@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiBell, FiLogOut, FiMenu, FiUser } from "react-icons/fi";
+import { FiLogOut, FiMenu, FiUser } from "react-icons/fi";
+import { FaBell } from "react-icons/fa";
 
 import { useHeader } from "../contexts/HeaderContext";
 import { useSidebar } from "../contexts/SidebarContext";
@@ -9,10 +10,11 @@ import { RoleSlug } from "../permissions";
 import NotificationService, {
   type AppNotification,
 } from "../services/NotificationService";
+import { profilePhotoSrc } from "../services/AxiosInstance";
 
 // The logo must live inside the client app so Vite can bundle it:
 // client/src/assets/fs.png
-import logo from "../assets/fs.png";
+import logo from "../assets/fs.png.png";
 
 // "Juan Dela Cruz" -> "JC", "Maria" -> "M"
 const getInitials = (
@@ -49,7 +51,7 @@ const UserAvatar = ({
   if (photoUrl && !failed) {
     return (
       <img
-        className="h-9 w-9 rounded-full object-cover"
+        className="h-10 w-10 rounded-full object-cover"
         src={photoUrl}
         alt={alt}
         onError={() => setFailed(true)}
@@ -59,7 +61,7 @@ const UserAvatar = ({
 
   return (
     <span
-      className="flex h-9 w-9 select-none items-center justify-center rounded-full bg-[#FFB800] text-sm font-bold text-[#002583]"
+      className="flex h-10 w-10 select-none items-center justify-center rounded-full bg-[#FFB800] text-sm font-bold text-[#112138]"
       aria-label={alt}
     >
       {initials}
@@ -76,6 +78,20 @@ const AppHeader = () => {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [noticesOpen, setNoticesOpen] = useState(false);
+  const noticesRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!noticesOpen) return;
+
+    const closeOnOutside = (event: MouseEvent) => {
+      if (!noticesRef.current?.contains(event.target as Node)) {
+        setNoticesOpen(false);
+      }
+    };
+
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [noticesOpen]);
 
   useEffect(() => {
     if (!user) return;
@@ -109,7 +125,9 @@ const AppHeader = () => {
   const openNotice = async (notice: AppNotification) => {
     setNoticesOpen(false);
     if (!notice.read_at) {
-      await NotificationService.markRead(notice.notification_id).catch(() => undefined);
+      await NotificationService.markRead(notice.notification_id).catch(
+        () => undefined,
+      );
       setUnreadCount((count) => Math.max(0, count - 1));
       setNotifications((rows) =>
         rows.map((row) =>
@@ -142,11 +160,11 @@ const AppHeader = () => {
         <div className="fixed inset-0 z-40" onClick={toggleUserMenu} />
       )}
 
-      {/* Height (h-16 = 64px) matches the spacer at the top of the sidebar */}
-      <nav className="fixed top-0 z-50 h-16 w-full bg-linear-to-r from-[#00205F] via-[#002583] to-[#2F5BC4] shadow-md">
-        <div className="flex h-full items-center justify-between px-3 lg:px-5 lg:pl-3">
+      {/* Height (h-20 = 80px) matches the sidebar offset */}
+      <nav className="fixed top-0 z-50 h-20 w-full bg-[#0B2F86] shadow-md">
+        <div className="flex h-full items-center justify-between px-4 lg:px-6">
           {/* Left: sidebar toggle + logo (the logo is not a link) */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-4">
             <button
               type="button"
               onClick={toggleSidebar}
@@ -155,29 +173,26 @@ const AppHeader = () => {
               aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
               className="rounded-lg border border-transparent bg-transparent p-2 text-white transition hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
             >
-              <FiMenu size={22} />
+              <FiMenu size={28} strokeWidth={2.5} />
             </button>
 
             <div className="flex items-center gap-3">
-              <span className="flex h-12 items-center justify-center rounded-xl bg-[#E5E8EF] p-1.5 shadow-sm">
-                <img
-                  src={logo}
-                  alt="FilSched logo"
-                  className="h-full w-auto select-none object-contain"
-                  draggable={false}
-                />
-              </span>
+              <img
+                src={logo}
+                alt="FilSched logo"
+                className="h-[4.25rem] w-[4.25rem] select-none rounded-2xl object-contain"
+                draggable={false}
+              />
 
-              <span className="select-none text-xl font-extrabold tracking-wide [font-variant-caps:small-caps] sm:text-2xl">
-                <span className="text-white">Fil</span>
-                <span className="text-[#FFB800]">Sched</span>
+              <span className="select-none bg-linear-to-r from-white via-[#F6E7A2] to-[#F5C400] bg-clip-text font-['Barlow_Condensed',ui-sans-serif,sans-serif] text-[2.15rem] font-extrabold uppercase italic leading-none tracking-[0.04em] text-transparent">
+                FilSched
               </span>
             </div>
           </div>
 
           {/* Right: bell + profile menu */}
           <div className="flex items-center gap-3">
-            <div className="relative">
+            <div className="relative" ref={noticesRef}>
               <button
                 type="button"
                 onClick={() => setNoticesOpen((open) => !open)}
@@ -188,7 +203,7 @@ const AppHeader = () => {
                 }
                 className="relative rounded-full p-2 text-white transition hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
               >
-                <FiBell size={20} />
+                <FaBell size={20} />
                 {unreadCount > 0 && (
                   <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#FFB800] px-1 text-[10px] font-bold text-[#002583]">
                     {unreadCount > 99 ? "99+" : unreadCount}
@@ -198,7 +213,9 @@ const AppHeader = () => {
               {noticesOpen && (
                 <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-[#E5E8EF] bg-white text-left shadow-lg">
                   <div className="flex items-center justify-between border-b border-[#E5E8EF] px-4 py-3">
-                    <p className="text-sm font-semibold text-[#002583]">Notifications</p>
+                    <p className="text-sm font-semibold text-[#002583]">
+                      Notifications
+                    </p>
                     {unreadCount > 0 && (
                       <button
                         type="button"
@@ -207,7 +224,10 @@ const AppHeader = () => {
                           void NotificationService.markAllRead().then(() => {
                             setUnreadCount(0);
                             setNotifications((rows) =>
-                              rows.map((row) => ({ ...row, read_at: row.read_at ?? "read" })),
+                              rows.map((row) => ({
+                                ...row,
+                                read_at: row.read_at ?? "read",
+                              })),
                             );
                           });
                         }}
@@ -217,7 +237,9 @@ const AppHeader = () => {
                     )}
                   </div>
                   {notifications.length === 0 ? (
-                    <p className="px-4 py-6 text-sm text-slate-500">No notifications yet.</p>
+                    <p className="px-4 py-6 text-sm text-slate-500">
+                      No notifications yet.
+                    </p>
                   ) : (
                     <ul className="max-h-96 overflow-y-auto">
                       {notifications.map((notice) => (
@@ -229,9 +251,15 @@ const AppHeader = () => {
                               notice.read_at ? "bg-white" : "bg-[#EAF0FD]"
                             }`}
                           >
-                            <p className="text-sm font-semibold text-[#002583]">{notice.title}</p>
-                            <p className="mt-1 text-xs text-slate-600">{notice.body}</p>
-                            <p className="mt-1 text-[11px] text-slate-400">{notice.created_at}</p>
+                            <p className="text-sm font-semibold text-[#002583]">
+                              {notice.title}
+                            </p>
+                            <p className="mt-1 text-xs text-slate-600">
+                              {notice.body}
+                            </p>
+                            <p className="mt-1 text-[11px] text-slate-400">
+                              {notice.created_at}
+                            </p>
                           </button>
                         </li>
                       ))}
@@ -245,13 +273,13 @@ const AppHeader = () => {
               <button
                 type="button"
                 onClick={toggleUserMenu}
-                className="flex rounded-full text-sm ring-2 ring-[#FFB800] shadow-sm focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
+                className="flex rounded-full text-sm focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
                 aria-expanded={isOpen}
                 aria-haspopup="menu"
               >
                 <span className="sr-only">Open user menu</span>
                 <UserAvatar
-                  photoUrl={user?.profile_photo_url}
+                  photoUrl={profilePhotoSrc(user?.profile_photo_url, user?.updated_at)}
                   initials={initials}
                   alt={displayName || "User"}
                 />
@@ -259,7 +287,7 @@ const AppHeader = () => {
 
               <div
                 id="dropdown-user"
-                className={`absolute right-0 top-full z-50 mt-2 w-56 min-w-56 rounded-xl border border-[#E5E8EF] bg-white shadow-lg ${
+                className={`absolute right-0 top-full z-50 mt-2 w-56 min-w-56 rounded-xl border border-[#E5E8EF] bg-white shadow-xl ${
                   isOpen ? "block" : "hidden"
                 }`}
               >
@@ -273,17 +301,17 @@ const AppHeader = () => {
                   >
                     {displayName}
                   </p>
-                  <p className="truncate text-sm text-muted" role="none">
+                  <p className="truncate text-sm text-[#5B6678]" role="none">
                     {user?.email}
                   </p>
                   {roleLabel && (
-                    <p className="mt-1 text-xs text-muted" role="none">
+                    <p className="mt-1 text-xs text-[#5B6678]" role="none">
                       {roleLabel}
                     </p>
                   )}
                 </div>
 
-                <ul className="p-2 text-sm font-medium text-muted" role="none">
+                <ul className="p-2 text-sm font-medium text-[#5B6678]" role="none">
                   <li>
                     <Link
                       to="/profile"

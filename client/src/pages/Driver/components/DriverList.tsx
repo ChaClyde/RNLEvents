@@ -1,13 +1,25 @@
-import { useMemo, useState, type FC } from "react";
-import { UserPlus, Users, Search } from "lucide-react";
-
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHeader,
-  TableRow,
-} from "../../../components/Table";
+  useEffect,
+  useMemo,
+  useState,
+  type FC,
+  type ReactNode,
+} from "react";
+import {
+  Download,
+  Layers,
+  Pencil,
+  RefreshCw,
+  Search,
+  Trash2,
+  UserCheck,
+  UserPlus,
+  UserX,
+  Users,
+} from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
+
 import Spinner from "../../../components/Spinner/Spinner";
 import {
   DRIVER_STATUSES,
@@ -25,9 +37,36 @@ interface DriverListProps {
   onAddDriver: () => void;
   onEditDriver: (driver: DriverColumns) => void;
   onDeleteDriver: (driver: DriverColumns) => void;
+  onRefresh?: () => void;
 }
 
-const COLUMN_COUNT = 5;
+const ITEMS_PER_PAGE = 10;
+
+// Palette shared with the Vehicle List, Venue List and User List
+const GRADIENT =
+  "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
+
+const FIELD =
+  "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
+
+const PAGE_BUTTON =
+  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
+
+const ICON_BUTTON =
+  "inline-flex h-8 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40";
+
+// ==========================================
+// HELPERS
+// ==========================================
+
+const getInitials = (driver: DriverColumns): string =>
+  (driver.driver_name ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word.charAt(0))
+    .join("")
+    .toUpperCase();
 
 const DriverList: FC<DriverListProps> = ({
   drivers,
@@ -35,79 +74,256 @@ const DriverList: FC<DriverListProps> = ({
   onAddDriver,
   onEditDriver,
   onDeleteDriver,
+  onRefresh,
 }) => {
-  const [searchQuery, setSearchQuery] = useState("");
+  // Filters
+  const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | DriverStatus>("all");
 
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // ==========================================
+  // SEARCH AND FILTER
+  // ==========================================
+
   const filteredDrivers = useMemo(() => {
-    const query = searchQuery.toLowerCase().trim();
+    const keyword = searchTerm.toLowerCase().trim();
 
     return drivers.filter((driver) => {
       const matchesSearch =
-        query === "" ||
-        driver.driver_name.toLowerCase().includes(query) ||
-        (driver.contact_number ?? "").toLowerCase().includes(query) ||
-        (driver.email ?? "").toLowerCase().includes(query);
+        keyword === "" ||
+        driver.driver_name.toLowerCase().includes(keyword) ||
+        (driver.contact_number ?? "").toLowerCase().includes(keyword) ||
+        (driver.email ?? "").toLowerCase().includes(keyword);
 
       const matchesStatus =
         statusFilter === "all" || driver.driver_status === statusFilter;
 
       return matchesSearch && matchesStatus;
     });
-  }, [drivers, searchQuery, statusFilter]);
+  }, [drivers, searchTerm, statusFilter]);
+
+  const hasActiveFilters = Boolean(searchTerm || statusFilter !== "all");
+
+  const handleClearFilters = () => {
+    setSearchTerm("");
+    setStatusFilter("all");
+    setCurrentPage(1);
+  };
+
+  // ==========================================
+  // PAGINATION
+  // ==========================================
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredDrivers.length / ITEMS_PER_PAGE),
+  );
+
+  const paginatedDrivers = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+
+    return filteredDrivers.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredDrivers, currentPage]);
+
+  // Reset pagination whenever filters change
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter]);
+
+  // Keep current page valid when the list shrinks (e.g. after a delete)
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  // ==========================================
+  // STATISTICS
+  // ==========================================
+
+  const availableCount = drivers.filter(
+    (driver) => driver.driver_status === "Available",
+  ).length;
+
+  const notAvailableCount = drivers.length - availableCount;
+
+  // ==========================================
+  // EXPORT PDF
+  // ==========================================
+
+  const handleExportPDF = () => {
+    if (filteredDrivers.length === 0) return;
+
+    const doc = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+    });
+
+    doc.setFontSize(16);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(17, 33, 56);
+    doc.text("Driver Management Report", 148.5, 15, {
+      align: "center",
+    });
+
+    doc.setFontSize(9);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(100);
+    doc.text(`Generated on: ${new Date().toLocaleString("en-PH")}`, 14, 23);
+    doc.text(`Total Records: ${filteredDrivers.length}`, 14, 29);
+
+    autoTable(doc, {
+      startY: 35,
+      head: [
+        [
+          "#",
+          "Driver",
+          "Contact Number",
+          "Email",
+          "Status",
+          "Availability Period",
+          "Remarks",
+        ],
+      ],
+      body: filteredDrivers.map((driver, index) => [
+        index + 1,
+        driver.driver_name,
+        driver.contact_number || "-",
+        driver.email || "-",
+        driver.driver_status,
+        getAvailabilityPeriod(driver) || "-",
+        driver.status_remarks || "-",
+      ]),
+      theme: "grid",
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+        overflow: "linebreak",
+        valign: "middle",
+      },
+      headStyles: {
+        fillColor: [46, 90, 153],
+        textColor: [255, 255, 255],
+        fontStyle: "bold",
+        halign: "center",
+      },
+      alternateRowStyles: {
+        fillColor: [245, 248, 255],
+      },
+      columnStyles: {
+        0: { halign: "center", cellWidth: 10 },
+        4: { halign: "center" },
+      },
+      margin: {
+        top: 35,
+        left: 14,
+        right: 14,
+      },
+    });
+
+    doc.save("filsched_driver_list.pdf");
+  };
+
+  // ==========================================
+  // MAIN UI
+  // ==========================================
 
   return (
     <div className="space-y-6">
-      {/* Hero */}
-      <div className="relative overflow-hidden rounded-3xl border border-[#0095D9]/20 bg-white p-8 shadow-sm">
-        <div className="absolute right-0 top-0 h-64 w-64 rounded-full bg-[#0095D9]/15 blur-3xl" />
-        <div className="absolute bottom-0 left-0 h-64 w-64 rounded-full bg-[#003B5C]/10 blur-3xl" />
-
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3">
-            <div className="rounded-2xl bg-linear-to-r from-[#003B5C] to-[#0095D9] p-3">
-              <Users className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-4xl font-bold text-[#003B5C]">
-                Driver Management
-              </h1>
-              <p className="mt-1 text-gray-500">
-                Manage drivers and their availability.
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={onAddDriver}
-            className="flex items-center gap-2 rounded-2xl bg-[#0095D9] px-5 py-3 text-sm font-medium text-white transition-all hover:bg-[#003B5C]"
-          >
-            <UserPlus size={16} />
-            Add Driver
-          </button>
+      {/* BANNER */}
+      <header
+        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{
+          backgroundImage:
+            "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+        }}
+      >
+        <div>
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+            FilSched
+          </p>
+          <h1 className="text-[32px] font-bold leading-[1.15]">
+            Driver Management
+          </h1>
+          <p className="text-lg leading-tight text-white">
+            Manage drivers and their availability.
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={!onRefresh || loading}
+          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+            <RefreshCw
+              size={14}
+              aria-hidden="true"
+              className={loading ? "animate-spin" : ""}
+            />
+          </span>
+          Refresh
+        </button>
+      </header>
+
+      {/* STATISTICS */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Total Drivers"
+          value={drivers.length}
+          icon={<Users size={18} />}
+          edge="var(--stat-1)"
+        />
+        <StatCard
+          label="Available"
+          value={availableCount}
+          icon={<UserCheck size={18} />}
+          edge="var(--stat-7)"
+        />
+        <StatCard
+          label="Not Available"
+          value={notAvailableCount}
+          icon={<UserX size={18} />}
+          edge="var(--stat-6)"
+        />
+        <StatCard
+          label="Filtered Results"
+          value={filteredDrivers.length}
+          icon={<Layers size={18} />}
+          edge="var(--stat-3)"
+        />
       </div>
 
-      {/* Search and Filter */}
-      <div className="flex flex-wrap items-center gap-3 rounded-3xl border border-[#0095D9]/20 bg-white p-4 shadow-sm">
-        <div className="flex min-w-60 flex-1 items-center gap-3">
-          <Search size={18} className="text-gray-400" />
+      {/* FILTERS */}
+      <section className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+        <div className="relative min-w-[240px] flex-1 basis-64">
+          <Search
+            size={18}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A97B8]"
+            aria-hidden="true"
+          />
+
           <input
             type="text"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
             placeholder="Search name, contact or email..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-transparent text-gray-900 outline-none"
+            aria-label="Search drivers"
+            className={`w-full pl-11 ${FIELD}`}
           />
         </div>
 
         <select
           value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "all" | DriverStatus)
+          onChange={(event) =>
+            setStatusFilter(event.target.value as "all" | DriverStatus)
           }
-          className="rounded-2xl border border-[#0095D9]/20 bg-white px-4 py-3 text-sm text-gray-700 outline-none focus:border-[#0095D9]"
+          aria-label="Filter by status"
+          className={`${FIELD} min-w-0`}
         >
           <option value="all">All Status</option>
           {DRIVER_STATUSES.map((status) => (
@@ -116,126 +332,237 @@ const DriverList: FC<DriverListProps> = ({
             </option>
           ))}
         </select>
-      </div>
 
-      {/* Table */}
-      <div className="overflow-hidden rounded-3xl border border-[#0095D9]/20 bg-white shadow-sm">
-        <div className="max-w-full overflow-x-auto">
-          <Table>
-            <TableHeader className="sticky top-0 border-b border-[#003B5C] bg-linear-to-r from-[#003B5C] to-[#0095D9] text-xs text-white">
-              <TableRow>
-                <TableCell isHeader className="px-5 py-3 text-center">
-                  NO.
-                </TableCell>
-                <TableCell isHeader className="px-5 py-3 text-start">
-                  DRIVER
-                </TableCell>
-                <TableCell isHeader className="px-5 py-3 text-start">
-                  CONTACT
-                </TableCell>
-                <TableCell isHeader className="px-5 py-3 text-start">
-                  AVAILABILITY
-                </TableCell>
-                <TableCell isHeader className="px-5 py-3 text-start">
-                  ACTIONS
-                </TableCell>
-              </TableRow>
-            </TableHeader>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={handleClearFilters}
+            className="text-sm font-semibold text-[#5B6678] underline transition hover:text-[#2E5A99]"
+          >
+            Clear Filters
+          </button>
+        )}
 
-            <TableBody className="divide-y divide-[#0095D9]/10 text-sm text-gray-700">
-              {loading ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={COLUMN_COUNT}
-                    className="px-4 py-10 text-center"
-                  >
-                    <Spinner size="md" />
-                  </TableCell>
-                </TableRow>
-              ) : filteredDrivers.length === 0 ? (
-                <TableRow>
-                  <TableCell
-                    colSpan={COLUMN_COUNT}
-                    className="px-4 py-12 text-center text-gray-400"
-                  >
-                    No drivers found.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                filteredDrivers.map((driver, index) => {
-                  const period = getAvailabilityPeriod(driver);
+        <div className="ml-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            disabled={filteredDrivers.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" />
+            Export PDF
+          </button>
 
-                  return (
-                    <TableRow
-                      key={driver.driver_id}
-                      className="transition-colors hover:bg-[#0095D9]/5"
-                    >
-                      <TableCell className="px-4 py-3 text-center">
-                        {index + 1}
-                      </TableCell>
-
-                      <TableCell className="px-4 py-3">
-                        <p className="font-medium text-gray-900">
-                          {driver.driver_name}
-                        </p>
-                      </TableCell>
-
-                      <TableCell className="px-4 py-3 text-gray-500">
-                        <p>{driver.contact_number || "—"}</p>
-                        {driver.email && (
-                          <p className="text-xs text-gray-400">
-                            {driver.email}
-                          </p>
-                        )}
-                      </TableCell>
-
-                      <TableCell className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-medium ${getDriverStatusStyle(
-                            driver.driver_status,
-                          )}`}
-                        >
-                          {driver.driver_status}
-                        </span>
-
-                        {period && (
-                          <p className="mt-1 text-xs text-gray-500">{period}</p>
-                        )}
-
-                        {driver.status_remarks && (
-                          <p className="mt-0.5 text-xs text-gray-400">
-                            {driver.status_remarks}
-                          </p>
-                        )}
-                      </TableCell>
-
-                      <TableCell className="px-4 py-3">
-                        <div className="flex gap-3">
-                          <button
-                            type="button"
-                            onClick={() => onEditDriver(driver)}
-                            className="rounded-lg border border-[#0095D9]/30 bg-[#0095D9]/10 px-3 py-1.5 text-sm font-medium text-[#0095D9] hover:bg-[#0095D9]/20"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDeleteDriver(driver)}
-                            className="rounded-lg border border-red-200 bg-red-50 px-3 py-1.5 text-sm font-medium text-red-600 hover:bg-red-100"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })
-              )}
-            </TableBody>
-          </Table>
+          <button
+            type="button"
+            onClick={onAddDriver}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
+          >
+            <UserPlus size={16} aria-hidden="true" />
+            Add Driver
+          </button>
         </div>
-      </div>
+      </section>
+
+      {/* DRIVER TABLE */}
+      <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+        {loading ? (
+          <div className="flex min-h-[300px] items-center justify-center">
+            <Spinner />
+          </div>
+        ) : filteredDrivers.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <Users size={36} className="mx-auto mb-3 text-[#8A97B8]" />
+
+            <h3 className="font-semibold text-[#112138]">No drivers found</h3>
+
+            <p className="mt-1 text-sm text-[#5B6678]">
+              {hasActiveFilters
+                ? "Try adjusting your search or filters."
+                : "Start by adding your first driver."}
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[800px] text-left text-sm">
+                <thead style={{ backgroundImage: GRADIENT }}>
+                  <tr className="text-xs font-bold uppercase tracking-wide text-white">
+                    <th className="px-5 py-4 text-center">No.</th>
+                    <th className="px-5 py-4">Driver</th>
+                    <th className="px-5 py-4">Contact</th>
+                    <th className="px-5 py-4">Availability</th>
+                    <th className="px-5 py-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-[#E5E8EF]">
+                  {paginatedDrivers.map((driver, index) => {
+                    const period = getAvailabilityPeriod(driver);
+
+                    return (
+                      <tr
+                        key={driver.driver_id}
+                        className="transition hover:bg-[#F5F8FF]"
+                      >
+                        {/* NUMBER */}
+                        <td className="px-5 py-5 text-center tabular-nums text-[#5B6678]">
+                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                        </td>
+
+                        {/* DRIVER (avatar + name) */}
+                        <td className="max-w-[260px] px-5 py-5">
+                          <div className="flex items-center gap-3">
+                            <div
+                              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white"
+                              style={{ backgroundImage: GRADIENT }}
+                            >
+                              {getInitials(driver)}
+                            </div>
+
+                            <div className="font-bold text-[#112138]">
+                              {driver.driver_name}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* CONTACT */}
+                        <td className="px-5 py-5 text-[#5B6678]">
+                          <p>{driver.contact_number || "—"}</p>
+                          {driver.email && (
+                            <p className="mt-0.5 text-xs text-[#8A97B8]">
+                              {driver.email}
+                            </p>
+                          )}
+                        </td>
+
+                        {/* AVAILABILITY */}
+                        <td className="max-w-[260px] px-5 py-5">
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2.5 py-1 text-xs font-semibold ${getDriverStatusStyle(
+                              driver.driver_status,
+                            )}`}
+                          >
+                            {driver.driver_status}
+                          </span>
+
+                          {period && (
+                            <p className="mt-1.5 text-xs text-[#5B6678]">
+                              {period}
+                            </p>
+                          )}
+
+                          {driver.status_remarks && (
+                            <p
+                              title={driver.status_remarks}
+                              className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[#8A97B8]"
+                            >
+                              {driver.status_remarks}
+                            </p>
+                          )}
+                        </td>
+
+                        {/* ACTIONS */}
+                        <td className="px-5 py-5">
+                          <div className="flex items-center justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => onEditDriver(driver)}
+                              aria-label={`Edit ${driver.driver_name}`}
+                              title="Edit"
+                              className={`${ICON_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
+                            >
+                              <Pencil size={14} />
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => onDeleteDriver(driver)}
+                              aria-label={`Delete ${driver.driver_name}`}
+                              title="Delete"
+                              className={`${ICON_BUTTON} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* PAGINATION */}
+            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-sm text-[#5B6678]">
+                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
+                {Math.min(currentPage * ITEMS_PER_PAGE, filteredDrivers.length)}{" "}
+                of {filteredDrivers.length} drivers
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Previous
+                </button>
+
+                <span className="text-sm text-[#5B6678]">
+                  Page {currentPage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </section>
     </div>
+  );
+};
+
+// ==========================================
+// STAT CARD COMPONENT
+// ==========================================
+
+interface StatCardProps {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  edge: string; // left edge color
+}
+
+const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
+  return (
+    <article
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge }}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
+          {label}
+        </p>
+        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
+          {value.toLocaleString()}
+        </p>
+      </div>
+
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+        {icon}
+      </span>
+    </article>
   );
 };
 

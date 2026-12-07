@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  FiTrash2,
   FiShield,
   FiBriefcase,
   FiUsers,
@@ -17,6 +16,8 @@ import UserTrash from "./sections/UserTrash";
 import VenueTrash from "./sections/VenueTrash";
 import EventBookingTrash from "./sections/EventBookingTrash";
 import VehicleBookingTrash from "./sections/VehicleBookingTrash";
+import VehicleTrash from "./sections/VehicleTrash";
+import DriverTrash from "./sections/DriverTrash";
 
 type TrashCategory =
   | "roles"
@@ -63,25 +64,10 @@ const TrashBinMainPage = () => {
         return <VehicleBookingTrash />;
 
       case "vehicles":
+        return <VehicleTrash />;
+
       case "drivers":
-        return (
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-10 text-center">
-            <FiTrash2 className="mx-auto mb-3 text-4xl text-gray-400" />
-
-            <h3 className="font-semibold text-gray-800 dark:text-gray-100">
-              {
-                categories.find((category) => category.id === activeCategory)
-                  ?.label
-              }{" "}
-              Trash
-            </h3>
-
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              This section will be available once its trash functionality is
-              implemented.
-            </p>
-          </div>
-        );
+        return <DriverTrash />;
 
       default:
         return null;
@@ -91,24 +77,21 @@ const TrashBinMainPage = () => {
   return (
     <div className="space-y-6 p-4 sm:p-6">
       {/* Page Header */}
-      <div className="flex items-start gap-3">
-        <div className="rounded-xl bg-[#003B5C] p-3 text-white">
-          <FiTrash2 size={24} />
-        </div>
-
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-            Trash Bin
-          </h1>
-
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Manage, restore, or permanently delete records from your system.
-          </p>
-        </div>
-      </div>
+      <header
+        className="rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+        style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+      >
+        <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+          FilSched
+        </p>
+        <h1 className="mt-1 text-[32px] font-bold leading-[1.15]">Trash Bin</h1>
+        <p className="mt-1 text-lg leading-tight text-white">
+          Restore a record or remove it permanently.
+        </p>
+      </header>
 
       {/* Category Tabs */}
-      <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-3">
+      <div className="rounded-2xl bg-white p-3 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
         <div className="flex gap-2 overflow-x-auto pb-1">
           {categories.map((category) => {
             const isActive = activeCategory === category.id;
@@ -123,8 +106,8 @@ const TrashBinMainPage = () => {
                   text-sm font-medium transition-all duration-200
                   ${
                     isActive
-                      ? "bg-[#003B5C] text-white shadow-md"
-                      : "bg-gray-100 text-gray-600 hover:bg-[#0095D9]/10 hover:text-[#00679E] dark:bg-gray-800 dark:text-gray-300 dark:hover:bg-gray-700"
+                      ? "bg-[#002583] text-white shadow-md"
+                      : "bg-[#F1F4FA] text-[#1B3A80] hover:bg-[#E3EBFF]"
                   }
                 `}
               >

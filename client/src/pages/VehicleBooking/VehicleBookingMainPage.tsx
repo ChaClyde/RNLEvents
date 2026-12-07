@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from "react";
-import { FiAlertCircle, FiPlus, FiRefreshCw, FiTruck } from "react-icons/fi";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { FiRefreshCw } from "react-icons/fi";
 import { toast } from "sonner";
 
 import type {
@@ -19,6 +20,7 @@ import {
 import VehicleBookingService from "../../services/VehicleBookingService";
 import OfficeService from "../../services/OfficeService";
 
+import { useAuth } from "../../contexts/AuthContext";
 import { usePermissions } from "../../hooks/usePermissions";
 import { ApprovalPipeline, Permission } from "../../permissions/constants";
 
@@ -26,11 +28,13 @@ import VehicleBookingAdd from "./components/VehicleBookingAdd";
 import VehicleBookingEdit from "./components/VehicleBookingEdit";
 import VehicleBookingView from "./components/VehicleBookingView";
 import VehicleBookingList from "./components/VehicleBookingList";
+import VehicleBookingDelete from "./components/VehicleBookingDelete";
 
 type PageMode = "list" | "add" | "edit" | "view";
 
 const VehicleBookingMainPage: React.FC = () => {
-  const { can } = usePermissions();
+  const { can, hasEmergencyBypass } = usePermissions();
+  const { user } = useAuth();
 
   // =====================================================
   // STATES
@@ -41,6 +45,8 @@ const VehicleBookingMainPage: React.FC = () => {
     null,
   );
   const [pageMode, setPageMode] = useState<PageMode>("list");
+  const [searchParams] = useSearchParams();
+  const openedFromLog = useRef(false);
 
   const [loading, setLoading] = useState(false);
   const [isActing, setIsActing] = useState(false);
@@ -54,7 +60,8 @@ const VehicleBookingMainPage: React.FC = () => {
   // The server decides in the end. These only show or hide buttons.
   // =====================================================
 
-  const canCreate = can(Permission.VEHICLE_BOOKINGS_CREATE);
+  const canCreate =
+    can(Permission.VEHICLE_BOOKINGS_CREATE) || hasEmergencyBypass;
   const canEdit = can(Permission.VEHICLE_BOOKINGS_EDIT);
   const canDelete = can(Permission.VEHICLE_BOOKINGS_DELETE);
 
@@ -161,6 +168,15 @@ const VehicleBookingMainPage: React.FC = () => {
     setSelectedBooking(null);
   };
 
+  useEffect(() => {
+    const id = Number(searchParams.get("booking"));
+    if (!id || openedFromLog.current) return;
+    const match = bookings.find((booking) => booking.vehicle_booking_id === id);
+    if (!match) return;
+    openedFromLog.current = true;
+    void handleView(match);
+  }, [bookings, searchParams]);
+
   const handleView = async (booking: VehicleBooking) => {
     try {
       setLoading(true);
@@ -178,14 +194,31 @@ const VehicleBookingMainPage: React.FC = () => {
     }
   };
 
-  const handleEdit = (booking: VehicleBooking) => {
+  const handleEdit = async (booking: VehicleBooking) => {
     if (!isRequesterEditable(booking)) {
       toast.error("This booking can no longer be edited.");
       return;
     }
 
-    setSelectedBooking(booking);
-    setPageMode("edit");
+    try {
+      setLoading(true);
+      const response = await VehicleBookingService.getById(
+        booking.vehicle_booking_id,
+      );
+      const full = response.data;
+
+      if (!isRequesterEditable(full)) {
+        toast.error("This booking can no longer be edited.");
+        return;
+      }
+
+      setSelectedBooking(full);
+      setPageMode("edit");
+    } catch (error: unknown) {
+      toast.error(getVehicleBookingErrorMessage(error));
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSaved = async () => {
@@ -199,29 +232,9 @@ const VehicleBookingMainPage: React.FC = () => {
   // DELETE
   // =====================================================
 
-  const handleDelete = async (booking: VehicleBooking) => {
-    const confirmed = window.confirm(
-      `Move vehicle booking #${booking.vehicle_booking_id} to Trash Bin?`,
-    );
-
-    if (!confirmed) return;
-
-    try {
-      setIsActing(true);
-
-      const response = await VehicleBookingService.delete(
-        booking.vehicle_booking_id,
-      );
-
-      toast.success(response.message || "Booking moved to Trash Bin.");
-
-      await loadBookings();
-    } catch (error: unknown) {
-      toast.error(getVehicleBookingErrorMessage(error));
-    } finally {
-      setIsActing(false);
-    }
-  };
+  const [deleteBooking, setDeleteBooking] = useState<VehicleBooking | null>(
+    null,
+  );
 
   // =====================================================
   // APPROVE / REJECT / CANCEL / ASSIGN
@@ -248,6 +261,44 @@ const VehicleBookingMainPage: React.FC = () => {
       toast.success(response.message || "Booking approved.");
       setSelectedBooking(response.data);
 
+      await loadBookings();
+    } catch (error: unknown) {
+      toast.error(getVehicleBookingErrorMessage(error));
+    } finally {
+      setIsActing(false);
+    }
+  };
+
+  const handleReturn = async (reason: string) => {
+    if (!selectedBooking) return;
+
+    try {
+      setIsActing(true);
+      const response = await VehicleBookingService.updateStatus(
+        selectedBooking.vehicle_booking_id,
+        { status: "returned", approval_remarks: reason.trim() },
+      );
+      toast.success(response.message || "Booking returned.");
+      setSelectedBooking(response.data);
+      await loadBookings();
+    } catch (error: unknown) {
+      toast.error(getVehicleBookingErrorMessage(error));
+    } finally {
+      setIsActing(false);
+    }
+  };
+
+  const handleResend = async () => {
+    if (!selectedBooking) return;
+
+    try {
+      setIsActing(true);
+      const response = await VehicleBookingService.updateStatus(
+        selectedBooking.vehicle_booking_id,
+        { status: "resubmitted" },
+      );
+      toast.success(response.message || "Booking sent back for approval.");
+      setSelectedBooking(response.data);
       await loadBookings();
     } catch (error: unknown) {
       toast.error(getVehicleBookingErrorMessage(error));
@@ -349,27 +400,30 @@ const VehicleBookingMainPage: React.FC = () => {
   // =====================================================
 
   const officeHeadBookings = bookings.filter(
-    (booking) => booking.approval_stage === "office_head",
+    (booking) =>
+      booking.approval_stage === "office_head" ||
+      (booking.emergency_bypass &&
+        booking.requested_by_user_id === user?.user_id),
   );
 
   return (
     <>
-      <div className="min-h-screen bg-gray-50 p-4 text-gray-800 transition-colors dark:bg-[#101820] dark:text-gray-100 sm:p-6">
+      <div className="min-h-screen bg-transparent p-4 text-gray-800 transition-colors sm:p-6">
         <div className="mx-auto max-w-[1600px] space-y-6">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-            <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#003B5C] text-white dark:bg-[#00679E]">
-                <FiTruck size={23} />
-              </div>
-
-              <div>
-                <h1 className="text-2xl font-bold text-[#003B5C] dark:text-white sm:text-3xl">
-                  Vehicle Booking
-                </h1>
-                <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                  Requests stay here until the Unit Head approves them. After that they move to Vehicle Approvals.
-                </p>
-              </div>
+          <header
+            className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+            style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+          >
+            <div>
+              <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+              <h1 className="text-[32px] font-bold leading-[1.15]">Vehicle Booking</h1>
+              <p className="text-lg leading-tight text-white">
+                {hasEmergencyBypass
+                  ? "Ordinary requests stay here until the Unit Head approves them. An emergency booking is saved here and goes straight to Admin Approvals."
+                  : "Requests stay here until the Unit Head approves them. After that they move to Vehicle Approvals."}
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -377,60 +431,15 @@ const VehicleBookingMainPage: React.FC = () => {
                 type="button"
                 onClick={() => void loadBookings()}
                 disabled={loading || isActing}
-                className="flex items-center justify-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:bg-[#17232E] dark:text-gray-200 dark:hover:bg-[#223443]"
+                className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] disabled:opacity-70"
               >
-                <FiRefreshCw className={loading ? "animate-spin" : ""} size={16} />
+                <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+                  <FiRefreshCw className={loading ? "animate-spin" : ""} size={14} />
+                </span>
                 Refresh
               </button>
-
-              {canCreate && (
-                <button
-                  type="button"
-                  onClick={() => setPageMode("add")}
-                  className="flex items-center justify-center gap-2 rounded-lg bg-[#00679E] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#003B5C]"
-                >
-                  <FiPlus size={18} />
-                  New Vehicle Booking
-                </button>
-              )}
             </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-[#17232E]">
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                Waiting for Unit Head
-              </p>
-              <div className="mt-2 flex items-center justify-between">
-                <h2 className="text-3xl font-bold text-[#003B5C] dark:text-white">
-                  {officeHeadBookings.length}
-                </h2>
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-blue-50 text-[#00679E] dark:bg-blue-950/40 dark:text-blue-300">
-                  <FiTruck size={21} />
-                </div>
-              </div>
-              <p className="mt-2 text-xs text-gray-400">
-                These requests have not left Booking Management
-              </p>
-            </div>
-
-            <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-[#17232E]">
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400">
-                Pending Unit Head review
-              </p>
-              <div className="mt-2 flex items-center justify-between">
-                <h2 className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-                  {officeHeadBookings.filter((booking) => booking.status === "pending").length}
-                </h2>
-                <div className="flex h-11 w-11 items-center justify-center rounded-lg bg-amber-50 text-amber-600 dark:bg-amber-950/30 dark:text-amber-400">
-                  <FiAlertCircle size={21} />
-                </div>
-              </div>
-              <p className="mt-2 text-xs text-gray-400">
-                {officeHeadBookings.filter((booking) => canApproveBooking(booking)).length} in your Unit Head queue
-              </p>
-            </div>
-          </div>
+          </header>
 
           <VehicleBookingList
             bookings={officeHeadBookings}
@@ -439,10 +448,22 @@ const VehicleBookingMainPage: React.FC = () => {
             canDelete={canDelete && !isActing}
             onView={handleView}
             onEdit={handleEdit}
-            onDelete={handleDelete}
+            onDelete={setDeleteBooking}
+            onAdd={canCreate ? () => setPageMode("add") : undefined}
+            addLabel={hasEmergencyBypass ? "Emergency Booking" : "Add Booking"}
           />
         </div>
       </div>
+
+      <VehicleBookingDelete
+        isOpen={deleteBooking !== null}
+        booking={deleteBooking}
+        onClose={() => setDeleteBooking(null)}
+        onDeleted={(message) => {
+          toast.success(message);
+          void loadBookings();
+        }}
+      />
 
       {pageMode === "add" && (
         <VehicleBookingAdd
@@ -452,6 +473,7 @@ const VehicleBookingMainPage: React.FC = () => {
           drivers={drivers}
           onClose={handleCloseModal}
           onSuccess={handleSaved}
+          emergency={hasEmergencyBypass}
         />
       )}
 
@@ -475,11 +497,17 @@ const VehicleBookingMainPage: React.FC = () => {
           drivers={drivers}
           canApprove={canApproveSelected}
           canCancel={canCancelSelected}
+          canResend={
+            selectedBooking.status === "returned" &&
+            selectedBooking.requested_by_user_id === user?.user_id
+          }
           canAssign={canAssignSelected}
           isActing={isActing}
           onClose={handleCloseModal}
           onApprove={handleApprove}
           onReject={handleReject}
+          onReturn={handleReturn}
+          onResend={handleResend}
           onCancelBooking={handleCancelBooking}
           onAssign={handleAssign}
         />

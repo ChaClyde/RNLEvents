@@ -1,13 +1,21 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { toast } from "sonner";
 import {
-  ArrowLeft,
-  Save,
-  ChevronDown,
-  Check,
-  Search,
+  AlertCircle,
+  CalendarDays,
   Car,
+  Check,
+  ChevronDown,
+  Eye,
+  FileText,
+  Loader2,
+  MapPin,
+  Save,
+  Search,
+  Trash2,
+  Upload,
   UserRound,
+  Users,
   X,
 } from "lucide-react";
 
@@ -24,34 +32,80 @@ import {
   formatTime,
   getToday,
   initialVehicleBookingForm,
+  OUTSIDE_ROXAS_VEHICLE_ERROR,
+  outsideRoxasDestination,
   validateVehicleBookingForm,
+  vehicleAllowedOutsideRoxas,
   vehicleChargeEstimate,
   vehicleDestinations,
   vehicleSeatingNote,
   type VehicleBookingFieldErrors,
 } from "../../../interfaces/VehicleBookingHelpers";
-import { earliestBookingDate } from "../../../interfaces/EventBookingSchedule";
+import { HISTORY_START } from "../../../interfaces/EventBookingSchedule";
 import { useAuth } from "../../../contexts/AuthContext";
 
-import AvailabilityService from "../../../services/AvailabilityService";
+import AvailabilityService, {
+  type AvailabilityResponse,
+} from "../../../services/AvailabilityService";
+import VehicleBookingService from "../../../services/VehicleBookingService";
 import OptionImage from "./OptionImage";
 import ResourceCalendarModal from "./ResourceCalendarModal";
 
+const bookingStatusLabel = (status?: string | null) => {
+  if (status === "pending") return "Pending";
+  if (status === "approved") return "Approved";
+  if (status === "returned") return "Returned";
+  return status ? status.charAt(0).toUpperCase() + status.slice(1) : "Booked";
+};
+
+const describeTripConflict = (
+  row: AvailabilityResponse["conflicts"][number],
+) => {
+  const when = [
+    row.travel_date ? formatDate(row.travel_date) : null,
+    formatTime(row.departure_time),
+    "to",
+    row.expected_return_date ? formatDate(row.expected_return_date) : null,
+    formatTime(row.expected_return_time),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return `${bookingStatusLabel(row.status)} · ${row.destination || row.purpose || "Another trip"} · ${when}`;
+};
+
 // ============================================================
-// STYLES
+// STYLES (same palette as the Event Booking form)
 // ============================================================
 
-const inputClass =
-  "w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-gray-800 outline-none transition focus:border-[#00679E] focus:ring-2 focus:ring-[#00679E]/10 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100";
+const GRADIENT =
+  "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
 
-const labelClass =
-  "mb-2 block text-sm font-medium text-gray-700 dark:text-gray-300";
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
 
-const sectionClass =
-  "rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-900";
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
 
-const dropdownClass =
-  "absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white p-2 shadow-xl dark:border-gray-700 dark:bg-[#17212b]";
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DANGER =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-2 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF] disabled:opacity-50";
+
+const NOTICE_BOX =
+  "rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] p-4 text-sm text-[#7A5600]";
+
+const ALERT_BOX =
+  "rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]";
+
+const DROPDOWN =
+  "absolute left-0 right-0 top-full z-30 mt-2 max-h-72 overflow-y-auto rounded-2xl border border-[#C9D6EE] bg-white p-2 shadow-xl";
 
 const getStatus = (status?: string) => {
   const value = (status || "available").toLowerCase();
@@ -59,29 +113,27 @@ const getStatus = (status?: string) => {
   if (value === "unavailable" || value.includes("leave")) {
     return {
       label: status || "Unavailable",
-      className: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
+      className: "bg-[#FEE2E2] text-[#B91C1C]",
     };
   }
 
   if (value === "available" || value === "active") {
     return {
       label: "Available",
-      className:
-        "bg-green-50 text-green-700 dark:bg-green-500/10 dark:text-green-400",
+      className: "bg-[#DCFCE7] text-[#15803D]",
     };
   }
 
   if (value.includes("maintenance")) {
     return {
       label: "Under Maintenance",
-      className:
-        "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
+      className: "bg-[#FFF1C2] text-[#7A5600]",
     };
   }
 
   return {
     label: status || "Unavailable",
-    className: "bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-400",
+    className: "bg-[#FEE2E2] text-[#B91C1C]",
   };
 };
 
@@ -89,34 +141,52 @@ const getStatus = (status?: string) => {
 // SMALL LAYOUT HELPERS
 // ============================================================
 
-const Section: React.FC<{
+// Card heading with an icon, same pattern as the Event Booking form
+const SectionTitle: FC<{ icon: ReactNode; title: string }> = ({
+  icon,
+  title,
+}) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
+
+// Inline validation message
+const ErrorMessage = ({ message }: { message?: string }) => {
+  if (!message) return null;
+
+  return (
+    <p className="mt-1 flex items-center gap-1 text-xs text-[#B91C1C]">
+      <AlertCircle size={13} />
+      {message}
+    </p>
+  );
+};
+
+const Section: FC<{
   title: string;
   description: string;
-  children: React.ReactNode;
-}> = ({ title, description, children }) => (
-  <section className={sectionClass}>
-    <div className="mb-6">
-      <h3 className="text-lg font-semibold text-[#003B5C] dark:text-white">
-        {title}
-      </h3>
-      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-        {description}
-      </p>
-    </div>
+  icon: ReactNode;
+  children: ReactNode;
+}> = ({ title, description, icon, children }) => (
+  <section className={CARD}>
+    <SectionTitle icon={icon} title={title} />
+    <p className="-mt-2 mb-4 text-sm text-[#5B6678]">{description}</p>
     {children}
   </section>
 );
 
-const Field: React.FC<{
+const Field: FC<{
   label: string;
   error?: string;
   field?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }> = ({ label, error, field, children }) => (
   <div data-field={field}>
-    <label className={labelClass}>{label}</label>
+    <label className={LABEL}>{label}</label>
     {children}
-    {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+    <ErrorMessage message={error} />
   </div>
 );
 
@@ -214,7 +284,13 @@ const letterProblem = (file: File | null, required: boolean) => {
   return undefined;
 };
 
-const TimeOfDay: React.FC<{
+const formatFileSize = (bytes: number) => {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const TimeOfDay: FC<{
   value: string;
   disabled?: boolean;
   onChange: (value: string) => void;
@@ -222,7 +298,8 @@ const TimeOfDay: React.FC<{
   const [hourPart, minutePart] = value ? value.split(":") : ["", ""];
   const hour24 = hourPart === "" ? null : Number(hourPart);
   const period = hour24 === null ? "AM" : hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 === null ? "" : String(hour24 % 12 === 0 ? 12 : hour24 % 12);
+  const hour12 =
+    hour24 === null ? "" : String(hour24 % 12 === 0 ? 12 : hour24 % 12);
 
   const commit = (nextHour: string, nextMinute: string, nextPeriod: string) => {
     if (!nextHour || nextMinute === "") {
@@ -237,36 +314,44 @@ const TimeOfDay: React.FC<{
   return (
     <div className="grid grid-cols-[1fr_1fr_5.5rem] gap-2">
       <select
-        className={inputClass}
+        className={INPUT}
         value={hour12}
         disabled={disabled}
-        onChange={(event) => commit(event.target.value, minutePart || "00", period)}
+        onChange={(event) =>
+          commit(event.target.value, minutePart || "00", period)
+        }
       >
         <option value="">Hour</option>
-        {Array.from({ length: 12 }, (_, index) => String(index + 1)).map((hour) => (
-          <option key={hour} value={hour}>
-            {hour}
-          </option>
-        ))}
+        {Array.from({ length: 12 }, (_, index) => String(index + 1)).map(
+          (hour) => (
+            <option key={hour} value={hour}>
+              {hour}
+            </option>
+          ),
+        )}
       </select>
       <select
-        className={inputClass}
+        className={INPUT}
         value={minutePart}
         disabled={disabled}
         onChange={(event) => commit(hour12 || "12", event.target.value, period)}
       >
         <option value="">Minute</option>
-        {Array.from({ length: 60 }, (_, index) => String(index).padStart(2, "0")).map((minute) => (
+        {Array.from({ length: 60 }, (_, index) =>
+          String(index).padStart(2, "0"),
+        ).map((minute) => (
           <option key={minute} value={minute}>
             {minute}
           </option>
         ))}
       </select>
       <select
-        className={inputClass}
+        className={INPUT}
         value={period}
         disabled={disabled || !value}
-        onChange={(event) => commit(hour12 || "12", minutePart || "00", event.target.value)}
+        onChange={(event) =>
+          commit(hour12 || "12", minutePart || "00", event.target.value)
+        }
       >
         <option value="AM">AM</option>
         <option value="PM">PM</option>
@@ -301,7 +386,7 @@ interface ResourcePickerProps {
   error?: string;
 }
 
-const ResourcePicker: React.FC<ResourcePickerProps> = ({
+const ResourcePicker: FC<ResourcePickerProps> = ({
   label,
   placeholder,
   searchPlaceholder,
@@ -338,21 +423,21 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
 
   return (
     <div className="relative">
-      <label className={labelClass}>{label}</label>
+      <label className={LABEL}>{label}</label>
 
       <button
         type="button"
         disabled={disabled}
         onClick={() => setOpen((previous) => !previous)}
-        className={`${inputClass} flex items-center justify-between gap-3 text-left ${
-          error ? "border-red-400" : ""
+        className={`${INPUT} flex items-center justify-between gap-3 text-left ${
+          error ? "border-[#B91C1C]" : ""
         }`}
       >
         <span className="flex min-w-0 items-center gap-3">
           {selected ? (
             selected.renderThumb("sm")
           ) : (
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#00679E] dark:bg-blue-500/10">
+            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-[#E3EBFF] text-[#2E5A99]">
               {icon}
             </span>
           )}
@@ -361,13 +446,13 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
             <span className="block truncate font-medium">
               {selected ? selected.title : placeholder}
             </span>
-            <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+            <span className="block truncate text-xs text-[#8A97B8]">
               {selected ? selected.lines[0] : `${items.length} in the list`}
             </span>
           </span>
         </span>
 
-        <ChevronDown size={18} className="shrink-0 text-gray-400" />
+        <ChevronDown size={18} className="shrink-0 text-[#8A97B8]" />
       </button>
 
       {open && (
@@ -379,19 +464,19 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
             onClick={close}
           />
 
-          <div className={dropdownClass}>
-            <div className="sticky top-0 mb-2 bg-white pb-2 dark:bg-[#17212b]">
+          <div className={DROPDOWN}>
+            <div className="sticky top-0 mb-2 bg-white pb-2">
               <div className="relative">
                 <Search
                   size={16}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
+                  className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8A97B8]"
                 />
                 <input
                   autoFocus
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={searchPlaceholder}
-                  className={`${inputClass} py-2 pl-9`}
+                  className={`${INPUT} py-2 pl-9`}
                 />
               </div>
             </div>
@@ -399,7 +484,7 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
             <button
               type="button"
               onClick={() => choose(null)}
-              className="mb-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm text-gray-500 hover:bg-gray-50 dark:hover:bg-gray-800"
+              className="mb-1 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm text-[#5B6678] hover:bg-[#F5F8FF]"
             >
               <X size={16} />
               {noneLabel}
@@ -413,21 +498,21 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
                   type="button"
                   key={item.id}
                   onClick={() => choose(item.id)}
-                  className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition hover:bg-gray-50 dark:hover:bg-gray-800 ${
-                    isSelected ? "bg-blue-50 dark:bg-blue-500/10" : ""
+                  className={`flex w-full items-center gap-3 rounded-xl p-3 text-left transition hover:bg-[#F5F8FF] ${
+                    isSelected ? "bg-[#E3EBFF]" : ""
                   }`}
                 >
                   {item.renderThumb("lg")}
 
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold text-gray-800 dark:text-gray-100">
+                    <span className="block truncate text-sm font-semibold text-[#112138]">
                       {item.title}
                     </span>
 
                     {item.lines.map((line, index) => (
                       <span
                         key={index}
-                        className="block truncate text-xs text-gray-500 dark:text-gray-400"
+                        className="block truncate text-xs text-[#5B6678]"
                       >
                         {line}
                       </span>
@@ -441,14 +526,14 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
                   </span>
 
                   {isSelected && (
-                    <Check size={18} className="shrink-0 text-[#00679E]" />
+                    <Check size={18} className="shrink-0 text-[#2E5A99]" />
                   )}
                 </button>
               );
             })}
 
             {filtered.length === 0 && (
-              <p className="px-3 py-5 text-center text-sm text-gray-500">
+              <p className="px-3 py-5 text-center text-sm text-[#5B6678]">
                 No matches found.
               </p>
             )}
@@ -456,7 +541,7 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
         </>
       )}
 
-      {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
+      <ErrorMessage message={error} />
     </div>
   );
 };
@@ -466,6 +551,9 @@ const ResourcePicker: React.FC<ResourcePickerProps> = ({
 // ============================================================
 
 interface VehicleBookingFormProps {
+  title?: string;
+  subtitle?: string;
+  notice?: { title: string; text: string };
   initialData?: VehicleBookingFormData;
   offices?: VehicleBookingOffice[];
   vehicles?: VehicleBookingVehicle[];
@@ -474,16 +562,30 @@ interface VehicleBookingFormProps {
   serverErrors?: VehicleBookingFieldErrors;
   loading?: boolean;
   submitLabel?: string;
+  submittingLabel?: string;
   requireLetter?: boolean;
   bookingId?: number;
+  existingLetter?: {
+    attachment_id: number;
+    original_filename: string;
+    mime_type?: string;
+    file_size?: number;
+  } | null;
   onSubmit: (
     data: VehicleBookingFormData,
     letter: File | null,
+    letterChange?: { removeExisting: boolean },
   ) => Promise<void> | void;
   onCancel: () => void;
 }
 
-const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
+const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
+  title = "Add Vehicle Booking",
+  subtitle = "Complete the form below to submit a vehicle booking request.",
+  notice = {
+    title: "Booking Request Notice",
+    text: "Submitting this form does not automatically confirm your reservation. Your request will undergo the university's approval process.",
+  },
   initialData,
   offices = [],
   vehicles = [],
@@ -491,14 +593,16 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
   serverErrors,
   loading = false,
   submitLabel = "Submit Request",
+  submittingLabel = "Saving...",
   requireLetter = false,
   bookingId,
+  existingLetter = null,
   onSubmit,
   onCancel,
 }) => {
   const { user } = useAuth();
   const today = getToday();
-  const earliestTravel = earliestBookingDate(today);
+  const earliestTravel = HISTORY_START;
   const [form, setForm] = useState<VehicleBookingFormData>({
     ...initialVehicleBookingForm,
     ...initialData,
@@ -506,9 +610,12 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
 
   const [errors, setErrors] = useState<VehicleBookingFieldErrors>({});
   const [letter, setLetter] = useState<File | null>(null);
+  const [letterPreviewUrl, setLetterPreviewUrl] = useState("");
+  const [removeExistingLetter, setRemoveExistingLetter] = useState(false);
+  const [savedPreviewUrl, setSavedPreviewUrl] = useState("");
+  const [letterViewError, setLetterViewError] = useState("");
   const [calendar, setCalendar] = useState<"vehicles" | "drivers" | null>(null);
   const [conflict, setConflict] = useState<string[] | null>(null);
-  const dismissedConflict = useRef("");
 
   useEffect(() => {
     if (initialData?.office_id || !user?.office_id) return;
@@ -527,6 +634,7 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
         Number(form.passenger_count || 1),
         form.departure_time,
         form.expected_return_time,
+        vehicles.find((item) => item.vehicle_id === form.vehicle_id)?.vehicle_name,
       ),
     [
       form.destination,
@@ -535,12 +643,25 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
       form.departure_time,
       form.expected_return_time,
       form.passenger_count,
+      form.vehicle_id,
+      vehicles,
     ],
   );
 
   useEffect(() => {
     setForm({ ...initialVehicleBookingForm, ...initialData });
     setErrors({});
+    setLetter(null);
+    setLetterPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return "";
+    });
+    setRemoveExistingLetter(false);
+    setSavedPreviewUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return "";
+    });
+    setLetterViewError("");
   }, [initialData]);
 
   useEffect(() => {
@@ -566,9 +687,14 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
   // PICKER ITEMS
   // --------------------------------------
 
+  const outsideRoxas = outsideRoxasDestination(form.destination);
+  const bookableVehicles = outsideRoxas
+    ? vehicles.filter((vehicle) => vehicleAllowedOutsideRoxas(vehicle.vehicle_name))
+    : vehicles;
+
   const vehicleItems = useMemo<PickerItem[]>(
     () =>
-      vehicles.map((vehicle) => {
+      bookableVehicles.map((vehicle) => {
         const name = vehicle.vehicle_name || `Vehicle #${vehicle.vehicle_id}`;
 
         return {
@@ -584,7 +710,9 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
               .filter(Boolean)
               .join(" · "),
             vehicle.availability_message,
-            ...maintenanceLines(vehicle.current_maintenance || vehicle.next_maintenance),
+            ...maintenanceLines(
+              vehicle.current_maintenance || vehicle.next_maintenance,
+            ),
           ].filter((line): line is string => Boolean(line)),
           badge: getStatus(vehicle.availability_status || vehicle.status),
           searchText: [name, vehicle.plate_number, vehicle.vehicle_type]
@@ -599,12 +727,12 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
                   : null
               }
               alt={name}
-              className={`shrink-0 rounded-lg bg-gray-100 object-cover dark:bg-gray-800 ${
+              className={`shrink-0 rounded-lg bg-[#EDF0F5] object-cover ${
                 size === "lg" ? "h-14 w-16" : "h-11 w-14"
               }`}
               fallback={
                 <span
-                  className={`flex shrink-0 items-center justify-center rounded-lg bg-blue-50 text-[#00679E] dark:bg-blue-500/10 ${
+                  className={`flex shrink-0 items-center justify-center rounded-lg bg-[#E3EBFF] text-[#2E5A99] ${
                     size === "lg" ? "h-14 w-16" : "h-11 w-14"
                   }`}
                 >
@@ -615,7 +743,7 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
           ),
         };
       }),
-    [vehicles],
+    [bookableVehicles],
   );
 
   const driverItems = useMemo<PickerItem[]>(
@@ -640,12 +768,12 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
             <OptionImage
               url={driver.image_url}
               alt={name}
-              className={`shrink-0 rounded-full bg-gray-100 object-cover dark:bg-gray-800 ${
+              className={`shrink-0 rounded-full bg-[#EDF0F5] object-cover ${
                 size === "lg" ? "h-12 w-12" : "h-11 w-11"
               }`}
               fallback={
                 <span
-                  className={`flex shrink-0 items-center justify-center rounded-full bg-blue-50 text-[#00679E] dark:bg-blue-500/10 ${
+                  className={`flex shrink-0 items-center justify-center rounded-full bg-[#E3EBFF] text-[#2E5A99] ${
                     size === "lg" ? "h-12 w-12" : "h-11 w-11"
                   }`}
                 >
@@ -659,8 +787,22 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
     [drivers],
   );
 
-  const selectedVehicle = vehicles.find((item) => item.vehicle_id === form.vehicle_id) ?? null;
-  const selectedDriver = drivers.find((item) => item.driver_id === form.driver_id) ?? null;
+  const selectedVehicle =
+    vehicles.find((item) => item.vehicle_id === form.vehicle_id) ?? null;
+  const selectedDriver =
+    drivers.find((item) => item.driver_id === form.driver_id) ?? null;
+
+  useEffect(() => {
+    if (!outsideRoxas || !selectedVehicle) return;
+    if (vehicleAllowedOutsideRoxas(selectedVehicle.vehicle_name)) return;
+
+    setForm((previous) => ({ ...previous, vehicle_id: null }));
+    setErrors((previous) => ({
+      ...previous,
+      vehicle_id: OUTSIDE_ROXAS_VEHICLE_ERROR,
+    }));
+    toast.error(OUTSIDE_ROXAS_VEHICLE_ERROR);
+  }, [outsideRoxas, selectedVehicle]);
 
   const localConflictMessages = () => {
     const messages: string[] = [];
@@ -668,10 +810,20 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
     const tripEnd = form.expected_return_date;
 
     if (selectedVehicle) {
-      const status = (selectedVehicle.availability_status || selectedVehicle.status || "").toLowerCase();
-      const maintenance = selectedVehicle.current_maintenance || selectedVehicle.next_maintenance;
+      const status = (
+        selectedVehicle.availability_status ||
+        selectedVehicle.status ||
+        ""
+      ).toLowerCase();
+      const maintenance =
+        selectedVehicle.current_maintenance || selectedVehicle.next_maintenance;
       const coversTrip = maintenance
-        ? rangesOverlap(maintenance.date_start, maintenance.date_end, tripStart, tripEnd)
+        ? rangesOverlap(
+            maintenance.date_start,
+            maintenance.date_end,
+            tripStart,
+            tripEnd,
+          )
         : false;
 
       if (status === "maintenance" || status === "unavailable" || coversTrip) {
@@ -742,18 +894,7 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
       if (!response.data.available) {
         messages.push(response.data.message);
         response.data.conflicts?.forEach((row) => {
-          const when = [
-            row.travel_date ? formatDate(row.travel_date) : null,
-            formatTime(row.departure_time),
-            "to",
-            row.expected_return_date ? formatDate(row.expected_return_date) : null,
-            formatTime(row.expected_return_time),
-          ]
-            .filter(Boolean)
-            .join(" ");
-          messages.push(
-            `${row.destination || row.purpose || "Another trip"} · ${when}`,
-          );
+          messages.push(describeTripConflict(row));
         });
       }
     }
@@ -763,8 +904,15 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
         ...window,
         driver_id: form.driver_id,
       });
-      if (!response.data.available && !messages.includes(response.data.message)) {
+      if (
+        !response.data.available &&
+        !messages.includes(response.data.message)
+      ) {
         messages.push(response.data.message);
+        response.data.conflicts?.forEach((row) => {
+          const line = describeTripConflict(row);
+          if (!messages.includes(line)) messages.push(line);
+        });
       }
     }
 
@@ -773,7 +921,9 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
 
   const revealMistakes = (validationErrors: VehicleBookingFieldErrors) => {
     setErrors(validationErrors);
-    const entries = Object.entries(validationErrors).filter((entry) => entry[1]);
+    const entries = Object.entries(validationErrors).filter(
+      (entry) => entry[1],
+    );
     const first = entries[0];
     if (!first) return;
     toast.error(
@@ -796,22 +946,25 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
       void (async () => {
         try {
           const schedule = await scheduleConflictMessages();
-          const messages = [...local, ...schedule.filter((item) => !local.includes(item))];
-          const key = messages.join("\n");
-          if (!key || key === dismissedConflict.current) {
-            if (!key) setConflict(null);
-            return;
-          }
-          setConflict(messages);
+          const messages = [
+            ...local,
+            ...schedule.filter((item) => !local.includes(item)),
+          ];
+          setConflict(messages.length ? messages : null);
         } catch {
-          if (local.length && local.join("\n") !== dismissedConflict.current) {
-            setConflict(local);
-          }
+          setConflict(
+            local.length
+              ? local
+              : [
+                  "The calendar could not be checked. This request cannot be sent until the schedule is confirmed.",
+                ],
+          );
         }
       })();
     }, 400);
 
     return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     form.vehicle_id,
     form.driver_id,
@@ -838,6 +991,13 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
     if (seated?.capacity && Number(form.passenger_count) > seated.capacity) {
       validationErrors.passenger_count = `This vehicle seats ${seated.capacity} passengers. Enter ${seated.capacity} or fewer.`;
     }
+    if (
+      seated &&
+      outsideRoxasDestination(form.destination) &&
+      !vehicleAllowedOutsideRoxas(seated.vehicle_name)
+    ) {
+      validationErrors.vehicle_id = OUTSIDE_ROXAS_VEHICLE_ERROR;
+    }
     const letterError = letterProblem(letter, requireLetter);
     if (letterError) validationErrors.letter = letterError;
 
@@ -857,446 +1017,751 @@ const VehicleBookingForm: React.FC<VehicleBookingFormProps> = ({
         return;
       }
     } catch {
-      toast.error("The schedule could not be checked. Try again before sending the request.");
+      toast.error(
+        "The schedule could not be checked. Try again before sending the request.",
+      );
       return;
     }
 
     setErrors({});
 
-    await onSubmit({
-      ...form,
-      requested_by: form.requested_by.trim(),
-      email: form.email.trim(),
-      tel_number: form.tel_number.trim(),
-      destination: form.destination.trim(),
-      purpose: form.purpose.trim(),
-      remarks: form.remarks?.trim() || null,
-      passenger_count: Number(form.passenger_count),
-      passenger_details: form.passenger_details?.trim() || null,
-      // null (not undefined) so removing a selection also clears it on the server
-      vehicle_id: form.vehicle_id ?? null,
-      driver_id: form.driver_id ?? null,
-    }, letter);
+    await onSubmit(
+      {
+        ...form,
+        requested_by: form.requested_by.trim(),
+        email: form.email.trim(),
+        tel_number: form.tel_number.trim(),
+        destination: form.destination.trim(),
+        destination_address: form.destination_address?.trim() || null,
+        purpose: form.purpose.trim(),
+        remarks: form.remarks?.trim() || null,
+        passenger_count: Number(form.passenger_count),
+        passenger_details: form.passenger_details?.trim() || null,
+        // null (not undefined) so removing a selection also clears it on the server
+        vehicle_id: form.vehicle_id ?? null,
+        driver_id: form.driver_id ?? null,
+      },
+      letter,
+      { removeExisting: removeExistingLetter && !letter },
+    );
   };
 
-  // --------------------------------------
+  const viewSavedLetter = async () => {
+    if (!bookingId || !existingLetter) return;
+    setLetterViewError("");
+    try {
+      const response = await VehicleBookingService.previewLetter(
+        bookingId,
+        existingLetter.attachment_id,
+      );
+      const mime = existingLetter.mime_type || "application/pdf";
+      const url = URL.createObjectURL(new Blob([response.data], { type: mime }));
+      setSavedPreviewUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return url;
+      });
+    } catch {
+      setLetterViewError("Unable to open the letter of request.");
+    }
+  };
+
+  const keptLetter =
+    existingLetter && !removeExistingLetter && !letter ? existingLetter : null;
+
+  const errorMessages = Object.values(errors).filter(
+    (message): message is string => Boolean(message),
+  );
+  const hasErrors = errorMessages.length > 0;
+  const requestorOffice =
+    offices.find((office) => office.office_id === (form.office_id ?? user?.office_id))
+      ?.office_name ?? "Taken from the office on your account.";
+
+  // ========================================
   // RENDER
-  // --------------------------------------
+  // ========================================
 
   return (
-    <form onSubmit={handleSubmit} noValidate className="space-y-6">
-      {Object.values(errors).some(Boolean) && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
-          <p className="font-semibold">The request cannot be sent yet.</p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
-            {Object.values(errors)
-              .filter((message): message is string => Boolean(message))
-              .map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Vehicle and Driver */}
-      <Section
-        title="Vehicle and Driver Selection"
-        description="Choose a vehicle and a driver. Maintenance, leave, and overlapping trips are shown before the request is sent."
+    <div className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="vehicle-booking-modal-title"
+        className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
       >
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <div data-field="vehicle_id">
-            <ResourcePicker
-              label="Select Vehicle"
-              placeholder="Choose a vehicle"
-              searchPlaceholder="Search vehicle..."
-              noneLabel="No vehicle selected"
-              icon={<Car size={22} />}
-              items={vehicleItems}
-              value={form.vehicle_id}
-              onChange={(id) => updateField("vehicle_id", id)}
-              disabled={loading}
-              error={errors.vehicle_id}
-            />
-            {selectedVehicle && (
-              <div className="mt-3 space-y-1 text-sm text-gray-600">
-                {vehicleItems
-                  .find((item) => item.id === selectedVehicle.vehicle_id)
-                  ?.lines.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-              </div>
-            )}
-          </div>
-
-          <div data-field="driver_id">
-            <ResourcePicker
-              label="Select Driver"
-              placeholder="Choose a driver"
-              searchPlaceholder="Search driver..."
-              noneLabel="No driver selected"
-              icon={<UserRound size={22} />}
-              items={driverItems}
-              value={form.driver_id}
-              onChange={(id) => updateField("driver_id", id)}
-              disabled={loading}
-              error={errors.driver_id}
-            />
-            {selectedDriver && (
-              <div className="mt-3 space-y-1 text-sm text-gray-600">
-                {driverItems
-                  .find((item) => item.id === selectedDriver.driver_id)
-                  ?.lines.map((line) => (
-                    <p key={line}>{line}</p>
-                  ))}
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            disabled={!form.vehicle_id}
-            onClick={() => setCalendar("vehicles")}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            View vehicle calendar
-          </button>
-          <button
-            type="button"
-            disabled={!form.driver_id}
-            onClick={() => setCalendar("drivers")}
-            className="rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            View driver calendar
-          </button>
-        </div>
-
-        {calendar === "vehicles" && form.vehicle_id && (
-          <ResourceCalendarModal
-            kind="vehicles"
-            resourceId={form.vehicle_id}
-            resourceName={selectedVehicle?.vehicle_name || "Vehicle"}
-            onClose={() => setCalendar(null)}
-          />
-        )}
-        {calendar === "drivers" && form.driver_id && (
-          <ResourceCalendarModal
-            kind="drivers"
-            resourceId={form.driver_id}
-            resourceName={selectedDriver?.driver_name || "Driver"}
-            onClose={() => setCalendar(null)}
-          />
-        )}
-      </Section>
-
-      {/* Trip Information */}
-      <Section
-        title="Trip Information"
-        description="Enter the destination and purpose of your vehicle request."
-      >
-        <div className="space-y-5">
-          <Field label="Destination *" field="destination" error={errors.destination}>
-            <select
-              className={inputClass}
-              value={form.destination}
-              onChange={(e) => updateField("destination", e.target.value)}
-              disabled={loading}
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
+            {/* HERO HEADER */}
+            <div
+              className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+              style={{ backgroundImage: GRADIENT }}
             >
-              <option value="">Select a destination</option>
-              <optgroup label="Within Capiz">
-                {vehicleDestinations
-                  .filter((row) => row.withinCapiz)
-                  .map((row) => (
-                    <option key={row.name} value={row.name}>
-                      {row.name}
-                    </option>
-                  ))}
-              </optgroup>
-              <optgroup label="Outside Capiz">
-                {vehicleDestinations
-                  .filter((row) => !row.withinCapiz)
-                  .map((row) => (
-                    <option key={row.name} value={row.name}>
-                      {row.name}
-                    </option>
-                  ))}
-              </optgroup>
-            </select>
-          </Field>
-
-          {chargeEstimate && (
-            <div className="rounded-xl border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200">
-              <p className="font-semibold">Expense breakdown</p>
-              <p className="mt-1 text-xs text-gray-500">
-                This is the estimate from the October 1, 2025 computation sheet. Vehicle Admin and Admin Approvals confirm it before they approve.
-              </p>
-              <div className="mt-3 space-y-3">
-                {chargeEstimate.map((line) => (
-                  <div key={line.id}>
-                    <p className="font-medium">{line.label}</p>
-                    {describeChargeLine(line).map((row) => (
-                      <p key={row}>{row}</p>
-                    ))}
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="rounded-2xl bg-white/15 p-3">
+                    <Car className="h-6 w-6 text-[#FFB800]" />
                   </div>
-                ))}
+
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                      FilSched
+                    </p>
+
+                    <h1
+                      id="vehicle-booking-modal-title"
+                      className="text-2xl font-bold"
+                    >
+                      {title}
+                    </h1>
+
+                    <p className="mt-1 text-sm text-white/80">{subtitle}</p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  disabled={loading}
+                  className="rounded-lg p-2 text-white transition hover:bg-white/20 disabled:opacity-50"
+                  aria-label="Close form"
+                >
+                  <X size={22} />
+                </button>
               </div>
-              <p className="mt-3 font-semibold">
-                Estimated total ₱
-                {chargeEstimate
-                  .reduce((sum, line) => sum + line.quantity * line.unit_amount, 0)
-                  .toFixed(2)}
-              </p>
             </div>
-          )}
 
-          <Field label="Purpose of Travel *" field="purpose" error={errors.purpose}>
-            <textarea
-              className={inputClass}
-              rows={3}
-              value={form.purpose}
-              onChange={(e) => updateField("purpose", e.target.value)}
-              placeholder="Explain the purpose of the trip"
-              maxLength={200}
-              disabled={loading}
-            />
-          </Field>
+            {/* VALIDATION SUMMARY */}
+            {hasErrors && (
+              <div role="alert" className={ALERT_BOX}>
+                <p className="font-semibold">The request cannot be sent yet.</p>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  {errorMessages.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
-          <Field label="Additional Remarks" error={errors.remarks}>
-            <textarea
-              className={inputClass}
-              rows={3}
-              value={form.remarks ?? ""}
-              onChange={(e) => updateField("remarks", e.target.value)}
-              placeholder="Additional information (optional)"
-              disabled={loading}
-            />
-          </Field>
-        </div>
-      </Section>
+            {/* TRIP INFORMATION */}
+            <Section
+              icon={<MapPin size={18} className="text-[#2E5A99]" />}
+              title="Trip Information"
+              description="Enter the destination and purpose of your vehicle request."
+            >
+              <div className="space-y-4">
+                <Field
+                  label="Destination *"
+                  field="destination"
+                  error={errors.destination}
+                >
+                  <select
+                    className={INPUT}
+                    value={form.destination}
+                    onChange={(e) => updateField("destination", e.target.value)}
+                    disabled={loading}
+                  >
+                    <option value="">Select a destination</option>
+                    <optgroup label="Within Roxas">
+                      {vehicleDestinations
+                        .filter((row) => row.withinCapiz)
+                        .map((row) => (
+                          <option key={row.name} value={row.name}>
+                            {row.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                    <optgroup label="Outside Roxas">
+                      {vehicleDestinations
+                        .filter((row) => !row.withinCapiz)
+                        .map((row) => (
+                          <option key={row.name} value={row.name}>
+                            {row.name}
+                          </option>
+                        ))}
+                    </optgroup>
+                  </select>
+                </Field>
 
-      {/* Travel Schedule */}
-      <Section
-        title="Travel Schedule"
-        description="Departure and return dates must form a valid trip schedule."
-      >
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Field label="Travel Date *" field="travel_date" error={errors.travel_date}>
-            <input
-              type="date"
-              className={inputClass}
-              value={form.travel_date}
-              min={earliestTravel}
-              onChange={(e) => updateField("travel_date", e.target.value)}
-              disabled={loading}
-            />
-          </Field>
+                <Field
+                  label="Address"
+                  field="destination_address"
+                  error={errors.destination_address}
+                >
+                  <input
+                    className={INPUT}
+                    value={form.destination_address ?? ""}
+                    onChange={(e) =>
+                      updateField("destination_address", e.target.value)
+                    }
+                    placeholder="Street, barangay, or landmark"
+                    maxLength={255}
+                    disabled={loading}
+                  />
+                </Field>
 
-          <Field label="Departure Time *" field="departure_time" error={errors.departure_time}>
-            <TimeOfDay
-              value={form.departure_time}
-              disabled={loading}
-              onChange={(value) => updateField("departure_time", value)}
-            />
-          </Field>
+                {chargeEstimate && (
+                  <div className="rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4 text-sm text-[#5B6678]">
+                    <p className="font-semibold text-[#112138]">Charge</p>
+                    <p className="mt-1 text-xs text-[#8A97B8]">
+                      Within Roxas the vehicle is charged per person. Outside
+                      Roxas the charge is ₱7,000.00 for every seat, whether or
+                      not they are all used. An overnight trip adds ₱1,000.00
+                      for each night. Vehicle Admin and Admin Approvals confirm
+                      it before they approve.
+                    </p>
+                    <div className="mt-3 space-y-3">
+                      {chargeEstimate.map((line) => (
+                        <div key={line.id}>
+                          <p className="font-medium text-[#112138]">
+                            {line.label}
+                          </p>
+                          {describeChargeLine(line).map((row) => (
+                            <p key={row}>{row}</p>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                    <p className="mt-3 font-semibold text-[#112138]">
+                      Estimated total ₱
+                      {chargeEstimate
+                        .reduce(
+                          (sum, line) => sum + line.quantity * line.unit_amount,
+                          0,
+                        )
+                        .toFixed(2)}
+                    </p>
+                  </div>
+                )}
 
-          <Field
-            label="Expected Return Date *"
-            field="expected_return_date"
-            error={errors.expected_return_date}
-          >
-            <input
-              type="date"
-              className={inputClass}
-              value={form.expected_return_date}
-              min={form.travel_date || today}
-              onChange={(e) =>
-                updateField("expected_return_date", e.target.value)
+                {form.destination &&
+                  !chargeEstimate &&
+                  vehicleDestinations.some((row) => row.name === form.destination) && (
+                    <div className="rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4 text-sm text-[#5B6678]">
+                      <p className="font-semibold text-[#112138]">Charge</p>
+                      <p className="mt-1">
+                        Within Roxas the vehicle is charged per person. This
+                        destination has no printed per-person rate.
+                      </p>
+                    </div>
+                  )}
+
+                <Field
+                  label="Purpose of Travel *"
+                  field="purpose"
+                  error={errors.purpose}
+                >
+                  <textarea
+                    className={INPUT}
+                    rows={3}
+                    value={form.purpose}
+                    onChange={(e) => updateField("purpose", e.target.value)}
+                    placeholder="Explain the purpose of the trip"
+                    maxLength={200}
+                    disabled={loading}
+                  />
+                </Field>
+
+                <Field label="Additional Remarks" error={errors.remarks}>
+                  <textarea
+                    className={INPUT}
+                    rows={3}
+                    value={form.remarks ?? ""}
+                    onChange={(e) => updateField("remarks", e.target.value)}
+                    placeholder="Additional information (optional)"
+                    disabled={loading}
+                  />
+                </Field>
+              </div>
+            </Section>
+
+            {/* VEHICLE AND DRIVER */}
+            <Section
+              icon={<Car size={18} className="text-[#2E5A99]" />}
+              title="Vehicle and Driver Selection"
+              description="Choose a vehicle and a driver. Maintenance, leave, and overlapping trips are shown before the request is sent."
+            >
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div data-field="vehicle_id">
+                  <ResourcePicker
+                    label="Select Vehicle"
+                    placeholder="Choose a vehicle"
+                    searchPlaceholder="Search vehicle..."
+                    noneLabel="No vehicle selected"
+                    icon={<Car size={22} />}
+                    items={vehicleItems}
+                    value={form.vehicle_id}
+                    onChange={(id) => updateField("vehicle_id", id)}
+                    disabled={loading}
+                    error={errors.vehicle_id}
+                  />
+                  {outsideRoxas && (
+                    <p className="mt-2 text-sm text-[#8A4B08]">
+                      Outside Roxas, only a Hi-Ace (14 seats) or a Commuter (12
+                      seats) can be booked. The charge is ₱7,000.00 for every
+                      seat.
+                    </p>
+                  )}
+                  {selectedVehicle && (
+                    <div className="mt-3 space-y-1 text-sm text-[#5B6678]">
+                      {vehicleItems
+                        .find((item) => item.id === selectedVehicle.vehicle_id)
+                        ?.lines.map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                    </div>
+                  )}
+                </div>
+
+                <div data-field="driver_id">
+                  <ResourcePicker
+                    label="Select Driver"
+                    placeholder="Choose a driver"
+                    searchPlaceholder="Search driver..."
+                    noneLabel="No driver selected"
+                    icon={<UserRound size={22} />}
+                    items={driverItems}
+                    value={form.driver_id}
+                    onChange={(id) => updateField("driver_id", id)}
+                    disabled={loading}
+                    error={errors.driver_id}
+                  />
+                  {selectedDriver && (
+                    <div className="mt-3 space-y-1 text-sm text-[#5B6678]">
+                      {driverItems
+                        .find((item) => item.id === selectedDriver.driver_id)
+                        ?.lines.map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={!form.vehicle_id}
+                  onClick={() => setCalendar("vehicles")}
+                  className={BTN_SECONDARY}
+                >
+                  <CalendarDays size={16} />
+                  View vehicle calendar
+                </button>
+                <button
+                  type="button"
+                  disabled={!form.driver_id}
+                  onClick={() => setCalendar("drivers")}
+                  className={BTN_SECONDARY}
+                >
+                  <CalendarDays size={16} />
+                  View driver calendar
+                </button>
+              </div>
+
+              {calendar === "vehicles" && form.vehicle_id && (
+                <ResourceCalendarModal
+                  kind="vehicles"
+                  resourceId={form.vehicle_id}
+                  resourceName={selectedVehicle?.vehicle_name || "Vehicle"}
+                  onClose={() => setCalendar(null)}
+                />
+              )}
+              {calendar === "drivers" && form.driver_id && (
+                <ResourceCalendarModal
+                  kind="drivers"
+                  resourceId={form.driver_id}
+                  resourceName={selectedDriver?.driver_name || "Driver"}
+                  onClose={() => setCalendar(null)}
+                />
+              )}
+            </Section>
+
+            {/* TRAVEL SCHEDULE */}
+            <Section
+              icon={<CalendarDays size={18} className="text-[#2E5A99]" />}
+              title="Travel Schedule"
+              description="Departure and return dates must form a valid trip schedule."
+            >
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field
+                  label="Travel Date *"
+                  field="travel_date"
+                  error={errors.travel_date}
+                >
+                  <input
+                    type="date"
+                    className={INPUT}
+                    value={form.travel_date}
+                    min={earliestTravel}
+                    onChange={(e) => updateField("travel_date", e.target.value)}
+                    disabled={loading}
+                  />
+                  <p className="mt-1.5 text-xs text-gray-500">
+                    Past records can start on September 1, 2026. New trips still need 2 days&apos; notice.
+                  </p>
+                </Field>
+
+                <Field
+                  label="Departure Time *"
+                  field="departure_time"
+                  error={errors.departure_time}
+                >
+                  <TimeOfDay
+                    value={form.departure_time}
+                    disabled={loading}
+                    onChange={(value) => updateField("departure_time", value)}
+                  />
+                </Field>
+
+                <Field
+                  label="Expected Return Date *"
+                  field="expected_return_date"
+                  error={errors.expected_return_date}
+                >
+                  <input
+                    type="date"
+                    className={INPUT}
+                    value={form.expected_return_date}
+                    min={form.travel_date || today}
+                    onChange={(e) =>
+                      updateField("expected_return_date", e.target.value)
+                    }
+                    disabled={loading}
+                  />
+                </Field>
+
+                <Field
+                  label="Expected Return Time *"
+                  field="expected_return_time"
+                  error={errors.expected_return_time}
+                >
+                  <TimeOfDay
+                    value={form.expected_return_time}
+                    disabled={loading}
+                    onChange={(value) =>
+                      updateField("expected_return_time", value)
+                    }
+                  />
+                </Field>
+              </div>
+            </Section>
+
+            {/* PASSENGER INFORMATION */}
+            <Section
+              icon={<Users size={18} className="text-[#2E5A99]" />}
+              title="Passenger Information"
+              description={
+                selectedVehicle?.capacity
+                  ? `This vehicle seats ${selectedVehicle.capacity} passengers.`
+                  : "Select a vehicle first. The passenger count cannot be higher than that vehicle's seating."
               }
-              disabled={loading}
-            />
-          </Field>
+            >
+              <div className="space-y-4">
+                <Field
+                  label="Number of Passengers *"
+                  field="passenger_count"
+                  error={errors.passenger_count}
+                >
+                  <input
+                    type="number"
+                    min={1}
+                    max={selectedVehicle?.capacity || 200}
+                    className={INPUT}
+                    value={form.passenger_count || ""}
+                    onChange={(e) =>
+                      updateField("passenger_count", Number(e.target.value))
+                    }
+                    disabled={loading || !selectedVehicle}
+                  />
+                </Field>
 
-          <Field
-            label="Expected Return Time *"
-            field="expected_return_time"
-            error={errors.expected_return_time}
-          >
-            <TimeOfDay
-              value={form.expected_return_time}
-              disabled={loading}
-              onChange={(value) => updateField("expected_return_time", value)}
-            />
-          </Field>
-        </div>
-      </Section>
+                <Field label="Passenger Details" error={errors.passenger_details}>
+                  <textarea
+                    className={INPUT}
+                    rows={4}
+                    value={form.passenger_details ?? ""}
+                    onChange={(e) =>
+                      updateField("passenger_details", e.target.value)
+                    }
+                    placeholder="Enter passenger names or other details (optional)"
+                    disabled={loading}
+                  />
+                </Field>
+              </div>
+            </Section>
 
-      {/* Passenger Information */}
-      <Section
-        title="Passenger Information"
-        description={
-          selectedVehicle?.capacity
-            ? `This vehicle seats ${selectedVehicle.capacity} passengers.`
-            : "Select a vehicle first. The passenger count cannot be higher than that vehicle's seating."
-        }
-      >
-        <div className="space-y-5">
-          <Field label="Number of Passengers *" field="passenger_count" error={errors.passenger_count}>
-            <input
-              type="number"
-              min={1}
-              max={selectedVehicle?.capacity || 200}
-              className={inputClass}
-              value={form.passenger_count || ""}
-              onChange={(e) =>
-                updateField("passenger_count", Number(e.target.value))
-              }
-              disabled={loading || !selectedVehicle}
-            />
-          </Field>
+            {/* REQUESTER INFORMATION */}
+            <Section
+              icon={<UserRound size={18} className="text-[#2E5A99]" />}
+              title="Requester Information"
+              description="Provide the contact details of the person requesting the vehicle."
+            >
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <Field
+                  label="Requester Name *"
+                  field="requested_by"
+                  error={errors.requested_by}
+                >
+                  <input
+                    className={INPUT}
+                    value={form.requested_by}
+                    onChange={(e) => updateField("requested_by", e.target.value)}
+                    placeholder="Enter requester name"
+                    maxLength={150}
+                    disabled={loading}
+                  />
+                </Field>
 
-          <Field
-            label={requireLetter ? "Letter of request *" : "Letter of request"}
-            field="letter"
-            error={errors.letter}
-          >
-            <input
-              type="file"
-              accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-              className={inputClass}
-              disabled={loading}
-              onChange={(event) => {
-                const file = event.target.files?.[0] ?? null;
-                setLetter(file);
-                const problem = letterProblem(file, requireLetter);
-                setErrors((previous) => ({ ...previous, letter: problem }));
-              }}
-            />
-            <p className="mt-1 text-xs text-gray-500">
-              {letter
-                ? `Selected: ${letter.name}`
-                : "Required for a new request. PDF, JPG, or PNG, up to 5 MB."}
-            </p>
-          </Field>
+                <Field label="Email Address *" field="email" error={errors.email}>
+                  <input
+                    type="email"
+                    className={INPUT}
+                    value={form.email}
+                    onChange={(e) => updateField("email", e.target.value)}
+                    placeholder="Enter email address"
+                    maxLength={150}
+                    disabled={loading}
+                  />
+                </Field>
 
-          <Field label="Passenger Details" error={errors.passenger_details}>
-            <textarea
-              className={inputClass}
-              rows={4}
-              value={form.passenger_details ?? ""}
-              onChange={(e) => updateField("passenger_details", e.target.value)}
-              placeholder="Enter passenger names or other details (optional)"
-              disabled={loading}
-            />
-          </Field>
-        </div>
-      </Section>
+                <Field
+                  label="Contact Number *"
+                  field="tel_number"
+                  error={errors.tel_number}
+                >
+                  <input
+                    className={INPUT}
+                    value={form.tel_number}
+                    onChange={(e) => updateField("tel_number", e.target.value)}
+                    placeholder="Enter contact number"
+                    maxLength={30}
+                    disabled={loading}
+                  />
+                </Field>
 
-      {/* Requester Information */}
-      <Section
-        title="Requester Information"
-        description="Provide the contact details of the person requesting the vehicle."
-      >
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          <Field label="Requester Name *" field="requested_by" error={errors.requested_by}>
-            <input
-              className={inputClass}
-              value={form.requested_by}
-              onChange={(e) => updateField("requested_by", e.target.value)}
-              placeholder="Enter requester name"
-              maxLength={150}
-              disabled={loading}
-            />
-          </Field>
+                {user?.office_id && (
+                  <Field label="Requesting Office">
+                    <input
+                      className={`${INPUT} bg-[#F5F8FF]`}
+                      value={requestorOffice}
+                      readOnly
+                    />
+                    <p className="mt-1.5 text-xs text-[#8A97B8]">
+                      Taken from the office on your account.
+                    </p>
+                  </Field>
+                )}
+              </div>
+            </Section>
 
-          <Field label="Email Address *" field="email" error={errors.email}>
-            <input
-              type="email"
-              className={inputClass}
-              value={form.email}
-              onChange={(e) => updateField("email", e.target.value)}
-              placeholder="Enter email address"
-              maxLength={150}
-              disabled={loading}
-            />
-          </Field>
-
-          <Field label="Contact Number *" field="tel_number" error={errors.tel_number}>
-            <input
-              className={inputClass}
-              value={form.tel_number}
-              onChange={(e) => updateField("tel_number", e.target.value)}
-              placeholder="Enter contact number"
-              maxLength={30}
-              disabled={loading}
-            />
-          </Field>
-
-          {user?.office_id && (
-            <Field label="Requesting unit">
-              <input
-                className={inputClass}
-                value={
-                  offices.find((office) => office.office_id === (form.office_id ?? user.office_id))
-                    ?.office_name ?? "Taken from the office on your account."
-                }
-                readOnly
+            {/* LETTER OF REQUEST */}
+            <section className={CARD} data-field="letter">
+              <SectionTitle
+                icon={<FileText size={18} className="text-[#2E5A99]" />}
+                title="Letter of Request"
               />
-              <p className="mt-1 text-xs text-gray-500">
-                Taken from the office on your account.
-              </p>
-            </Field>
-          )}
-        </div>
-      </Section>
 
-      {conflict && (
-        <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl">
-            <h3 className="text-lg font-semibold text-[#003B5C]">This trip cannot use that vehicle or driver</h3>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-sm text-gray-700">
-              {conflict.map((message) => (
-                <li key={message}>{message}</li>
-              ))}
-            </ul>
-            <div className="mt-5 flex justify-end">
-              <button
-                type="button"
-                className="rounded-lg bg-[#00679E] px-4 py-2 text-sm font-semibold text-white"
-                onClick={() => {
-                  dismissedConflict.current = conflict.join("\n");
-                  setConflict(null);
-                }}
-              >
-                Choose a different schedule
-              </button>
+              <p className="mb-3 text-sm text-[#5B6678]">
+                {existingLetter
+                  ? "View the current letter, replace it, or remove it. A replacement must be a PDF, JPG, or PNG up to 5 MB."
+                  : requireLetter
+                    ? "Required for a new request. Attach a PDF, JPG, or PNG up to 5 MB."
+                    : "Attach a PDF, JPG, or PNG up to 5 MB."}
+              </p>
+
+              {keptLetter ? (
+                <div className="mb-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-3 text-sm">
+                  <p className="font-semibold text-[#112138]">
+                    {keptLetter.original_filename}
+                  </p>
+                  {keptLetter.file_size ? (
+                    <p className="text-[#5B6678]">
+                      {formatFileSize(keptLetter.file_size)}
+                    </p>
+                  ) : null}
+                  {savedPreviewUrl ? (
+                    keptLetter.mime_type?.startsWith("image/") ? (
+                      <img
+                        src={savedPreviewUrl}
+                        alt="Letter of request"
+                        className="mt-3 max-h-64 rounded-xl border border-[#C9D6EE]"
+                      />
+                    ) : (
+                      <iframe
+                        title="Letter of request"
+                        src={savedPreviewUrl}
+                        className="mt-3 h-64 w-full rounded-xl border border-[#C9D6EE]"
+                      />
+                    )
+                  ) : null}
+                </div>
+              ) : null}
+
+              {letter ? (
+                <div className="mb-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-3 text-sm">
+                  <p className="font-semibold text-[#112138]">{letter.name}</p>
+                  <p className="text-[#5B6678]">{formatFileSize(letter.size)}</p>
+                  {letterPreviewUrl && letter.type.startsWith("image/") ? (
+                    <img
+                      src={letterPreviewUrl}
+                      alt="Replacement letter"
+                      className="mt-3 max-h-64 rounded-xl border border-[#C9D6EE]"
+                    />
+                  ) : null}
+                  {letterPreviewUrl && letter.type === "application/pdf" ? (
+                    <iframe
+                      title="Replacement letter"
+                      src={letterPreviewUrl}
+                      className="mt-3 h-64 w-full rounded-xl border border-[#C9D6EE]"
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+
+              {removeExistingLetter && !letter ? (
+                <p className="mb-3 text-sm text-[#B91C1C]">
+                  The current letter will be removed when you save.
+                </p>
+              ) : null}
+
+              <div className="flex flex-wrap gap-2">
+                {keptLetter ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => void viewSavedLetter()}
+                    className={BTN_SECONDARY}
+                  >
+                    <Eye size={16} />
+                    View letter
+                  </button>
+                ) : null}
+
+                <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                  <Upload size={16} />
+                  {letter || keptLetter ? "Replace letter" : "Upload letter"}
+                  <input
+                    type="file"
+                    accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                    className="hidden"
+                    disabled={loading}
+                    onChange={(event) => {
+                      const file = event.target.files?.[0] ?? null;
+                      event.target.value = "";
+                      if (!file) return;
+                      const problem = letterProblem(file, requireLetter);
+                      if (problem) {
+                        setErrors((previous) => ({
+                          ...previous,
+                          letter: problem,
+                        }));
+                        return;
+                      }
+                      if (letterPreviewUrl) URL.revokeObjectURL(letterPreviewUrl);
+                      setLetter(file);
+                      setLetterPreviewUrl(URL.createObjectURL(file));
+                      setRemoveExistingLetter(false);
+                      setErrors((previous) => ({
+                        ...previous,
+                        letter: undefined,
+                      }));
+                    }}
+                  />
+                </label>
+
+                {letter || keptLetter ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => {
+                      if (letter) {
+                        if (letterPreviewUrl) URL.revokeObjectURL(letterPreviewUrl);
+                        setLetter(null);
+                        setLetterPreviewUrl("");
+                        setErrors((previous) => ({
+                          ...previous,
+                          letter: letterProblem(null, requireLetter),
+                        }));
+                        return;
+                      }
+                      setSavedPreviewUrl((current) => {
+                        if (current) URL.revokeObjectURL(current);
+                        return "";
+                      });
+                      setRemoveExistingLetter(true);
+                    }}
+                    className={BTN_DANGER}
+                  >
+                    <Trash2 size={14} />
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+
+              <ErrorMessage message={errors.letter || letterViewError} />
+            </section>
+
+            {/* SCHEDULE CONFLICT */}
+            {conflict && conflict.length > 0 && (
+              <div role="alert" className={ALERT_BOX}>
+                <p className="font-semibold">
+                  This request cannot be submitted.
+                </p>
+                <p className="mt-1">
+                  The calendar already has a pending or approved booking for
+                  this vehicle or driver. Change the schedule, vehicle, or
+                  driver.
+                </p>
+                <ul className="mt-3 list-disc space-y-1 pl-5">
+                  {conflict.map((message) => (
+                    <li key={message}>{message}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* NOTICE */}
+            <div className={NOTICE_BOX}>
+              <p className="font-semibold">{notice.title}</p>
+              <p className="mt-1">{notice.text}</p>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Form Actions */}
-      <div className="sticky bottom-0 -mx-6 flex flex-col-reverse justify-end gap-3 border-t border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-[#17212b] sm:flex-row">
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-gray-300 px-5 py-3 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-        >
-          <ArrowLeft size={16} />
-          Cancel
-        </button>
+          {/* FOOTER */}
+          <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] bg-white px-5 py-4 sm:flex-row sm:px-6">
+            <button
+              type="button"
+              onClick={onCancel}
+              disabled={loading}
+              className={BTN_SECONDARY}
+            >
+              Cancel
+            </button>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <Save size={16} />
-          {loading ? "Saving..." : submitLabel}
-        </button>
+            <button
+              type="submit"
+              disabled={loading || Boolean(conflict?.length)}
+              className={BTN_PRIMARY}
+            >
+              {loading ? (
+                <>
+                  <Loader2 size={17} className="animate-spin" />
+                  {submittingLabel}
+                </>
+              ) : (
+                <>
+                  <Save size={17} />
+                  {submitLabel}
+                </>
+              )}
+            </button>
+          </div>
+        </form>
       </div>
-    </form>
+    </div>
   );
 };
 

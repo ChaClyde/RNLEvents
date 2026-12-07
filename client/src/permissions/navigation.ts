@@ -23,6 +23,10 @@ const canSeeBookingModule = (user: PermissionUser): boolean =>
   allows(user, Permission.VEHICLE_BOOKINGS_CREATE) ||
   hasEmergencyBypass(user);
 
+const usesMyBookings = (user: PermissionUser): boolean =>
+  user.role?.slug === "faculty-staff" ||
+  user.role?.slug === "student-republic";
+
 export const sidebarNavigation: SidebarNavItem[] = [
   {
     id: "dashboard",
@@ -123,6 +127,25 @@ export const sidebarNavigation: SidebarNavItem[] = [
     ],
   },
   {
+    id: "my_bookings",
+    text: "My Bookings",
+    abilities: [Permission.EVENTS_VIEW, Permission.VEHICLE_BOOKINGS_VIEW],
+    children: [
+      {
+        id: "my-events",
+        text: "Event List",
+        path: "/events",
+        abilities: [Permission.EVENTS_VIEW],
+      },
+      {
+        id: "my-vehicles",
+        text: "Vehicle List",
+        path: "/trips",
+        abilities: [Permission.VEHICLE_BOOKINGS_VIEW],
+      },
+    ],
+  },
+  {
     id: "booking_management",
     text: "Booking Management",
     abilities: [
@@ -187,8 +210,8 @@ export const sidebarNavigation: SidebarNavItem[] = [
   },
   {
     id: "audit_logs",
-    text: "Audit Logs",
-    path: "/audit-logs",
+    text: "Activity Logs",
+    path: "/logs",
     abilities: [Permission.AUDIT_LOGS_VIEW],
   },
   {
@@ -248,28 +271,41 @@ export const getVisibleSidebarItems = (
   }
 
   return sidebarNavigation.flatMap((item) => {
+    if (item.id === "my_bookings" && !usesMyBookings(user)) {
+      return [];
+    }
+
+    if (
+      usesMyBookings(user) &&
+      (item.id === "event_management" || item.id === "vehicle_management")
+    ) {
+      return [];
+    }
+
     if (item.id === "booking_management" && !canSeeBookingModule(user)) {
       return [];
     }
 
-    if (!allowsAny(user, item.abilities)) {
+    const source = item;
+
+    if (!allowsAny(user, source.abilities)) {
       return [];
     }
 
-    const children = item.children
+    const children = source.children
       ?.filter((child) => allowsAny(user, child.abilities))
       .map((child) => ({
         ...child,
         text: childLabel(user, child),
       }));
 
-    if (item.children && (!children || children.length === 0)) {
+    if (source.children && (!children || children.length === 0)) {
       return [];
     }
 
     return [
       {
-        ...item,
+        ...source,
         children,
         badge: item.id === "approval_management" ? pendingApprovals : item.badge,
       },

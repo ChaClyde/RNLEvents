@@ -143,6 +143,11 @@ const routeRules: RouteRule[] = [
 
   { path: "/vehicles", abilities: [Permission.VEHICLES_VIEW] },
   { path: "/vehicle-list", abilities: [Permission.VEHICLES_VIEW], exact: true },
+  {
+    path: "/vehicle-maintenance",
+    abilities: [Permission.VEHICLES_VIEW],
+    exact: true,
+  },
   { path: "/drivers", abilities: [Permission.DRIVERS_VIEW] },
   {
     path: "/trips",
@@ -175,6 +180,7 @@ const routeRules: RouteRule[] = [
 
   { path: "/reports", abilities: [Permission.REPORTS_VIEW] },
   { path: "/booking-history", abilities: [Permission.SYSTEM_HISTORY_VIEW] },
+  { path: "/logs", abilities: [Permission.AUDIT_LOGS_VIEW] },
   { path: "/audit-logs", abilities: [Permission.AUDIT_LOGS_VIEW] },
   { path: "/messenger", abilities: [Permission.MESSENGER_VIEW] },
   { path: "/announcements", abilities: [Permission.DASHBOARD_VIEW] },

@@ -1,19 +1,29 @@
+import { useEffect, useRef, useState, type FC, type ReactNode } from "react";
 import {
-  FiAlertCircle,
-  FiCheck,
-  FiChevronDown,
-  FiImage,
-  FiMail,
-  FiMapPin,
-  FiPackage,
-  FiPhone,
-  FiUser,
-  FiUsers,
-} from "react-icons/fi";
+  AlertCircle,
+  CalendarClock,
+  Check,
+  ChevronDown,
+  Clock,
+  Image as ImageIcon,
+  Mail,
+  MapPin,
+  Package,
+  Phone,
+  User as UserIcon,
+  Users,
+} from "lucide-react";
 
 import VenueService from "../../../services/VenueService";
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
-import { useEffect, useRef, useState } from "react";
+
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const MUTED = "text-[#5B6678]";
+const VALUE = "text-[#112138]";
 
 // ============================================================
 // VENUE THUMBNAIL (photo, or an icon when there is none / it fails to load)
@@ -46,9 +56,9 @@ const VenueThumb = ({
   if (!venue.venue_image || failed) {
     return (
       <span
-        className={`flex shrink-0 items-center justify-center rounded-lg bg-gray-100 text-gray-400 dark:bg-gray-800 ${className}`}
+        className={`flex shrink-0 items-center justify-center rounded-xl bg-[#E3EBFF] text-[#2E5A99] ${className}`}
       >
-        <FiImage size={18} />
+        <ImageIcon size={18} />
       </span>
     );
   }
@@ -59,7 +69,7 @@ const VenueThumb = ({
       alt={venue.venue}
       loading="lazy"
       onError={() => setFailed(true)}
-      className={`shrink-0 rounded-lg object-cover ${className}`}
+      className={`shrink-0 rounded-xl border border-[#C9D6EE] object-cover ${className}`}
     />
   );
 };
@@ -129,8 +139,8 @@ const VenueSelect = ({
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-gray-50 px-3 py-2 text-left text-sm outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/10 disabled:opacity-60 dark:bg-gray-800 ${
-          error ? "border-red-400" : "border-gray-200 dark:border-gray-700"
+        className={`flex w-full items-center justify-between gap-3 rounded-xl border bg-white px-3 py-2 text-left text-sm outline-none transition focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60 ${
+          error ? "border-[#B91C1C]" : "border-[#C9D6EE]"
         }`}
       >
         {selectedVenue ? (
@@ -138,21 +148,22 @@ const VenueSelect = ({
             <VenueThumb venue={selectedVenue} className="h-10 w-10" />
 
             <span className="min-w-0">
-              <span className="block truncate font-semibold text-gray-800 dark:text-white">
+              <span className={`block truncate font-semibold ${VALUE}`}>
                 {selectedVenue.venue}
               </span>
-              <span className="block truncate text-xs text-gray-500 dark:text-gray-400">
+              <span className={`block truncate text-xs ${MUTED}`}>
                 {selectedVenue.location} • Capacity{" "}
                 {selectedVenue.capacity.toLocaleString()}
               </span>
             </span>
           </span>
         ) : (
-          <span className="px-1 py-1.5 text-gray-400">Choose a venue</span>
+          <span className="px-1 py-1.5 text-[#8A97B8]">Choose a venue</span>
         )}
 
-        <FiChevronDown
-          className={`shrink-0 text-gray-400 transition-transform ${
+        <ChevronDown
+          size={18}
+          className={`shrink-0 text-[#8A97B8] transition-transform ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -161,10 +172,10 @@ const VenueSelect = ({
       {open && (
         <div
           role="listbox"
-          className="absolute z-20 mt-2 max-h-96 w-full overflow-y-auto rounded-xl border border-gray-200 bg-white p-1.5 shadow-xl dark:border-gray-700 dark:bg-gray-900"
+          className="absolute z-20 mt-2 max-h-96 w-full overflow-y-auto rounded-2xl border border-[#C9D6EE] bg-white p-1.5 shadow-xl"
         >
           {venues.length === 0 && (
-            <p className="px-3 py-4 text-center text-sm text-gray-400">
+            <p className="px-3 py-4 text-center text-sm text-[#8A97B8]">
               No venues found.
             </p>
           )}
@@ -185,47 +196,49 @@ const VenueSelect = ({
                   onChange(String(venue.venue_id));
                   setOpen(false);
                 }}
-                className={`flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition ${
-                  isSelected
-                    ? "bg-[#0095D9]/10"
-                    : "hover:bg-gray-100 dark:hover:bg-gray-800"
+                className={`flex w-full items-center gap-3 rounded-xl px-2.5 py-2.5 text-left transition ${
+                  isSelected ? "bg-[#E3EBFF]" : "hover:bg-[#F5F8FF]"
                 } ${!selectable ? "cursor-not-allowed opacity-50" : ""}`}
               >
                 <VenueThumb venue={venue} className="h-16 w-16" />
 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold text-gray-800 dark:text-white">
+                    <span className={`truncate text-sm font-semibold ${VALUE}`}>
                       {venue.venue}
                     </span>
 
                     {!selectable && (
-                      <span className="shrink-0 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:bg-red-900/60 dark:text-red-300">
+                      <span className="shrink-0 rounded-full bg-[#FEE2E2] px-2 py-0.5 text-[10px] font-semibold text-[#B91C1C]">
                         Unavailable
                       </span>
                     )}
                   </span>
 
-                  <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-500 dark:text-gray-400">
+                  <span
+                    className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${MUTED}`}
+                  >
                     <span className="flex items-center gap-1">
-                      <FiMapPin className="text-[#0095D9]" />
+                      <MapPin size={12} className="text-[#2E5A99]" />
                       {venue.location}
                     </span>
 
                     <span className="flex items-center gap-1">
-                      <FiUsers className="text-[#0095D9]" />
+                      <Users size={12} className="text-[#2E5A99]" />
                       {venue.capacity.toLocaleString()} persons
                     </span>
 
                     <span className="flex items-center gap-1">
-                      <FiPackage className="text-[#0095D9]" />
+                      <Package size={12} className="text-[#2E5A99]" />
                       {resourceCount}{" "}
                       {resourceCount === 1 ? "resource" : "resources"}
                     </span>
                   </span>
                 </span>
 
-                {isSelected && <FiCheck className="shrink-0 text-[#0095D9]" />}
+                {isSelected && (
+                  <Check size={18} className="shrink-0 text-[#2E5A99]" />
+                )}
               </button>
             );
           })}
@@ -233,8 +246,8 @@ const VenueSelect = ({
       )}
 
       {error && (
-        <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-          <FiAlertCircle size={13} />
+        <p className="mt-1 flex items-center gap-1 text-xs text-[#B91C1C]">
+          <AlertCircle size={13} />
           {error}
         </p>
       )}
@@ -281,8 +294,30 @@ const activeRate = (rates: BookingRate[]) => {
       if (!rate.is_active || rate.effective_from > today) return false;
       return !rate.effective_to || rate.effective_to >= today;
     })
-    .sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0];
+    .sort((left, right) =>
+      right.effective_from.localeCompare(left.effective_from),
+    )[0];
 };
+
+const SectionTitle: FC<{ icon: ReactNode; title: string }> = ({
+  icon,
+  title,
+}) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
+
+const InfoRow: FC<{ label: string; children: ReactNode }> = ({
+  label,
+  children,
+}) => (
+  <div>
+    <p className={`text-sm ${MUTED}`}>{label}</p>
+    <p className={`text-sm font-medium ${VALUE}`}>{children}</p>
+  </div>
+);
 
 export const VenueDetailsCard = ({ venue }: { venue: VenueColumns }) => {
   const facilities = venue.facilities ?? [];
@@ -305,151 +340,252 @@ export const VenueDetailsCard = ({ venue }: { venue: VenueColumns }) => {
   }, [venue.venue_id]);
 
   const rate = activeRate(rates);
+  const available = venue.status === "available";
+
+  const overtimeCharges = (rate?.charges ?? []).filter(
+    (charge) => charge.is_active && charge.unit === "per_overtime_hour",
+  );
+
+  const additionalCharges = (rate?.charges ?? []).filter(
+    (charge) => charge.is_active && charge.unit !== "per_overtime_hour",
+  );
+
+  const scheduledMaintenance = (venue.maintenance ?? []).filter(
+    (row) => row.status === "scheduled",
+  );
 
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-[#0095D9]/20 bg-[#0095D9]/5 dark:bg-[#0095D9]/10">
-      {venue.venue_image && (
-        <img
-          src={`${VenueService.getVenueImage(venue.venue_id)}?v=${venue.updated_at}`}
-          alt={venue.venue}
-          className="h-36 w-full object-cover"
-        />
-      )}
-
-      <div className="space-y-4 p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="font-semibold text-gray-800 dark:text-white">
-              {venue.venue}
-            </p>
-
-            {venue.description && (
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                {venue.description}
-              </p>
-            )}
-          </div>
-
-          <span
-            className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
-              venue.status === "available"
-                ? "bg-green-100 text-green-700 dark:bg-green-900/70 dark:text-green-300"
-                : "bg-red-100 text-red-700 dark:bg-red-900/70 dark:text-red-300"
-            }`}
+    <div className="space-y-4">
+      {/* Large image */}
+      <div className="relative h-64 w-full overflow-hidden rounded-2xl border-4 border-[#2E5A99] shadow-lg shadow-[#2E5A99]/20 sm:h-80">
+        {venue.venue_image ? (
+          <img
+            src={`${VenueService.getVenueImage(venue.venue_id)}?v=${venue.updated_at}`}
+            alt={venue.venue}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <div
+            className="flex h-full w-full flex-col items-center justify-center text-white/80"
+            style={{ backgroundImage: GRADIENT }}
           >
-            {venue.status === "available" ? "Available" : "Unavailable"}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 text-sm text-gray-600 sm:grid-cols-2 dark:text-gray-300">
-          <p className="flex items-center gap-2">
-            <FiMapPin className="shrink-0 text-[#0095D9]" />
-            {venue.location}
-          </p>
-
-          <p className="flex items-center gap-2">
-            <FiUsers className="shrink-0 text-[#0095D9]" />
-            Capacity: {venue.capacity.toLocaleString()} persons
-          </p>
-
-          <p className="flex items-center gap-2">
-            <FiPackage className="shrink-0 text-[#0095D9]" />
-            {venue.resources?.length ?? 0} resources on record
-          </p>
-        </div>
-
-        {isFcuGymVenue(venue.venue) && (
-          <div className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-              FCU Gym policy
-            </p>
-            <p>Monday, Tuesday, Thursday, and Friday: 6:00 AM–8:00 AM and 4:00 PM–6:00 PM.</p>
-            <p>Wednesday and Saturday: 6:00 AM–6:00 PM.</p>
-            <p>Sunday is not part of this schedule. University-wide activities are the exception.</p>
-            <p>Use is first come, first served. Whole-semester and whole-summer reservations are strongly discouraged.</p>
-            <p>The group must keep the Gym clean and protect its facilities and equipment. Negligent damage is charged to the organization, department, or group.</p>
+            <MapPin size={40} />
+            <span className="mt-2 text-sm">No venue image</span>
           </div>
         )}
 
-        <div className="space-y-1 text-sm text-gray-600 dark:text-gray-300">
-          <p>
-            <span className="font-semibold">Booking rate: </span>
+        <span
+          className={`absolute left-4 top-4 rounded-full px-3 py-1.5 text-xs font-semibold shadow-sm ${
+            available
+              ? "bg-[#DCFCE7] text-[#15803D]"
+              : "bg-[#FEE2E2] text-[#B91C1C]"
+          }`}
+        >
+          {available ? "Available" : "Unavailable"}
+        </span>
+      </div>
+
+      {/* Name */}
+      <div className={CARD}>
+        <h2 className={`text-xl font-bold ${VALUE}`}>{venue.venue}</h2>
+
+        {venue.description && (
+          <p className={`mt-1 text-sm ${MUTED}`}>{venue.description}</p>
+        )}
+      </div>
+
+      {/* Venue info + PIC */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className={CARD}>
+          <SectionTitle
+            icon={<MapPin size={18} className="text-[#2E5A99]" />}
+            title="Venue Information"
+          />
+
+          <div className="space-y-4">
+            <InfoRow label="Location">{venue.location}</InfoRow>
+            <InfoRow label="Capacity">
+              {venue.capacity.toLocaleString()} persons
+            </InfoRow>
+            <InfoRow label="Resources on record">
+              {venue.resources?.length ?? 0} resources
+            </InfoRow>
+          </div>
+        </div>
+
+        {hasPic && (
+          <div className={CARD}>
+            <SectionTitle
+              icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+              title="Person in Charge"
+            />
+
+            <div className="space-y-4">
+              <InfoRow label="Full Name">
+                {venue.person_in_charge || "Not assigned"}
+              </InfoRow>
+
+              <InfoRow label="Contact Number">
+                <span className="inline-flex items-center gap-1.5">
+                  <Phone size={14} className="text-[#2E5A99]" />
+                  {venue.pic_contact_number || "—"}
+                </span>
+              </InfoRow>
+
+              <InfoRow label="Email Address">
+                <span className="inline-flex items-center gap-1.5 break-all">
+                  <Mail size={14} className="shrink-0 text-[#2E5A99]" />
+                  {venue.pic_email || "—"}
+                </span>
+              </InfoRow>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* FCU Gym policy */}
+      {isFcuGymVenue(venue.venue) && (
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Clock size={18} className="text-[#2E5A99]" />}
+            title="FCU Gym Policy"
+          />
+
+          <div className={`space-y-1.5 text-sm ${MUTED}`}>
+            <p>
+              Monday, Tuesday, Thursday, and Friday: 6:00 AM–8:00 AM and 4:00
+              PM–6:00 PM.
+            </p>
+            <p>Wednesday and Saturday: 6:00 AM–6:00 PM.</p>
+            <p>
+              Sunday is not part of this schedule. University-wide activities
+              are the exception.
+            </p>
+            <p>
+              Use is first come, first served. Whole-semester and whole-summer
+              reservations are strongly discouraged.
+            </p>
+            <p>
+              The group must keep the Gym clean and protect its facilities and
+              equipment. Negligent damage is charged to the organization,
+              department, or group.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Booking rates */}
+      <div className={CARD}>
+        <SectionTitle
+          icon={<Clock size={18} className="text-[#2E5A99]" />}
+          title="Booking Rate and Overtime"
+        />
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <InfoRow label="Booking rate">
             {rate
               ? rate.pricing_basis === "hourly"
                 ? `${formatRate(rate.hourly_rate ?? 0)} per hour`
                 : `${formatRate(rate.daily_rate ?? 0)} per day`
               : "Not yet configured"}
-          </p>
-          <p>
-            <span className="font-semibold">Regular time: </span>
+          </InfoRow>
+
+          <InfoRow label="Regular time">
             Monday to Friday, 8:00 AM to 5:00 PM
-          </p>
-          <p>
-            <span className="font-semibold">Overtime: </span>
+          </InfoRow>
+
+          <InfoRow label="Overtime">
             {rate
               ? `${formatRate(rate.overtime_rate ?? 0)} per hour on Saturday, Sunday, before 8:00 AM, and from 5:00 PM onward`
               : "Not yet configured"}
-          </p>
-          <p>
-            <span className="font-semibold">Overtime note: </span>
-            {rate?.overtime_policy || "Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime."}
-          </p>
-          <p>
-            <span className="font-semibold">Effective date: </span>
+          </InfoRow>
+
+          <InfoRow label="Effective date">
             {rate?.effective_from ?? "Not yet configured"}
-          </p>
+          </InfoRow>
+
+          <div className="sm:col-span-2">
+            <InfoRow label="Overtime note">
+              {rate?.overtime_policy ||
+                "Monday to Friday, 8:00 AM to 5:00 PM is regular time. Saturday, Sunday, time before 8:00 AM, and time from 5:00 PM onward are overtime."}
+            </InfoRow>
+          </div>
         </div>
 
-        {rate && (rate.charges ?? []).some((charge) => charge.is_active && charge.unit === "per_overtime_hour") && (
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
+        {overtimeCharges.length > 0 && (
+          <div className="mt-4 border-t border-[#E5E8EF] pt-4">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[#8A97B8]">
               Resource overtime rates
             </p>
-            <ul className="list-disc pl-5 text-sm text-gray-600 dark:text-gray-300">
-              {rate.charges
-                ?.filter((charge) => charge.is_active && charge.unit === "per_overtime_hour")
-                .map((charge) => (
-                  <li key={`${charge.charge_name}-overtime`}>
-                    {charge.charge_name}: {formatRate(charge.amount)} per overtime hour
-                  </li>
-                ))}
+
+            <ul className="space-y-2">
+              {overtimeCharges.map((charge) => (
+                <li
+                  key={`${charge.charge_name}-overtime`}
+                  className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F8FF] px-3 py-2 text-sm"
+                >
+                  <span className={`font-medium ${VALUE}`}>
+                    {charge.charge_name}
+                  </span>
+                  <span className={`text-xs ${MUTED}`}>
+                    {formatRate(charge.amount)} per overtime hour
+                  </span>
+                </li>
+              ))}
             </ul>
           </div>
         )}
+      </div>
 
-        {(venue.maintenance ?? []).some((row) => row.status === "scheduled") && (
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Scheduled maintenance
-            </p>
-            <ul className="list-disc pl-5 text-sm text-gray-600 dark:text-gray-300">
-              {venue.maintenance
-                ?.filter((row) => row.status === "scheduled")
-                .map((row) => (
-                  <li key={row.maintenance_id}>
-                    {row.reason}
-                    {row.range_label
-                      ? ` · ${row.range_label}`
-                      : ` · ${row.date_start.slice(0, 10)} to ${row.date_end.slice(0, 10)}`}
-                    {row.notes ? ` · ${row.notes}` : ""}
-                  </li>
-                ))}
-            </ul>
-            <p className="mt-1 text-xs text-gray-500">
-              This venue cannot be booked on these dates.
-            </p>
-          </div>
-        )}
+      {/* Maintenance */}
+      {scheduledMaintenance.length > 0 && (
+        <div className={CARD}>
+          <SectionTitle
+            icon={<CalendarClock size={18} className="text-[#2E5A99]" />}
+            title="Scheduled Maintenance"
+          />
 
-        {(venue.resources ?? []).length > 0 && (
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Available resources
-            </p>
-            <ul className="list-disc pl-5 text-sm text-gray-600 dark:text-gray-300">
-              {venue.resources?.map((resource) => (
-                <li key={resource.resource_id}>
+          <ul className="space-y-2">
+            {scheduledMaintenance.map((row) => (
+              <li
+                key={row.maintenance_id}
+                className="rounded-xl bg-[#F5F8FF] px-3 py-2 text-sm"
+              >
+                <p className={`font-medium ${VALUE}`}>{row.reason}</p>
+                <p className={`text-xs ${MUTED}`}>
+                  {row.range_label
+                    ? row.range_label
+                    : `${row.date_start.slice(0, 10)} to ${row.date_end.slice(0, 10)}`}
+                  {row.notes ? ` · ${row.notes}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mt-3 text-xs text-[#8A97B8]">
+            This venue cannot be booked on these dates.
+          </p>
+        </div>
+      )}
+
+      {/* Resources */}
+      {(venue.resources ?? []).length > 0 && (
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Package size={18} className="text-[#2E5A99]" />}
+            title="Available Resources"
+          />
+
+          <ul className="space-y-2">
+            {venue.resources?.map((resource) => (
+              <li
+                key={resource.resource_id}
+                className="rounded-xl bg-[#F5F8FF] px-3 py-2 text-sm"
+              >
+                <span className={`font-medium ${VALUE}`}>
                   {resource.resource_name}
+                </span>
+                <span className={MUTED}>
                   {resource.total_quantity !== null
                     ? ` · ${resource.total_quantity.toLocaleString()} available`
                     : ""}
@@ -459,84 +595,65 @@ export const VenueDetailsCard = ({ venue }: { venue: VenueColumns }) => {
                   {resource.availability_type !== "available"
                     ? ` · ${resource.availability_type.replaceAll("_", " ")}`
                     : ""}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {rate && (rate.charges ?? []).some((charge) => charge.is_active && charge.unit !== "per_overtime_hour") && (
-          <div>
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Additional charges
-            </p>
-            <ul className="list-disc pl-5 text-sm text-gray-600 dark:text-gray-300">
-              {rate.charges
-                ?.filter((charge) => charge.is_active && charge.unit !== "per_overtime_hour")
-                .map((charge) => (
-                  <li key={`${charge.charge_name}-${charge.unit}`}>
-                    {charge.charge_type === "equipment"
-                      ? "Equipment"
-                      : charge.charge_type === "service"
-                        ? "Additional service"
-                        : "Additional facility"}
-                    {" · "}
-                    {charge.charge_name}: {formatRate(charge.amount)}{" "}
-                    {charge.unit.replaceAll("_", " ")}
-                  </li>
-                ))}
-            </ul>
-          </div>
-        )}
-
-        {hasPic && (
-          <div className="space-y-1.5 border-t border-[#0095D9]/20 pt-3 text-sm text-gray-600 dark:text-gray-300">
-            <p className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Person in Charge
-            </p>
-
-            {venue.person_in_charge && (
-              <p className="flex items-center gap-2">
-                <FiUser className="shrink-0 text-[#0095D9]" />
-                {venue.person_in_charge}
-              </p>
-            )}
-
-            {venue.pic_contact_number && (
-              <p className="flex items-center gap-2">
-                <FiPhone className="shrink-0 text-[#0095D9]" />
-                {venue.pic_contact_number}
-              </p>
-            )}
-
-            {venue.pic_email && (
-              <p className="flex items-center gap-2 break-all">
-                <FiMail className="shrink-0 text-[#0095D9]" />
-                {venue.pic_email}
-              </p>
-            )}
-          </div>
-        )}
-
-        {facilities.length > 0 && (
-          <div className="border-t border-[#0095D9]/20 pt-3">
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-              Facilities
-            </p>
-
-            <div className="flex flex-wrap gap-1.5">
-              {facilities.map((facility, index) => (
-                <span
-                  key={`${facility}-${index}`}
-                  className="rounded-lg bg-white px-2.5 py-1 text-xs font-medium text-[#00679E] dark:bg-gray-800 dark:text-[#38BDF8]"
-                >
-                  {facility}
                 </span>
-              ))}
-            </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Additional charges */}
+      {additionalCharges.length > 0 && (
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Package size={18} className="text-[#2E5A99]" />}
+            title="Additional Charges"
+          />
+
+          <ul className="space-y-2">
+            {additionalCharges.map((charge) => (
+              <li
+                key={`${charge.charge_name}-${charge.unit}`}
+                className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F8FF] px-3 py-2 text-sm"
+              >
+                <span className={`font-medium ${VALUE}`}>
+                  {charge.charge_type === "equipment"
+                    ? "Equipment"
+                    : charge.charge_type === "service"
+                      ? "Additional service"
+                      : "Additional facility"}
+                  {" · "}
+                  {charge.charge_name}
+                </span>
+                <span className={`text-xs ${MUTED}`}>
+                  {formatRate(charge.amount)} {charge.unit.replaceAll("_", " ")}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {/* Facilities */}
+      {facilities.length > 0 && (
+        <div className={CARD}>
+          <SectionTitle
+            icon={<Check size={18} className="text-[#2E5A99]" />}
+            title="Facilities"
+          />
+
+          <div className="flex flex-wrap gap-2">
+            {facilities.map((facility, index) => (
+              <span
+                key={`${facility}-${index}`}
+                className="rounded-lg bg-[#E3EBFF] px-2.5 py-1 text-xs font-medium text-[#1F4FC0]"
+              >
+                {facility}
+              </span>
+            ))}
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

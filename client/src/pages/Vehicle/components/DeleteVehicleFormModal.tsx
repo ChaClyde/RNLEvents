@@ -73,27 +73,23 @@ const DeleteVehicleFormModal: FC<DeleteVehicleFormModalProps> = ({
     <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
       <form onSubmit={handleDestroyVehicle} className="space-y-6">
         {/* Header */}
-        <div className="relative overflow-hidden rounded-3xl border border-red-200 bg-red-50 p-6">
-          <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-red-500 p-3">
-              <Trash2 className="h-6 w-6 text-white" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Delete Vehicle
-              </h1>
-              <p className="mt-1 text-sm text-gray-500">
-                This vehicle will no longer be available for new bookings.
-              </p>
-            </div>
+        <div className="flex items-center gap-4 rounded-2xl bg-[linear-gradient(90deg,#B91C1C_0%,#3F0D0D_100%)] px-5 py-4 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]">
+          <div className="rounded-xl bg-white/15 p-3 text-white ring-1 ring-white/25">
+            <Trash2 className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold">Delete Vehicle</h1>
+            <p className="mt-1 text-sm text-white/85">
+              This vehicle will no longer be available for new bookings.
+            </p>
           </div>
         </div>
 
         <VehicleFormError message={serverError} />
 
         {/* Big image + name */}
-        <div className="overflow-hidden rounded-3xl border border-gray-200 bg-white">
-          <div className="h-64 w-full bg-gray-100">
+        <div className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+          <div className="h-64 w-full bg-[#EDF0F5]">
             {vehicle.image_url ? (
               <img
                 src={vehicle.image_url}
@@ -101,7 +97,7 @@ const DeleteVehicleFormModal: FC<DeleteVehicleFormModalProps> = ({
                 className="h-full w-full object-cover"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center text-gray-300">
+              <div className="flex h-full w-full items-center justify-center text-[#8A97B8]">
                 <Truck size={48} />
               </div>
             )}
@@ -109,10 +105,10 @@ const DeleteVehicleFormModal: FC<DeleteVehicleFormModalProps> = ({
 
           <div className="flex items-start justify-between gap-3 p-6">
             <div className="min-w-0">
-              <h2 className="text-xl font-bold text-gray-900">
+              <h2 className="text-xl font-bold text-[#112138]">
                 {vehicle.vehicle_name}
               </h2>
-              <p className="mt-1 text-sm tracking-wide text-gray-500">
+              <p className="mt-1 text-sm tracking-wide text-[#5B6678]">
                 Plate No. {vehicle.plate_number}
               </p>
             </div>
@@ -129,46 +125,46 @@ const DeleteVehicleFormModal: FC<DeleteVehicleFormModalProps> = ({
 
         {/* Details */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <div className="rounded-3xl border border-gray-200 bg-white p-5">
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
             <div className="mb-3 flex items-center gap-2">
-              <Gauge className="text-[#0095D9]" size={18} />
-              <h3 className="font-semibold text-gray-900">Type</h3>
+              <Gauge className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Type</h3>
             </div>
-            <p className="text-lg font-medium text-[#003B5C]">
+            <p className="text-lg font-medium text-[#112138]">
               {vehicle.vehicle_type ?? "—"}
             </p>
           </div>
 
-          <div className="rounded-3xl border border-gray-200 bg-white p-5">
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
             <div className="mb-3 flex items-center gap-2">
-              <Truck className="text-[#003B5C]" size={18} />
-              <h3 className="font-semibold text-gray-900">Seating</h3>
+              <Truck className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Seating</h3>
             </div>
-            <p className="text-lg font-medium text-gray-900">
+            <p className="text-lg font-medium text-[#112138]">
               {vehicle.capacity} seats
             </p>
             {vehicle.seating_notes && (
-              <p className="mt-1 text-xs text-gray-500">
+              <p className="mt-1 text-xs text-[#5B6678]">
                 {vehicle.seating_notes}
               </p>
             )}
           </div>
 
-          <div className="rounded-3xl border border-gray-200 bg-white p-5">
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
             <div className="mb-3 flex items-center gap-2">
-              <User className="text-[#0095D9]" size={18} />
-              <h3 className="font-semibold text-gray-900">Person in Charge</h3>
+              <User className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Person in Charge</h3>
             </div>
-            <p className="text-lg font-medium text-gray-900">
+            <p className="text-lg font-medium text-[#112138]">
               {vehicle.person_in_charge ?? "—"}
             </p>
           </div>
         </div>
 
         {/* Warning */}
-        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4">
-          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-red-500" />
-          <p className="text-sm text-red-700">
+        <div className="flex items-start gap-3 rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] p-4">
+          <AlertTriangle size={18} className="mt-0.5 shrink-0 text-[#7A5600]" />
+          <p className="text-sm text-[#7A5600]">
             This moves the vehicle to the Trash Bin. Existing booking records
             keep their details, but the vehicle won't be selectable for new
             bookings. You can restore it later.
@@ -176,7 +172,7 @@ const DeleteVehicleFormModal: FC<DeleteVehicleFormModalProps> = ({
         </div>
 
         {/* Actions */}
-        <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
+        <div className="flex justify-end gap-3 border-t border-[#E5E8EF] pt-5">
           {!loadingDestroy && (
             <CloseButton label="Cancel" onClose={handleClose} />
           )}

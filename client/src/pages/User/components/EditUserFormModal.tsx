@@ -4,16 +4,21 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
+  type ReactNode,
 } from "react";
 
 import {
   AlertCircle,
-  Camera,
+  AtSign,
   CheckCircle2,
+  Image as ImageIcon,
   Loader2,
-  User,
-  X,
+  Upload,
+  User as UserIcon,
+  UserCog,
 } from "lucide-react";
+
+import Modal from "../../../components/Modal";
 
 import type { RoleColumns } from "../../../interfaces/RoleColumns";
 import type { OfficeColumns } from "../../../interfaces/OfficeColumns";
@@ -68,6 +73,32 @@ const initialFormData: UserFormData = {
 };
 
 const MAX_PHOTO_SIZE = 2 * 1024 * 1024;
+const ALLOWED_PHOTO_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/jpg",
+  "image/webp",
+];
+
+// Palette taken from the role pages (same as Add User)
+const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
+
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const INPUT_ERROR =
+  "border-[#F5A3A3] focus:border-[#B91C1C] focus:ring-[#B91C1C]/20";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
 
 const EditUserFormModal = ({
   user,
@@ -247,14 +278,14 @@ const EditUserFormModal = ({
 
     setGeneralError("");
 
-    if (!file.type.startsWith("image/")) {
-      setGeneralError("Please select a valid image file.");
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      setGeneralError("Please upload a JPG, PNG, or WEBP image.");
       event.target.value = "";
       return;
     }
 
     if (file.size > MAX_PHOTO_SIZE) {
-      setGeneralError("Profile photo must not exceed 2 MB.");
+      setGeneralError("Profile photo must not exceed 2MB.");
       event.target.value = "";
       return;
     }
@@ -378,326 +409,382 @@ const EditUserFormModal = ({
     }
   };
 
-  // Styling
-  const inputClass =
-    "w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none transition focus:border-sky-600 focus:ring-2 focus:ring-sky-100 dark:border-gray-700 dark:bg-gray-800 dark:text-white dark:focus:border-sky-500 dark:focus:ring-sky-900";
-
-  const labelClass =
-    "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
-
-  const renderError = (field: string) =>
-    errors[field] ? (
-      <p className="mt-1 text-xs text-red-500">{errors[field]}</p>
-    ) : null;
+  const handleClose = () => {
+    if (submitting) return;
+    onClose();
+  };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="flex max-h-[95vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-gray-900">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4 dark:border-gray-800">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Edit User Account
-            </h2>
+    <Modal isOpen={isOpen} onClose={handleClose} showCloseButton>
+      <form
+        onSubmit={handleSubmit}
+        noValidate
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
+          <div className="relative flex items-center gap-4">
+            <div className="rounded-2xl bg-white/15 p-3">
+              <UserCog className="h-6 w-6 text-[#FFB800]" />
+            </div>
 
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Update the user's information and account settings.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={submitting}
-            className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 disabled:opacity-50 dark:hover:bg-gray-800"
-            aria-label="Close modal"
-          >
-            <X size={20} />
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="overflow-y-auto">
-          <div className="space-y-6 p-6">
-            {/* General Error */}
-            {generalError && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300">
-                <AlertCircle size={18} className="mt-0.5 shrink-0" />
-                <span>{generalError}</span>
-              </div>
-            )}
-
-            {/* Profile Photo */}
-            <section>
-              <h3 className="mb-3 text-sm font-semibold text-gray-900 dark:text-white">
-                Profile Photo
-              </h3>
-
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="flex h-24 w-24 items-center justify-center overflow-hidden rounded-full border border-gray-200 bg-gray-100 dark:border-gray-700 dark:bg-gray-800">
-                  {photoPreview ? (
-                    <img
-                      src={photoPreview}
-                      alt="User profile"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <User size={36} className="text-gray-400" />
-                  )}
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white hover:bg-sky-800">
-                    <Camera size={16} />
-                    Change Photo
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handlePhotoChange}
-                      disabled={submitting}
-                      className="hidden"
-                    />
-                  </label>
-
-                  {photoPreview && (
-                    <button
-                      type="button"
-                      onClick={handleRemovePhoto}
-                      disabled={submitting}
-                      className="rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-950/30"
-                    >
-                      Remove Photo
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
-                Accepted image formats. Maximum file size: 2 MB.
-              </p>
-            </section>
-
-            {/* Personal Information */}
-            <section>
-              <h3 className="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
-                Personal Information
-              </h3>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>First Name *</label>
-                  <input
-                    name="first_name"
-                    value={formData.first_name}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("first_name")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Middle Name</label>
-                  <input
-                    name="middle_name"
-                    value={formData.middle_name}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("middle_name")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Last Name *</label>
-                  <input
-                    name="last_name"
-                    value={formData.last_name}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("last_name")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Suffix</label>
-                  <input
-                    name="suffix_name"
-                    value={formData.suffix_name}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    placeholder="Jr., Sr., III"
-                    className={inputClass}
-                  />
-                  {renderError("suffix_name")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Position</label>
-                  <input
-                    name="position"
-                    value={formData.position}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("position")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Contact Number</label>
-                  <input
-                    name="contact_number"
-                    value={formData.contact_number}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("contact_number")}
-                </div>
-              </div>
-            </section>
-
-            {/* Account Information */}
-            <section>
-              <h3 className="mb-4 text-sm font-semibold text-gray-900 dark:text-white">
-                Account Information
-              </h3>
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>Email Address *</label>
-                  <input
-                    type="email"
-                    name="email"
-                    value={formData.email}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("email")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Username *</label>
-                  <input
-                    name="username"
-                    value={formData.username}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  />
-                  {renderError("username")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Role *</label>
-                  <select
-                    name="role_id"
-                    value={formData.role_id}
-                    onChange={handleChange}
-                    disabled={loadingOptions || submitting}
-                    className={inputClass}
-                  >
-                    <option value="">
-                      {loadingOptions ? "Loading roles..." : "Select Role"}
-                    </option>
-
-                    {roles.map((role) => (
-                      <option key={role.role_id} value={role.role_id}>
-                        {role.name}
-                        {role.status !== "active" ? " (Inactive)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {renderError("role_id")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Office *</label>
-                  <select
-                    name="office_id"
-                    value={formData.office_id}
-                    onChange={handleChange}
-                    disabled={loadingOptions || submitting}
-                    className={inputClass}
-                  >
-                    <option value="">
-                      {loadingOptions ? "Loading offices..." : "Select Office"}
-                    </option>
-
-                    {offices.map((office) => (
-                      <option key={office.office_id} value={office.office_id}>
-                        {office.office_name}
-                        {office.status !== "active" ? " (Inactive)" : ""}
-                      </option>
-                    ))}
-                  </select>
-                  {renderError("office_id")}
-                </div>
-
-                <div>
-                  <label className={labelClass}>Account Status *</label>
-                  <select
-                    name="account_status"
-                    value={formData.account_status}
-                    onChange={handleChange}
-                    disabled={submitting}
-                    className={inputClass}
-                  >
-                    <option value="Active">Active</option>
-                    <option value="Inactive">Inactive</option>
-                  </select>
-                  {renderError("account_status")}
-                </div>
-              </div>
-            </section>
-
-            {/* Full Name Preview */}
-            <div className="rounded-lg bg-gray-50 p-3 dark:bg-gray-800/60">
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Full name preview
+            <div>
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
               </p>
 
-              <p className="mt-1 font-medium text-gray-900 dark:text-white">
-                {fullName || "User name"}
+              <h1 className="text-2xl font-bold">Edit User</h1>
+
+              <p className="mt-1 text-sm text-white/80">
+                Update the user's information and account settings.
               </p>
             </div>
           </div>
+        </div>
 
-          {/* Footer */}
-          <div className="flex flex-col-reverse gap-2 border-t border-gray-200 px-6 py-4 sm:flex-row sm:justify-end dark:border-gray-800">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={submitting}
-              className="rounded-lg border border-gray-300 px-5 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-            >
-              Cancel
-            </button>
-
-            <button
-              type="submit"
-              disabled={submitting || loadingOptions}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-sky-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-sky-800 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 size={16} className="animate-spin" />
-                  Saving...
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 size={16} />
-                  Save Changes
-                </>
-              )}
-            </button>
+        {/* Alerts */}
+        {generalError && (
+          <div
+            role="alert"
+            className="flex items-start gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            <AlertCircle size={20} className="mt-0.5 shrink-0" />
+            <div>{generalError}</div>
           </div>
-        </form>
-      </div>
-    </div>
+        )}
+
+        {/* Profile Photo */}
+        <div className={CARD}>
+          <div className="flex flex-col items-center">
+            <div className="flex h-28 w-28 items-center justify-center overflow-hidden rounded-full border-4 border-[#2E5A99] bg-[#F1F4FA] shadow-lg shadow-[#2E5A99]/20">
+              {photoPreview ? (
+                <img
+                  src={photoPreview}
+                  alt="Profile preview"
+                  className="h-full w-full object-cover"
+                />
+              ) : (
+                <ImageIcon size={36} className="text-[#8A97B8]" />
+              )}
+            </div>
+
+            <h2 className="mt-4 text-lg font-bold text-[#112138]">
+              {fullName || "Profile Photo"}
+            </h2>
+
+            <p className="mt-1 text-xs text-[#5B6678]">
+              JPG, PNG, or WEBP. Maximum file size: 2MB.
+            </p>
+
+            <div className="mt-3 flex flex-wrap justify-center gap-2">
+              <label
+                className={`${BTN_SECONDARY} cursor-pointer ${
+                  submitting ? "pointer-events-none opacity-50" : ""
+                }`}
+              >
+                <Upload size={16} />
+                Change Photo
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/jpg,image/webp"
+                  onChange={handlePhotoChange}
+                  disabled={submitting}
+                  className="hidden"
+                />
+              </label>
+
+              {photoPreview && (
+                <button
+                  type="button"
+                  onClick={handleRemovePhoto}
+                  disabled={submitting}
+                  className="rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-5 py-2.5 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF] disabled:opacity-50"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Personal Information */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+            title="Personal Information"
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <InputField
+              label="First Name"
+              name="first_name"
+              value={formData.first_name}
+              onChange={handleChange}
+              error={errors.first_name}
+              disabled={submitting}
+              required
+              placeholder="Enter first name"
+            />
+
+            <InputField
+              label="Middle Name"
+              name="middle_name"
+              value={formData.middle_name}
+              onChange={handleChange}
+              error={errors.middle_name}
+              disabled={submitting}
+              placeholder="Enter middle name"
+            />
+
+            <InputField
+              label="Last Name"
+              name="last_name"
+              value={formData.last_name}
+              onChange={handleChange}
+              error={errors.last_name}
+              disabled={submitting}
+              required
+              placeholder="Enter last name"
+            />
+
+            <InputField
+              label="Suffix"
+              name="suffix_name"
+              value={formData.suffix_name}
+              onChange={handleChange}
+              error={errors.suffix_name}
+              disabled={submitting}
+              placeholder="e.g. Jr., Sr., III"
+            />
+
+            <InputField
+              label="Position"
+              name="position"
+              value={formData.position}
+              onChange={handleChange}
+              error={errors.position}
+              disabled={submitting}
+              placeholder="e.g. Office Secretary"
+            />
+
+            <InputField
+              label="Contact Number"
+              name="contact_number"
+              value={formData.contact_number}
+              onChange={handleChange}
+              error={errors.contact_number}
+              disabled={submitting}
+              placeholder="Enter contact number"
+            />
+          </div>
+        </div>
+
+        {/* Account Information */}
+        <div className={CARD}>
+          <SectionTitle
+            icon={<AtSign size={18} className="text-[#2E5A99]" />}
+            title="Account Information"
+          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <InputField
+              label="Email Address"
+              name="email"
+              type="email"
+              value={formData.email}
+              onChange={handleChange}
+              error={errors.email}
+              disabled={submitting}
+              required
+              placeholder="Enter email address"
+            />
+
+            <InputField
+              label="Username"
+              name="username"
+              value={formData.username}
+              onChange={handleChange}
+              error={errors.username}
+              disabled={submitting}
+              required
+              placeholder="Enter username"
+            />
+
+            {/* Role */}
+            <div>
+              <label htmlFor="role_id" className={LABEL}>
+                Role <span className="text-[#B91C1C]">*</span>
+              </label>
+
+              <select
+                id="role_id"
+                name="role_id"
+                value={formData.role_id}
+                onChange={handleChange}
+                disabled={loadingOptions || submitting}
+                className={`${INPUT} ${errors.role_id ? INPUT_ERROR : ""}`}
+              >
+                <option value="">
+                  {loadingOptions ? "Loading roles..." : "Select role"}
+                </option>
+
+                {roles.map((role) => (
+                  <option key={role.role_id} value={role.role_id}>
+                    {role.name}
+                    {role.status !== "active" ? " (Inactive)" : ""}
+                  </option>
+                ))}
+              </select>
+
+              <FieldError message={errors.role_id} />
+            </div>
+
+            {/* Office */}
+            <div>
+              <label htmlFor="office_id" className={LABEL}>
+                Office <span className="text-[#B91C1C]">*</span>
+              </label>
+
+              <select
+                id="office_id"
+                name="office_id"
+                value={formData.office_id}
+                onChange={handleChange}
+                disabled={loadingOptions || submitting}
+                className={`${INPUT} ${errors.office_id ? INPUT_ERROR : ""}`}
+              >
+                <option value="">
+                  {loadingOptions ? "Loading offices..." : "Select office"}
+                </option>
+
+                {offices.map((office) => (
+                  <option key={office.office_id} value={office.office_id}>
+                    {office.office_name}
+                    {office.status !== "active" ? " (Inactive)" : ""}
+                  </option>
+                ))}
+              </select>
+
+              <FieldError message={errors.office_id} />
+            </div>
+
+            {/* Account Status */}
+            <div>
+              <label htmlFor="account_status" className={LABEL}>
+                Account Status
+              </label>
+
+              <select
+                id="account_status"
+                name="account_status"
+                value={formData.account_status}
+                onChange={handleChange}
+                disabled={submitting}
+                className={`${INPUT} ${
+                  errors.account_status ? INPUT_ERROR : ""
+                }`}
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+
+              <FieldError message={errors.account_status} />
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={handleClose}
+            disabled={submitting}
+            className={BTN_SECONDARY}
+          >
+            Cancel
+          </button>
+
+          <button
+            type="submit"
+            disabled={submitting || loadingOptions}
+            className={BTN_PRIMARY}
+          >
+            {submitting ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Saving...
+              </>
+            ) : (
+              <>
+                <CheckCircle2 size={17} />
+                Save Changes
+              </>
+            )}
+          </button>
+        </div>
+      </form>
+    </Modal>
   );
 };
+
+// Card heading with an icon, same pattern as the Add User modal.
+const SectionTitle = ({ icon, title }: { icon: ReactNode; title: string }) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
+
+// Inline field error message.
+const FieldError = ({ message }: { message?: string }) =>
+  message ? <p className="mt-1 text-xs text-[#B91C1C]">{message}</p> : null;
+
+// Reusable text input.
+interface InputFieldProps {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  type?: string;
+  required?: boolean;
+  disabled?: boolean;
+  placeholder?: string;
+  error?: string;
+}
+
+const InputField = ({
+  label,
+  name,
+  value,
+  onChange,
+  type = "text",
+  required = false,
+  disabled = false,
+  placeholder = "",
+  error,
+}: InputFieldProps) => (
+  <div>
+    <label htmlFor={name} className={LABEL}>
+      {label} {required && <span className="text-[#B91C1C]">*</span>}
+    </label>
+
+    <input
+      id={name}
+      name={name}
+      type={type}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+      placeholder={placeholder}
+      aria-invalid={!!error}
+      className={`${INPUT} ${error ? INPUT_ERROR : ""}`}
+    />
+
+    <FieldError message={error} />
+  </div>
+);
 
 export default EditUserFormModal;

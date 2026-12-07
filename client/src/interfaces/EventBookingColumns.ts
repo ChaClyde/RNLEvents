@@ -9,10 +9,15 @@ export type EventBookingStatus =
   | "pending"
   | "approved"
   | "rejected"
-  | "cancelled";
+  | "cancelled"
+  | "returned";
 
-// A booking can't be set back to "pending" through the status endpoint.
-export type EventBookingStatusChange = Exclude<EventBookingStatus, "pending">;
+export type EventBookingStatusChange =
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "returned"
+  | "resubmitted";
 
 // ============================================================
 // SCHEDULE
@@ -273,7 +278,9 @@ export interface EventBookingColumns {
   // Approval
   status: EventBookingStatus;
   approval_stage: string;
+  emergency_bypass?: boolean;
   approval_remarks: string | null;
+  return_reason?: string | null;
   approvals?: EventBookingApprovalRecord[];
 
   // Cancellation
@@ -321,6 +328,7 @@ export interface EventBookingFormData extends EventBookingScheduleInput {
   university_wide_activity?: boolean;
   reservation_span?: "standard" | "whole_semester" | "whole_summer";
   gym_responsibilities_acknowledged?: boolean;
+  emergency_bypass?: boolean;
 }
 
 // ============================================================

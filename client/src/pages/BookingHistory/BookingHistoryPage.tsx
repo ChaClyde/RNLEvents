@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 import { isAxiosError } from "axios";
-import { History } from "lucide-react";
-import { Permission } from "../../permissions";
+import { Permission, RoleSlug } from "../../permissions";
+import { useAuth } from "../../contexts/AuthContext";
 import { usePermissions } from "../../hooks/usePermissions";
 import BookingHistoryService, {
   type BookingHistoryRow,
   type BookingHistorySummary,
 } from "../../services/BookingHistoryService";
+import EventBookingService from "../../services/EventBookingService";
+import VehicleBookingService from "../../services/VehicleBookingService";
+import EventBookingView from "../EventBooking/components/EventBookingView";
+import VehicleBookingView from "../VehicleBooking/components/VehicleBookingView";
+import type { EventBookingColumns } from "../../interfaces/EventBookingColumns";
+import type { VehicleBooking } from "../../interfaces/VehicleBookingColumns";
 
 const emptySummary: BookingHistorySummary = {
   events_approved: 0,
@@ -15,9 +21,63 @@ const emptySummary: BookingHistorySummary = {
   vehicles_rejected: 0,
 };
 
+type HistoryAccess = {
+  events: boolean;
+  vehicles: boolean;
+  mode: "overall" | "booking" | "approval";
+};
+
+const historyAccess = (slug?: string | null): HistoryAccess => {
+  switch (slug) {
+    case RoleSlug.SUPER_ADMIN:
+      return { events: true, vehicles: true, mode: "overall" };
+    case RoleSlug.FACULTY_STAFF:
+      return { events: true, vehicles: true, mode: "booking" };
+    case RoleSlug.STUDENT_REPUBLIC:
+      return { events: true, vehicles: false, mode: "booking" };
+    case RoleSlug.DEAN_OFFICE_HEAD:
+    case RoleSlug.ADMIN_APPROVALS:
+      return { events: true, vehicles: true, mode: "approval" };
+    case RoleSlug.ADVISER:
+    case RoleSlug.VP_FINANCE:
+    case RoleSlug.EVENT_ADMIN:
+      return { events: true, vehicles: false, mode: "approval" };
+    case RoleSlug.VEHICLE_ADMIN:
+    case RoleSlug.OIC_BUDGET:
+      return { events: false, vehicles: true, mode: "approval" };
+    default:
+      return { events: false, vehicles: false, mode: "booking" };
+  }
+};
+
+const historyCopy = (access: HistoryAccess): string => {
+  if (access.mode === "overall") {
+    return "Approved and rejected event and vehicle bookings. Pending requests stay in the approval queue.";
+  }
+
+  if (access.mode === "approval") {
+    if (access.events && access.vehicles) {
+      return "Event and vehicle bookings you approved or rejected.";
+    }
+    return access.events
+      ? "Event bookings you approved or rejected."
+      : "Vehicle bookings you approved or rejected.";
+  }
+
+  if (access.events && access.vehicles) {
+    return "Approved and rejected event and vehicle bookings you requested.";
+  }
+
+  return "Approved and rejected event bookings you requested.";
+};
+
 const BookingHistoryPage = () => {
   const { can } = usePermissions();
-  const [module, setModule] = useState<"events" | "vehicles">("events");
+  const { user } = useAuth();
+  const access = historyAccess(user?.role?.slug);
+  const [module, setModule] = useState<"events" | "vehicles">(
+    access.events ? "events" : "vehicles",
+  );
   const [status, setStatus] = useState<"" | "approved" | "rejected">("");
   const [search, setSearch] = useState("");
   const [appliedSearch, setAppliedSearch] = useState("");
@@ -32,6 +92,10 @@ const BookingHistoryPage = () => {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [viewError, setViewError] = useState("");
+  const [openingId, setOpeningId] = useState<number | null>(null);
+  const [eventBooking, setEventBooking] = useState<EventBookingColumns | null>(null);
+  const [vehicleBooking, setVehicleBooking] = useState<VehicleBooking | null>(null);
 
   const loadHistory = useCallback(async () => {
     if (!can(Permission.SYSTEM_HISTORY_VIEW)) {
@@ -68,6 +132,35 @@ const BookingHistoryPage = () => {
     void loadHistory();
   }, [loadHistory]);
 
+  useEffect(() => {
+    if (module === "events" && !access.events && access.vehicles) {
+      setModule("vehicles");
+      setPage(1);
+    }
+    if (module === "vehicles" && !access.vehicles && access.events) {
+      setModule("events");
+      setPage(1);
+    }
+  }, [access.events, access.vehicles, module]);
+
+  const openBooking = async (row: BookingHistoryRow) => {
+    setViewError("");
+    setOpeningId(row.id);
+    try {
+      if (row.module === "event") {
+        const response = await EventBookingService.getEventBooking(row.id);
+        setEventBooking(response.data.data);
+        return;
+      }
+      const response = await VehicleBookingService.getById(row.id);
+      setVehicleBooking(response.data);
+    } catch {
+      setViewError("Unable to open this booking.");
+    } finally {
+      setOpeningId(null);
+    }
+  };
+
   if (!can(Permission.SYSTEM_HISTORY_VIEW)) {
     return (
       <div className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-8 dark:border-slate-700 dark:bg-slate-900">
@@ -83,36 +176,45 @@ const BookingHistoryPage = () => {
 
   return (
     <div className="space-y-6">
-      <header className="flex items-center gap-3">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#0095D9]/10">
-          <History className="h-6 w-6 text-[#0095D9]" />
-        </div>
-        <div>
-          <h1 className="text-2xl font-bold text-[#1E3A5F] dark:text-white">
-            Booking History
-          </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            Approved and rejected event and vehicle bookings. Pending requests
-            stay in the approval queue.
-          </p>
-        </div>
+      <header
+        className="rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+        style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+      >
+        <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+          FilSched
+        </p>
+        <h1 className="mt-1 text-[32px] font-bold leading-[1.15]">
+          {access.mode === "approval" ? "Approval History" : "Booking History"}
+        </h1>
+        <p className="mt-1 text-lg leading-tight text-white">{historyCopy(access)}</p>
       </header>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <SummaryCard label="Approved events" value={summary.events_approved} />
-        <SummaryCard label="Rejected events" value={summary.events_rejected} />
-        <SummaryCard label="Approved trips" value={summary.vehicles_approved} />
-        <SummaryCard label="Rejected trips" value={summary.vehicles_rejected} />
+        {access.events && (
+          <>
+            <SummaryCard label="Approved events" value={summary.events_approved} />
+            <SummaryCard label="Rejected events" value={summary.events_rejected} />
+          </>
+        )}
+        {access.vehicles && (
+          <>
+            <SummaryCard label="Approved trips" value={summary.vehicles_approved} />
+            <SummaryCard label="Rejected trips" value={summary.vehicles_rejected} />
+          </>
+        )}
       </div>
 
-      <section className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
+      <section className="rounded-2xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+        {access.events && access.vehicles ? (
         <div className="flex flex-wrap gap-2">
           {(
             [
               ["events", "Event bookings"],
               ["vehicles", "Vehicle bookings"],
             ] as const
-          ).map(([value, label]) => (
+          )
+            .filter(([value]) => access[value])
+            .map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -120,18 +222,19 @@ const BookingHistoryPage = () => {
                 setModule(value);
                 setPage(1);
               }}
-              className={`rounded-xl px-4 py-2 text-sm font-semibold ${
+              className={`rounded-full px-4 py-2 text-sm font-semibold ${
                 module === value
-                  ? "bg-[#1E3A5F] text-white"
-                  : "border border-[#1E3A5F]/20 text-[#1E3A5F] dark:border-slate-600 dark:text-slate-200"
+                  ? "bg-[#002583] text-white"
+                  : "border border-[#E5E8EF] bg-white text-[#1B3A80]"
               }`}
             >
               {label}
             </button>
           ))}
         </div>
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
-          <label className="text-sm text-slate-600 dark:text-slate-300">
+        ) : null}
+        <div className={`grid gap-3 md:grid-cols-3 ${access.events && access.vehicles ? "mt-4" : ""}`}>
+          <label className="text-sm font-semibold text-[#1B3A80]">
             Status
             <select
               value={status}
@@ -139,14 +242,14 @@ const BookingHistoryPage = () => {
                 setStatus(event.target.value as "" | "approved" | "rejected");
                 setPage(1);
               }}
-              className="mt-1 w-full rounded-xl border border-[#1E3A5F]/20 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2 text-[#1B3A80] outline-none focus:ring-2 focus:ring-[#FFB800]"
             >
               <option value="">Approved and rejected</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
             </select>
           </label>
-          <label className="text-sm text-slate-600 dark:text-slate-300 md:col-span-2">
+          <label className="text-sm font-semibold text-[#1B3A80] md:col-span-2">
             Search
             <input
               type="search"
@@ -157,7 +260,7 @@ const BookingHistoryPage = () => {
                   ? "Purpose, requester, office, or venue"
                   : "Purpose, requester, destination, vehicle, or driver"
               }
-              className="mt-1 w-full rounded-xl border border-[#1E3A5F]/20 bg-white px-3 py-2 dark:border-slate-600 dark:bg-slate-800 dark:text-white"
+              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2 text-[#1B3A80] outline-none focus:ring-2 focus:ring-[#FFB800]"
             />
           </label>
         </div>
@@ -167,7 +270,7 @@ const BookingHistoryPage = () => {
             setAppliedSearch(search.trim());
             setPage(1);
           }}
-          className="mt-4 rounded-xl bg-[#1E3A5F] px-4 py-2 text-sm font-medium text-white"
+          className="mt-4 rounded-xl bg-[#FFB800] px-4 py-2 text-sm font-bold text-[#112138]"
         >
           Search
         </button>
@@ -178,9 +281,14 @@ const BookingHistoryPage = () => {
           {error}
         </p>
       ) : null}
+      {viewError ? (
+        <p className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {viewError}
+        </p>
+      ) : null}
 
-      <section className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-        <h2 className="text-base font-semibold text-[#1E3A5F] dark:text-white">
+      <section className="rounded-2xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+        <h2 className="text-base font-semibold text-[#002583]">
           {module === "events" ? "Event booking history" : "Vehicle booking history"}
         </h2>
         {loading ? (
@@ -209,6 +317,7 @@ const BookingHistoryPage = () => {
                   <th className="px-3 py-2">Schedule</th>
                   <th className="px-3 py-2">Status</th>
                   <th className="px-3 py-2">Recorded</th>
+                  <th className="px-3 py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -242,6 +351,16 @@ const BookingHistoryPage = () => {
                     </td>
                     <td className="px-3 py-2 capitalize">{row.status}</td>
                     <td className="px-3 py-2">{row.updated_at ?? "—"}</td>
+                    <td className="px-3 py-2 text-right">
+                      <button
+                        type="button"
+                        disabled={openingId === row.id}
+                        onClick={() => void openBooking(row)}
+                        className="text-sm font-semibold text-[#1E3A5F] disabled:opacity-50"
+                      >
+                        {openingId === row.id ? "Opening..." : "View"}
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -272,14 +391,35 @@ const BookingHistoryPage = () => {
           </div>
         </div>
       </section>
+
+      {eventBooking ? (
+        <EventBookingView
+          booking={eventBooking}
+          onClose={() => setEventBooking(null)}
+        />
+      ) : null}
+      {vehicleBooking ? (
+        <VehicleBookingView
+          isOpen
+          booking={vehicleBooking}
+          canApprove={false}
+          canCancel={false}
+          canAssign={false}
+          onClose={() => setVehicleBooking(null)}
+          onApprove={() => undefined}
+          onReject={() => undefined}
+          onCancelBooking={() => undefined}
+          onAssign={() => undefined}
+        />
+      ) : null}
     </div>
   );
 };
 
 const SummaryCard = ({ label, value }: { label: string; value: number }) => (
-  <section className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-5 shadow-sm dark:border-slate-700 dark:bg-slate-900">
-    <p className="text-xs font-semibold uppercase text-slate-500">{label}</p>
-    <p className="mt-2 text-2xl font-bold text-[#1E3A5F] dark:text-white">{value}</p>
+  <section className="rounded-[20px] border-l-[7px] border-l-[var(--stat-1)] bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)]">
+    <p className="text-[11px] font-bold uppercase tracking-wide text-[#4A5568]">{label}</p>
+    <p className="mt-2 text-4xl font-extrabold leading-none text-[#1B3A80]">{value}</p>
   </section>
 );
 

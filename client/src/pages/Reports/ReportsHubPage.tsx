@@ -1,7 +1,14 @@
 import { Link } from "react-router-dom";
-import { BarChart3, Car } from "lucide-react";
+import { BarChart3, Car, Gauge, UserRound } from "lucide-react";
 import { Permission } from "../../permissions";
 import { usePermissions } from "../../hooks/usePermissions";
+import { bannerClass, cardClass } from "./reportStyles";
+
+const moduleCardClass =
+  "group rounded-[20px] border-l-[7px] bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition hover:-translate-y-0.5";
+
+const iconWrapClass =
+  "flex h-10 w-10 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]";
 
 const ReportsHubPage = () => {
   const { canAny } = usePermissions();
@@ -18,11 +25,12 @@ const ReportsHubPage = () => {
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-2xl font-bold text-[#1E3A5F] dark:text-white">
-          Reports & Analytics
-        </h1>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+      <header className={bannerClass}>
+        <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+          Reports
+        </p>
+        <h1 className="mt-1 text-2xl font-bold">Reports & Analytics</h1>
+        <p className="mt-1 text-sm text-white/80">
           Choose a report module authorized for your role.
         </p>
       </header>
@@ -31,13 +39,15 @@ const ReportsHubPage = () => {
         {canEvents && (
           <Link
             to="/reports/events"
-            className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-6 shadow-sm transition hover:border-[#0095D9] dark:border-slate-700 dark:bg-slate-900"
+            className={`${moduleCardClass} border-l-[var(--stat-4)]`}
           >
-            <BarChart3 className="h-8 w-8 text-[#0095D9]" />
-            <h2 className="mt-4 text-lg font-semibold text-[#1E3A5F] dark:text-white">
+            <div className={iconWrapClass}>
+              <BarChart3 className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-[#002583]">
               Event Reports
             </h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-sm text-[#5B6678]">
               Daily, weekly, and monthly event reports by department and venue.
             </p>
           </Link>
@@ -45,21 +55,55 @@ const ReportsHubPage = () => {
         {canVehicles && (
           <Link
             to="/reports/vehicles"
-            className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-6 shadow-sm transition hover:border-[#0095D9] dark:border-slate-700 dark:bg-slate-900"
+            className={`${moduleCardClass} border-l-[var(--stat-5)]`}
           >
-            <Car className="h-8 w-8 text-[#0095D9]" />
-            <h2 className="mt-4 text-lg font-semibold text-[#1E3A5F] dark:text-white">
-              Vehicle & Driver Reports
+            <div className={iconWrapClass}>
+              <Car className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-[#002583]">
+              Vehicle Reports
             </h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
-              Daily, weekly, monthly, driver, and vehicle usage reports.
+            <p className="mt-2 text-sm text-[#5B6678]">
+              Daily, weekly, monthly, and yearly trip reports.
+            </p>
+          </Link>
+        )}
+        {canVehicles && (
+          <Link
+            to="/reports/drivers"
+            className={`${moduleCardClass} border-l-[var(--stat-2)]`}
+          >
+            <div className={iconWrapClass}>
+              <UserRound className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-[#002583]">
+              Driver Reports
+            </h2>
+            <p className="mt-2 text-sm text-[#5B6678]">
+              Driver assignments, leave, and license monitoring.
+            </p>
+          </Link>
+        )}
+        {canVehicles && (
+          <Link
+            to="/reports/vehicle-usage"
+            className={`${moduleCardClass} border-l-[var(--stat-6)]`}
+          >
+            <div className={iconWrapClass}>
+              <Gauge className="h-6 w-6" />
+            </div>
+            <h2 className="mt-4 text-lg font-bold text-[#002583]">
+              Vehicle Usage Reports
+            </h2>
+            <p className="mt-2 text-sm text-[#5B6678]">
+              How often each vehicle is booked.
             </p>
           </Link>
         )}
       </div>
 
       {!canEvents && !canVehicles && (
-        <p className="rounded-2xl border border-[#1E3A5F]/15 bg-white p-6 text-sm text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400">
+        <p className={`${cardClass} text-sm text-[#5B6678]`}>
           No report modules are available for this role.
         </p>
       )}

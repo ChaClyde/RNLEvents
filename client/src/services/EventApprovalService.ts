@@ -36,6 +36,22 @@ export const eventApprovalService = {
     );
     return res.data;
   },
+
+  async returnToRequester(id: number, remarks: string): Promise<ApiItem<EventBooking>> {
+    const res = await AxiosInstance.put<ApiItem<EventBooking>>(
+      `/event-bookings/updateStatus/${id}`,
+      { status: "returned", approval_remarks: remarks.trim() },
+    );
+    return res.data;
+  },
+
+  async resubmit(id: number): Promise<ApiItem<EventBooking>> {
+    const res = await AxiosInstance.put<ApiItem<EventBooking>>(
+      `/event-bookings/updateStatus/${id}`,
+      { status: "resubmitted" },
+    );
+    return res.data;
+  },
 };
 
 /** Pulls the first Laravel validation/auth message out of an axios error. */

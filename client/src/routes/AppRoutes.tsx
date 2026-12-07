@@ -10,11 +10,13 @@ import EventBookingMainPage from "../pages/EventBooking/EventBookingMainPage";
 import ScheduleCalendarPage from "../pages/Calendar/ScheduleCalendarPage";
 import VehicleBookingMainPage from "../pages/VehicleBooking/VehicleBookingMainPage";
 import VehicleMainPage from "../pages/Vehicle/VehicleMainPage";
+import VehicleMaintenanceMainPage from "../pages/Vehicle/VehicleMaintenanceMainPage";
 import DriverMainPage from "../pages/Driver/DriverMainPage";
 import TrashBinMainPage from "../pages/TrashBin/TrashBinMainPage";
 import UserMainPage from "../pages/User/UserMainPage";
 import LoginPage from "../pages/Login/LoginPage";
 import PlaceholderPage from "../pages/Placeholder/PlaceholderPage";
+import SettingsPage from "../pages/Settings/SettingsPage";
 import ProfilePage from "../pages/Profile/ProfilePage";
 import DashboardMainPage from "../pages/Dashboard/DashboardMainPage";
 import EventReportsPage from "../pages/Reports/EventReportsPage";
@@ -26,6 +28,7 @@ import AnnouncementsPage from "../pages/Announcements/AnnouncementsPage";
 import EventApprovalMainPage from "../pages/EventApprovals/EventApprovalMainPage";
 import VehicleApprovalMainPage from "../pages/VehicleApprovals/VehicleApprovalMainPage";
 import TripListPage from "../pages/Trips/TripListPage";
+import AuditLogsPage from "../pages/AuditLogs/AuditLogsPage";
 
 import RequirePermission from "./RequirePermission";
 import { GuestRoute, RequireAuth } from "./RequireAuth";
@@ -72,6 +75,10 @@ const AppRoutes = () => {
 
             <Route path="/vehicles" element={<VehicleMainPage />} />
             <Route path="/vehicle-list" element={<VehicleMainPage />} />
+            <Route
+              path="/vehicle-maintenance"
+              element={<VehicleMaintenanceMainPage />}
+            />
             <Route path="/drivers" element={<DriverMainPage />} />
             <Route path="/trips" element={<TripListPage />} />
 
@@ -96,18 +103,21 @@ const AppRoutes = () => {
 
             <Route path="/reports/events" element={<EventReportsPage />} />
 
-            <Route path="/reports/vehicles" element={<VehicleReportsPage />} />
+            <Route path="/reports/vehicles" element={<VehicleReportsPage mode="bookings" />} />
+            <Route path="/reports/drivers" element={<VehicleReportsPage mode="driver" />} />
+            <Route path="/reports/vehicle-usage" element={<VehicleReportsPage mode="usage" />} />
 
             {/* Other Modules */}
             <Route path="/booking-history" element={<BookingHistoryPage />} />
 
-            <Route path="/audit-logs" element={<PlaceholderPage />} />
+            <Route path="/logs" element={<AuditLogsPage />} />
+            <Route path="/audit-logs" element={<AuditLogsPage />} />
 
             <Route path="/messenger" element={<MessengerPage />} />
 
             <Route path="/announcements" element={<AnnouncementsPage />} />
 
-            <Route path="/settings" element={<PlaceholderPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
 
             <Route path="/trash-bin" element={<TrashBinMainPage />} />
           </Route>

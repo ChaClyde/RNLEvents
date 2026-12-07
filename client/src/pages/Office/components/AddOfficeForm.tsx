@@ -41,6 +41,7 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
   const [errors, setErrors] = useState<OfficeFieldErrors>({});
   const [formError, setFormError] = useState("");
 
+  // Start with a clean form every time the modal opens
   useEffect(() => {
     if (isOpen) {
       setOfficeCode("");
@@ -81,7 +82,6 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
     } catch (error) {
       if (isAxiosError(error) && error.response?.status === 422) {
         const fieldErrors: OfficeFieldErrors = error.response.data.errors ?? {};
-
         setErrors(fieldErrors);
 
         if (Object.keys(fieldErrors).length === 0) {
@@ -95,8 +95,7 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
       } else {
         setFormError("Unable to save the office. Please try again.");
       }
-
-      console.error("Error storing office:", error);
+      console.error("Unexpected error occurred during store office: ", error);
     } finally {
       setLoadingStore(false);
     }
@@ -110,29 +109,54 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
     >
       <form onSubmit={handleStoreOffice} className="space-y-6">
         {/* Header */}
-        <div className="relative mb-6 overflow-hidden rounded-2xl border border-[#0095D9]/20 bg-[#0095D9]/5 p-6">
-          <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#0095D9]/15 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-[#003B5C]/10 blur-3xl" />
+        <div className="flex items-center gap-4 rounded-2xl bg-[linear-gradient(90deg,#2E5A99_0%,#101F35_100%)] px-5 py-4 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]">
+          <div className="rounded-xl bg-white/15 p-3 text-white ring-1 ring-white/25">
+            <Building2 className="h-6 w-6" />
+          </div>
 
-          <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-linear-to-r from-[#003B5C] to-[#0095D9] p-3">
-              <Building2 className="h-6 w-6 text-white" />
+          <div>
+            <h1 className="text-xl font-bold">Add Office</h1>
+            <p className="mt-1 text-sm text-white/85">
+              Register a new university office and its contact information.
+              Fields marked with an asterisk are required.
+            </p>
+          </div>
+        </div>
+
+        {/* Office Summary (live preview of the new office) */}
+        <div className="rounded-2xl bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+          <div className="flex flex-col items-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#E3EBFF] text-[#2E5A99]">
+              <Building2 size={32} />
             </div>
 
-            <div>
-              <h1 className="text-2xl font-bold text-[#003B5C]">Add Office</h1>
-              <p className="mt-1 text-sm text-gray-500">
-                Register a new university office and its contact information.
-              </p>
+            <h2 className="mt-4 text-xl font-bold text-[#112138]">
+              {officeName.trim() || "New office"}
+            </h2>
+            <p className="text-[#5B6678]">
+              {officeCode.trim() || "No office code"}
+              {officeType.trim() && ` • ${officeType.trim()}`}
+            </p>
+
+            <div className="mt-3">
+              <span
+                className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${
+                  status === "active"
+                    ? "bg-[#E7F6E3] text-[#3A9D23]"
+                    : "bg-[#F1F3F7] text-[#5B6678]"
+                }`}
+              >
+                {status === "active" ? "Active" : "Inactive"}
+              </span>
             </div>
           </div>
         </div>
 
         {/* Office Identification */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
+        <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
           <div className="mb-5 flex items-center gap-2">
-            <Building2 size={18} className="text-[#0095D9]" />
-            <h2 className="font-semibold text-[#003B5C]">
+            <Building2 size={18} className="text-[#2E5A99]" />
+            <h2 className="font-semibold text-[#112138]">
               Office Identification
             </h2>
           </div>
@@ -171,10 +195,10 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
         </div>
 
         {/* Office Information */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
+        <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
           <div className="mb-5 flex items-center gap-2">
-            <FileText size={18} className="text-[#0095D9]" />
-            <h2 className="font-semibold text-[#003B5C]">Office Information</h2>
+            <FileText size={18} className="text-[#2E5A99]" />
+            <h2 className="font-semibold text-[#112138]">Office Information</h2>
           </div>
 
           <div className="grid grid-cols-1 gap-4">
@@ -199,10 +223,10 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
         </div>
 
         {/* Contact Information */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
+        <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
           <div className="mb-5 flex items-center gap-2">
-            <Phone size={18} className="text-[#0095D9]" />
-            <h2 className="font-semibold text-[#003B5C]">
+            <Phone size={18} className="text-[#2E5A99]" />
+            <h2 className="font-semibold text-[#112138]">
               Contact Information
             </h2>
           </div>
@@ -229,34 +253,34 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
         </div>
 
         {/* Status */}
-        <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
-          <div className="mb-4 flex items-center gap-2">
-            <ToggleRight size={18} className="text-[#003B5C]" />
-            <h2 className="font-semibold text-[#003B5C]">Office Status</h2>
+        <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+          <div className="mb-5 flex items-center gap-2">
+            <ToggleRight size={18} className="text-[#3A9D23]" />
+            <h2 className="font-semibold text-[#112138]">Office Status</h2>
           </div>
 
           <select
             value={status}
             onChange={(e) => setStatus(e.target.value as OfficeStatus)}
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-sm text-gray-700 outline-none transition focus:border-[#00679E] focus:ring-2 focus:ring-[#00679E]/20"
+            className="w-full rounded-lg border border-[#E5E8EF] bg-white px-4 py-3 text-sm text-[#112138] outline-none transition focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/20"
           >
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
 
           {errors.status && (
-            <p className="mt-1 text-sm text-red-500">{errors.status[0]}</p>
+            <p className="mt-1 text-sm text-[#B91C1C]">{errors.status[0]}</p>
           )}
         </div>
 
         {formError && (
-          <p role="alert" className="text-sm text-red-600">
+          <p role="alert" className="text-sm font-medium text-[#B91C1C]">
             {formError}
           </p>
         )}
 
         {/* Footer */}
-        <div className="flex justify-end gap-3 border-t border-[#0095D9]/10 pt-6">
+        <div className="flex justify-end gap-3 border-t border-[#E5E8EF] pt-5">
           {!loadingStore && <CloseButton label="Cancel" onClose={onClose} />}
 
           <SubmitButton

@@ -1,4 +1,15 @@
-export type PeriodKind = "daily" | "weekly" | "monthly";
+export type PeriodKind = "daily" | "weekly" | "monthly" | "yearly" | "6m" | "12m";
+
+export const PERIOD_OPTIONS: { value: PeriodKind; label: string }[] = [
+  { value: "daily", label: "Daily" },
+  { value: "weekly", label: "Weekly" },
+  { value: "monthly", label: "Monthly" },
+  { value: "yearly", label: "Yearly" },
+  { value: "6m", label: "Last 6 months" },
+  { value: "12m", label: "1 year" },
+];
+
+export const isRollingPeriod = (kind: PeriodKind) => kind === "6m" || kind === "12m";
 
 export const todayIso = () => {
   const date = new Date();
@@ -33,6 +44,19 @@ export const periodRange = (kind: PeriodKind, anchor: string) => {
     start.setDate(date.getDate() + mondayOffset);
     const end = new Date(start);
     end.setDate(start.getDate() + 6);
+    return { start: formatIso(start), end: formatIso(end) };
+  }
+
+  if (kind === "yearly") {
+    const start = new Date(date.getFullYear(), 0, 1);
+    const end = new Date(date.getFullYear(), 11, 31);
+    return { start: formatIso(start), end: formatIso(end) };
+  }
+
+  if (kind === "6m" || kind === "12m") {
+    const end = parseIso(todayIso());
+    const start = new Date(end);
+    start.setMonth(start.getMonth() - (kind === "6m" ? 6 : 12));
     return { start: formatIso(start), end: formatIso(end) };
   }
 

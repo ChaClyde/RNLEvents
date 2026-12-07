@@ -8,12 +8,15 @@ export interface EventReportFilters {
   office_id?: number | "";
   venue_id?: number | "";
   search?: string;
+  requester?: string;
+  approval_stage?: string;
   list?: "upcoming" | "past" | "";
   page?: number;
   per_page?: number;
   sort?: string;
   direction?: "asc" | "desc";
-  report?: "daily" | "weekly" | "monthly" | "";
+  report?: "daily" | "weekly" | "monthly" | "yearly" | "6m" | "12m" | "";
+  document?: "summary" | "history" | "department" | "venue" | "approval" | "financial" | "";
 }
 
 export interface EventReportCard {
@@ -30,6 +33,8 @@ export interface EventReportOfficeRow {
   approved: number;
   rejected: number;
   cancelled: number;
+  top_venues?: string;
+  monthly?: string;
 }
 
 export interface EventReportBookingRow {
@@ -40,6 +45,8 @@ export interface EventReportBookingRow {
   venue: string | null;
   date_start: string | null;
   date_end: string | null;
+  time_start?: string | null;
+  time_end?: string | null;
   status: string;
   approval_stage: string;
 }
@@ -56,12 +63,80 @@ export interface EventReportSummary {
   };
 }
 
+export interface EventReportVenueLeader {
+  venue: string;
+  office_name: string;
+  bookings: number;
+}
+
 export interface EventReportVenues {
   most_frequent: { label: string; value: number }[];
   least_utilized: { label: string; value: number }[];
   ranked?: { label: string; value: number }[];
   frequency: DashboardChart;
   distribution: DashboardChart;
+  department_use?: {
+    top_department: { label: string; value: number } | null;
+    leaders: EventReportVenueLeader[];
+    chart: DashboardChart;
+  };
+  details?: EventVenueDetail[];
+}
+
+export interface EventVenueDetail {
+  venue: string;
+  total: number;
+  approved: number;
+  cancelled: number;
+  booked_days: number;
+  top_period: string;
+  utilization: number;
+}
+
+export interface EventReportAnalytics {
+  status: DashboardChart;
+  monthly: DashboardChart;
+  departments: DashboardChart;
+  venues: DashboardChart;
+  weekday: DashboardChart;
+  approval_approved: DashboardChart;
+  approval_rejected: DashboardChart;
+}
+
+export interface EventFinanceRow {
+  event_booking_id: number;
+  purpose: string;
+  office: string;
+  venue: string;
+  venue_charges: string;
+  equipment_charges: string;
+  service_charges: string;
+  overtime_charges: string;
+  total: string;
+}
+
+export interface EventReportFinance {
+  venue_charges: string;
+  equipment_charges: string;
+  service_charges: string;
+  overtime_charges: string;
+  total_fees: string;
+  departments: { office_name: string; total: string }[];
+  venues: { venue: string; total: string }[];
+  bookings: EventFinanceRow[];
+}
+
+export interface EventApprovalRow {
+  event_booking_id: number;
+  purpose: string;
+  requested_by: string;
+  office_head: string;
+  event_admin: string;
+  business_manager: string;
+  vp_finance: string;
+  super_admin: string;
+  rejection_reasons: string;
+  processing_days: number | null;
 }
 
 export interface EventReportTrends {
@@ -115,6 +190,21 @@ const EventReportService = {
         total: number;
       };
     }>("/reports/events/bookings", { params: paramsOf(filters) }),
+  analytics: (filters: EventReportFilters) =>
+    AxiosInstance.get<{ message: string; data: EventReportAnalytics }>(
+      "/reports/events/analytics",
+      { params: paramsOf(filters) },
+    ),
+  finance: (filters: EventReportFilters) =>
+    AxiosInstance.get<{ message: string; data: EventReportFinance }>(
+      "/reports/events/finance",
+      { params: paramsOf(filters) },
+    ),
+  approvals: (filters: EventReportFilters) =>
+    AxiosInstance.get<{ message: string; data: EventApprovalRow[] }>(
+      "/reports/events/approvals",
+      { params: paramsOf(filters) },
+    ),
   exportPdf: (filters: EventReportFilters) =>
     AxiosInstance.get<Blob>("/reports/events/export/pdf", {
       params: paramsOf(filters),

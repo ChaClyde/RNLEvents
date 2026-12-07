@@ -1,11 +1,19 @@
 import { useEffect, useState, type FC, type FormEvent } from "react";
 import { isAxiosError } from "axios";
-import { Pencil, FileText, ToggleRight, Lock } from "lucide-react";
+import {
+  Pencil,
+  Shield,
+  FileText,
+  ToggleRight,
+  Lock,
+  Info,
+} from "lucide-react";
 import Modal from "../../../components/Modal";
 import CloseButton from "../../../components/Button/CloseButton";
 import SubmitButton from "../../../components/Button/SubmitButton";
 import FloatingLabelInput from "../../../components/Input/FloatingLabelInput";
 import RoleService from "../../../services/RoleService";
+import RoleStatusBadge from "./RoleStatusBadge";
 import RoleStatusSelect from "./RoleStatusSelect";
 import { slugify } from "../../../interfaces/Slugify";
 import type {
@@ -106,13 +114,13 @@ const EditRoleModal: FC<EditRoleModalProps> = ({
     >
       <form onSubmit={handleUpdateRole} className="space-y-6">
         {/* Header */}
-        <div className="flex items-center gap-4 border-b border-line pb-5">
-          <div className="rounded-xl bg-primary-soft p-3 text-primary">
+        <div className="flex items-center gap-4 rounded-2xl bg-[linear-gradient(90deg,#2E5A99_0%,#101F35_100%)] px-5 py-4 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]">
+          <div className="rounded-xl bg-white/15 p-3 text-white ring-1 ring-white/25">
             <Pencil className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-ink">Edit Role</h1>
-            <p className="mt-1 text-sm text-muted">
+            <h1 className="text-xl font-bold">Edit Role</h1>
+            <p className="mt-1 text-sm text-white/85">
               Update the role's name, description, and status.
             </p>
           </div>
@@ -120,74 +128,125 @@ const EditRoleModal: FC<EditRoleModalProps> = ({
 
         {/* System role notice */}
         {isSystemRole && (
-          <div className="flex items-start gap-3 rounded-xl border border-primary/20 bg-primary-soft p-4">
-            <Lock size={18} className="mt-0.5 shrink-0 text-primary" />
-            <p className="text-sm text-ink">
+          <div className="flex items-start gap-3 rounded-2xl border border-[#C9D6EE] bg-[#E3EBFF] p-4">
+            <Lock size={18} className="mt-0.5 shrink-0 text-[#2E5A99]" />
+            <p className="text-sm text-[#112138]">
               This is a system role. Only its description can be changed.
             </p>
           </div>
         )}
 
-        {/* Role Information */}
-        <div className="rounded-xl border border-line bg-surface p-5">
-          <div className="mb-5 flex items-center gap-2">
-            <FileText size={18} className="text-primary" />
-            <h2 className="font-semibold text-ink">Role Information</h2>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4">
-            <div>
-              <FloatingLabelInput
-                label="Role Name"
-                type="text"
-                name="name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-                autoFocus={!isSystemRole}
-                readOnly={isSystemRole}
-                errors={errors.name ?? errors.slug}
-              />
-              <p className="mt-1.5 text-xs text-muted">
-                Slug: <span className="font-mono">{slugPreview}</span>
-              </p>
+        {/* Role Summary */}
+        <div className="rounded-2xl bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+          <div className="flex flex-col items-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[#E3EBFF] text-[#2E5A99]">
+              <Shield size={32} />
             </div>
 
-            <FloatingLabelInput
-              label="Role Description"
-              type="text"
-              name="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              autoFocus={isSystemRole}
-              errors={errors.description}
-            />
+            <h2 className="mt-4 text-xl font-bold text-[#112138]">
+              {role.name}
+            </h2>
+            <p className="text-[#5B6678]">
+              {role.description || "No description"}
+            </p>
+
+            <div className="mt-3">
+              <RoleStatusBadge status={role.status} />
+            </div>
           </div>
         </div>
 
-        {/* Status */}
-        <div className="rounded-xl border border-line bg-surface p-5">
-          <div className="mb-5 flex items-center gap-2">
-            <ToggleRight size={18} className="text-primary" />
-            <h2 className="font-semibold text-ink">Role Status</h2>
+        {/* Role Information + Status */}
+        <div className="grid grid-cols-1 gap-4">
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <FileText className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Role Information</h3>
+            </div>
+
+            <div className="grid grid-cols-1 gap-4">
+              <div>
+                <FloatingLabelInput
+                  label="Role Name"
+                  type="text"
+                  name="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                  autoFocus={!isSystemRole}
+                  readOnly={isSystemRole}
+                  errors={errors.name ?? errors.slug}
+                />
+                <p className="mt-1.5 text-xs text-[#5B6678]">
+                  Slug: <span className="font-mono">{slugPreview}</span>
+                </p>
+              </div>
+
+              <FloatingLabelInput
+                label="Role Description"
+                type="text"
+                name="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                autoFocus={isSystemRole}
+                errors={errors.description}
+              />
+            </div>
           </div>
 
-          <RoleStatusSelect
-            value={status}
-            onChange={setStatus}
-            disabled={isSystemRole}
-            errors={errors.status}
-          />
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <ToggleRight className="text-[#3A9D23]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Role Status</h3>
+            </div>
+
+            <RoleStatusSelect
+              value={status}
+              onChange={setStatus}
+              disabled={isSystemRole}
+              errors={errors.status}
+            />
+          </div>
+
+          {/* Details */}
+          <div className="rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+            <div className="mb-4 flex items-center gap-2">
+              <Info className="text-[#2E5A99]" size={18} />
+              <h3 className="font-semibold text-[#112138]">Details</h3>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="text-[#5B6678]">Assigned Users</p>
+                <p className="font-semibold tabular-nums text-[#112138]">
+                  {role.users_count}
+                </p>
+              </div>
+              <div>
+                <p className="text-[#5B6678]">Role Type</p>
+                <p className="inline-flex items-center gap-1.5 font-semibold text-[#112138]">
+                  {isSystemRole ? (
+                    <>
+                      <Lock size={14} className="text-[#5B6678]" />
+                      System role
+                    </>
+                  ) : (
+                    "Custom role"
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
         {formError && (
-          <p role="alert" className="text-sm text-danger">
+          <p role="alert" className="text-sm font-medium text-[#B91C1C]">
             {formError}
           </p>
         )}
 
         {/* Footer */}
-        <div className="flex justify-end gap-3 border-t border-line pt-5">
+        <div className="flex justify-end gap-3 border-t border-[#E5E8EF] pt-5">
           {!loadingUpdate && <CloseButton label="Close" onClose={onClose} />}
           <SubmitButton
             label="Update Role"

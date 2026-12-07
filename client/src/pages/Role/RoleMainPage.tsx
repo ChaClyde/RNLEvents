@@ -54,6 +54,8 @@ const RoleMainPage = () => {
         onRoleDeleted={showToastMessage}
         refreshKey={handleRefresh}
       />
+
+      {/* The page header, stats, filters and table all live in RoleList */}
       <div className="flex flex-col gap-4">
         <RoleList
           refreshKey={refresh}

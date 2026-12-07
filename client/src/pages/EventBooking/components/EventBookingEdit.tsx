@@ -14,6 +14,7 @@ interface EventBookingEditProps {
   venues: VenueColumns[];
   offices: OfficeColumns[];
   onClose: () => void;
+  onView?: () => void;
   // Must throw on failure so the form can show the server errors
   onSubmit: (
     event_booking_id: number,
@@ -29,6 +30,7 @@ const EventBookingEdit = ({
   venues,
   offices,
   onClose,
+  onView,
   onSubmit,
   isSubmitting = false,
   uploadProgress = null,
@@ -48,6 +50,7 @@ const EventBookingEdit = ({
       venues={venues}
       offices={offices}
       onClose={onClose}
+      onView={onView}
       onSubmit={(data, attachment) =>
         onSubmit(booking.event_booking_id, data, attachment)
       }

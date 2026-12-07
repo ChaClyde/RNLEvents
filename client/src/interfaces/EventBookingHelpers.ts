@@ -1,5 +1,6 @@
 import type {
   EventBookingColumns,
+  EventBookingFeeLine,
   EventBookingStatus,
 } from "./EventBookingColumns";
 import { ApprovalStage } from "../permissions/constants";
@@ -8,18 +9,45 @@ export const EVENT_APPROVAL_PIPELINE = [
   ApprovalStage.OFFICE_HEAD,
   ApprovalStage.EVENT_ADMIN,
   ApprovalStage.EVENT_APPROVAL,
+  ApprovalStage.VP_FINANCE,
   ApprovalStage.SUPER_ADMIN,
 ] as const;
 
 export const EVENT_STAGE_LABELS: Record<string, string> = {
-  [ApprovalStage.OFFICE_HEAD]: "Pending Dean Approval",
+  [ApprovalStage.OFFICE_HEAD]: "Pending Office Head / Dean / Advisers",
   [ApprovalStage.EVENT_ADMIN]: "Pending Event Admin",
   [ApprovalStage.EVENT_APPROVAL]: "Pending Admin Approvals",
+  [ApprovalStage.VP_FINANCE]: "Pending VP Finance",
   [ApprovalStage.SUPER_ADMIN]: "Pending Super Admin Approval",
+};
+
+export const EVENT_STAGE_NAMES: Record<string, string> = {
+  [ApprovalStage.OFFICE_HEAD]: "Office Head / Dean / Advisers",
+  [ApprovalStage.EVENT_ADMIN]: "Event Admin",
+  [ApprovalStage.EVENT_APPROVAL]: "Admin Approvals",
+  [ApprovalStage.VP_FINANCE]: "VP Finance",
+  [ApprovalStage.SUPER_ADMIN]: "Super Admin",
 };
 
 export const getApprovalStageLabel = (stage: string | null | undefined): string =>
   EVENT_STAGE_LABELS[stage ?? ""] ?? (stage ? stage.replace(/_/g, " ") : "N/A");
+
+export const getApprovalStageName = (stage: string | null | undefined): string =>
+  EVENT_STAGE_NAMES[stage ?? ""] ?? (stage ? stage.replace(/_/g, " ") : "N/A");
+
+export const formatApprovalTime = (value?: string | null): string => {
+  if (!value) return "Time not recorded";
+  const normalized = value.includes("T") ? value : value.replace(" ", "T");
+  const date = new Date(normalized);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-PH", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+};
 
 export const getLifecycleLabel = (booking: EventBookingColumns): string => {
   if (booking.status === "pending") {
@@ -95,10 +123,19 @@ export const isFinancialTurn = (
   return false;
 };
 
-export const isRequesterEditable = (booking: EventBookingColumns): boolean =>
-  booking.status === "pending" &&
-  booking.approval_stage === ApprovalStage.OFFICE_HEAD &&
-  (booking.approvals?.length ?? 0) === 0;
+export const isRequesterEditable = (booking: EventBookingColumns): boolean => {
+  const deanDecided = (booking.approvals ?? []).some(
+    (row) =>
+      row.approval_stage === ApprovalStage.OFFICE_HEAD &&
+      (row.action === "approved" || row.action === "rejected"),
+  );
+
+  return (
+    !deanDecided &&
+    booking.approval_stage === ApprovalStage.OFFICE_HEAD &&
+    (booking.status === "pending" || booking.status === "returned")
+  );
+};
 
 // Today as YYYY-MM-DD in the user's local time
 export const getToday = (): string => new Date().toLocaleDateString("en-CA");
@@ -175,6 +212,9 @@ export const getStatusStyle = (status: EventBookingStatus): string => {
     case "cancelled":
       return "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300";
 
+    case "returned":
+      return "bg-orange-100 text-orange-700 dark:bg-orange-900/80 dark:text-orange-300";
+
     default:
       return "bg-yellow-100 text-yellow-700 dark:bg-yellow-900/80 dark:text-yellow-300";
   }
@@ -188,6 +228,8 @@ export const getStatusLabel = (status: EventBookingStatus): string => {
       return "Rejected";
     case "cancelled":
       return "Cancelled";
+    case "returned":
+      return "Returned";
     default:
       return "Pending";
   }
@@ -250,4 +292,40 @@ export const parseApiError = (
       ? err.response.data.conflicts
       : [],
   };
+};
+
+export const RENTAL_FEE_EXPLAINER =
+  "Rental is the venue rate multiplied by the hours you use from 8:00 AM to 5:00 PM, Monday to Friday. Hours before 8:00 AM, from 5:00 PM onward, and all of Saturday and Sunday are added as overtime.";
+
+export const formatPeso = (value: string | number | null | undefined): string => {
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return "Not recorded";
+  return `₱${amount.toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+};
+
+const quantityText = (quantity: string, unit: string): string => {
+  const amount = Number(quantity);
+  const shown = Number.isFinite(amount)
+    ? amount.toLocaleString(undefined, { maximumFractionDigits: 2 })
+    : quantity;
+
+  if (unit === "hour") return `${shown} ${amount === 1 ? "hour" : "hours"}`;
+  if (unit === "day") return `${shown} ${amount === 1 ? "day" : "days"}`;
+  if (unit === "booking") return shown;
+  return `${shown} ${unit}`;
+};
+
+export const describeFeeLine = (line: EventBookingFeeLine): string => {
+  const name =
+    line.line_type === "venue"
+      ? "Rental"
+      : line.line_type === "overtime"
+        ? "Overtime"
+        : line.label;
+  const when = line.schedule_date ? ` on ${line.schedule_date.slice(0, 10)}` : "";
+
+  return `${name}${when}: ${formatPeso(line.unit_amount)} × ${quantityText(line.quantity, line.unit)} = ${formatPeso(line.line_amount)}`;
 };

@@ -1,22 +1,30 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { isAxiosError } from "axios";
 import {
-  Search,
-  Plus,
-  Pencil,
-  Trash2,
   Building2,
-  Users,
-  RefreshCw,
+  Download,
+  Layers,
+  Pencil,
+  Plus,
   Power,
   PowerOff,
-  ChevronLeft,
-  ChevronRight,
+  RefreshCw,
+  Search,
+  Trash2,
+  Users,
 } from "lucide-react";
+import jsPDF from "jspdf";
+import autoTable from "jspdf-autotable";
 
-import OfficeService from "../../../services/OfficeService";
-import type { OfficeColumns } from "../../../interfaces/OfficeColumns";
 import OfficeStatusBadge from "./OfficeStatusBadge";
+import type {
+  OfficeColumns,
+  OfficeStatus,
+} from "../../../interfaces/OfficeColumns";
+
+import Spinner from "../../../components/Spinner/Spinner";
+import OfficeService from "../../../services/OfficeService";
 
 interface OfficeListProps {
   refreshKey: number;
@@ -25,58 +33,143 @@ interface OfficeListProps {
   onDelete: (office: OfficeColumns) => void;
 }
 
-type StatusFilter = "all" | "active" | "inactive";
-
 const ITEMS_PER_PAGE = 10;
 
-const OfficeList = ({
+// Palette taken from the top header / dashboard banner
+const GRADIENT = "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
+
+const FIELD =
+  "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
+
+const PAGE_BUTTON =
+  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
+
+const ROW_BUTTON =
+  "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
+
+const OfficeList: React.FC<OfficeListProps> = ({
   refreshKey,
   onAdd,
   onEdit,
   onDelete,
-}: OfficeListProps) => {
+}) => {
   const [offices, setOffices] = useState<OfficeColumns[]>([]);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [error, setError] = useState("");
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | OfficeStatus>("all");
   const [typeFilter, setTypeFilter] = useState("all");
+
   const [currentPage, setCurrentPage] = useState(1);
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [actionLoadingId, setActionLoadingId] = useState<number | null>(null);
+  // Tracks which office is currently being activated/deactivated.
+  const [updatingOfficeId, setUpdatingOfficeId] = useState<number | null>(null);
 
-  const loadOffices = async (showRefresh = false) => {
+  const [statusActionError, setStatusActionError] = useState("");
+
+  // ==========================================
+  // LOAD OFFICES
+  // ==========================================
+
+  const handleLoadOffices = useCallback(async (showRefresh = false) => {
     try {
       if (showRefresh) {
         setIsRefreshing(true);
       } else {
-        setIsLoading(true);
+        setLoading(true);
       }
 
-      setErrorMessage("");
+      setError("");
 
       const response = await OfficeService.loadOffices();
 
-      setOffices(response.data.offices ?? []);
-    } catch (error) {
-      if (isAxiosError(error)) {
-        setErrorMessage(
-          error.response?.data?.message ??
+      setOffices(
+        Array.isArray(response.data.offices) ? response.data.offices : [],
+      );
+    } catch (err) {
+      console.error("Failed to load offices:", err);
+
+      if (isAxiosError(err)) {
+        setError(
+          err.response?.data?.message ||
             "Unable to load offices. Please try again.",
         );
       } else {
-        setErrorMessage("An unexpected error occurred while loading offices.");
+        setError("An unexpected error occurred while loading offices.");
       }
     } finally {
-      setIsLoading(false);
+      setLoading(false);
       setIsRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    handleLoadOffices();
+  }, [handleLoadOffices, refreshKey]);
+
+  // ==========================================
+  // ACTIVATE / DEACTIVATE OFFICE
+  // ==========================================
+
+  const handleToggleStatus = async (office: OfficeColumns) => {
+    if (updatingOfficeId !== null) return;
+
+    const isCurrentlyActive = office.status === "active";
+    const action = isCurrentlyActive ? "deactivate" : "activate";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${action} the "${office.office_name}" office?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setUpdatingOfficeId(office.office_id);
+      setStatusActionError("");
+
+      if (isCurrentlyActive) {
+        await OfficeService.deactivateOffice(office.office_id);
+      } else {
+        await OfficeService.activateOffice(office.office_id);
+      }
+
+      // Update the table immediately after successful API response.
+      setOffices((previousOffices) =>
+        previousOffices.map((item) =>
+          item.office_id === office.office_id
+            ? {
+                ...item,
+                status: isCurrentlyActive ? "inactive" : "active",
+              }
+            : item,
+        ),
+      );
+    } catch (err) {
+      console.error("Failed to update office status:", err);
+
+      if (isAxiosError(err)) {
+        setStatusActionError(
+          err.response?.data?.message ||
+            `Unable to ${action} this office. Please try again.`,
+        );
+      } else {
+        setStatusActionError(
+          "An unexpected error occurred while updating the office.",
+        );
+      }
+
+      // Reload from the server if the update failed.
+      handleLoadOffices(true);
+    } finally {
+      setUpdatingOfficeId(null);
     }
   };
 
-  useEffect(() => {
-    loadOffices();
-  }, [refreshKey]);
+  // ==========================================
+  // SEARCH AND FILTER
+  // ==========================================
 
   const officeTypes = useMemo(() => {
     return Array.from(
@@ -89,16 +182,19 @@ const OfficeList = ({
   }, [offices]);
 
   const filteredOffices = useMemo(() => {
-    const normalizedSearch = search.toLowerCase().trim();
+    const normalizedSearch = searchTerm.trim().toLowerCase();
 
     return offices.filter((office) => {
       const matchesSearch =
         !normalizedSearch ||
-        office.office_code.toLowerCase().includes(normalizedSearch) ||
-        office.office_name.toLowerCase().includes(normalizedSearch) ||
-        (office.office_type ?? "").toLowerCase().includes(normalizedSearch) ||
-        (office.contact_email ?? "").toLowerCase().includes(normalizedSearch) ||
-        (office.location ?? "").toLowerCase().includes(normalizedSearch);
+        [
+          String(office.office_id),
+          office.office_code,
+          office.office_name,
+          office.office_type ?? "",
+          office.contact_email ?? "",
+          office.location ?? "",
+        ].some((value) => value.toLowerCase().includes(normalizedSearch));
 
       const matchesStatus =
         statusFilter === "all" || office.status === statusFilter;
@@ -108,21 +204,26 @@ const OfficeList = ({
 
       return matchesSearch && matchesStatus && matchesType;
     });
-  }, [offices, search, statusFilter, typeFilter]);
+  }, [offices, searchTerm, statusFilter, typeFilter]);
+
+  // ==========================================
+  // PAGINATION
+  // ==========================================
 
   const totalPages = Math.max(
     1,
     Math.ceil(filteredOffices.length / ITEMS_PER_PAGE),
   );
 
-  const paginatedOffices = filteredOffices.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE,
-  );
+  const paginatedOffices = useMemo(() => {
+    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+
+    return filteredOffices.slice(startIndex, startIndex + ITEMS_PER_PAGE);
+  }, [filteredOffices, currentPage]);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter, typeFilter]);
+  }, [searchTerm, statusFilter, typeFilter]);
 
   useEffect(() => {
     if (currentPage > totalPages) {
@@ -130,382 +231,495 @@ const OfficeList = ({
     }
   }, [currentPage, totalPages]);
 
-  const activeCount = offices.filter(
+  // ==========================================
+  // STATISTICS
+  // ==========================================
+
+  const totalOffices = offices.length;
+
+  const activeOffices = offices.filter(
     (office) => office.status === "active",
   ).length;
 
-  const inactiveCount = offices.filter(
+  const inactiveOffices = offices.filter(
     (office) => office.status === "inactive",
   ).length;
+
+  const totalTypes = officeTypes.length;
 
   const totalUsers = offices.reduce(
     (total, office) => total + (office.users_count ?? 0),
     0,
   );
 
-  const handleToggleStatus = async (office: OfficeColumns) => {
-    const activating = office.status === "inactive";
+  // ==========================================
+  // EXPORT PDF
+  // ==========================================
 
-    const confirmed = window.confirm(
-      `Are you sure you want to ${
-        activating ? "activate" : "deactivate"
-      } ${office.office_name}?`,
-    );
+  const handleExportPDF = () => {
+    const doc = new jsPDF();
 
-    if (!confirmed) return;
+    doc.setFontSize(16);
+    doc.text("Office Management Report", 14, 18);
 
-    try {
-      setActionLoadingId(office.office_id);
-      setErrorMessage("");
+    doc.setFontSize(10);
+    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 26);
+    doc.text(`Total Offices: ${totalOffices}`, 14, 33);
+    doc.text(`Active Offices: ${activeOffices}`, 14, 40);
+    doc.text(`Inactive Offices: ${inactiveOffices}`, 14, 47);
+    doc.text(`Assigned Users: ${totalUsers}`, 14, 54);
 
-      if (activating) {
-        await OfficeService.activateOffice(office.office_id);
-      } else {
-        await OfficeService.deactivateOffice(office.office_id);
-      }
+    autoTable(doc, {
+      startY: 62,
+      head: [
+        [
+          "No.",
+          "Office ID",
+          "Code",
+          "Office Name",
+          "Type",
+          "Contact Email",
+          "Location",
+          "Status",
+          "Users",
+        ],
+      ],
+      body: filteredOffices.map((office, index) => [
+        String(index + 1),
+        String(office.office_id),
+        office.office_code,
+        office.office_name,
+        office.office_type || "—",
+        office.contact_email || "—",
+        office.location || "—",
+        office.status.toUpperCase(),
+        String(office.users_count ?? 0),
+      ]),
+      styles: {
+        fontSize: 8,
+        cellPadding: 3,
+      },
+      headStyles: {
+        fontStyle: "bold",
+        fillColor: [46, 90, 153], // header blue #2E5A99
+        textColor: [255, 255, 255],
+      },
+    });
 
-      await loadOffices(true);
-    } catch (error) {
-      if (isAxiosError(error)) {
-        setErrorMessage(
-          error.response?.data?.message ??
-            `Unable to ${activating ? "activate" : "deactivate"} this office.`,
-        );
-      } else {
-        setErrorMessage("An unexpected error occurred.");
-      }
-    } finally {
-      setActionLoadingId(null);
-    }
+    doc.save("office-management-report.pdf");
   };
+
+  // ==========================================
+  // MAIN UI
+  // ==========================================
 
   return (
     <div className="space-y-6">
-      {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Total Offices
-              </p>
-              <h3 className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">
-                {offices.length}
-              </h3>
-            </div>
-            <div className="rounded-lg bg-[#0095D9]/10 p-3">
-              <Building2 className="h-6 w-6 text-[#0095D9]" />
-            </div>
-          </div>
+      {/* BANNER (same as the dashboard banner) */}
+      <header
+        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{
+          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+        }}
+      >
+        <div>
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+            FilSched
+          </p>
+          <h1 className="text-[32px] font-bold leading-[1.15]">
+            Office Management
+          </h1>
+          <p className="text-lg leading-tight text-white">
+            Manage university offices and their assigned users.
+          </p>
         </div>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Active Offices
-              </p>
-              <h3 className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">
-                {activeCount}
-              </h3>
-            </div>
-            <div className="rounded-lg bg-emerald-500/10 p-3">
-              <Power className="h-6 w-6 text-emerald-500" />
-            </div>
-          </div>
-        </div>
+        <button
+          type="button"
+          onClick={() => handleLoadOffices(true)}
+          disabled={loading || isRefreshing}
+          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+            <RefreshCw
+              size={14}
+              aria-hidden="true"
+              className={loading || isRefreshing ? "animate-spin" : ""}
+            />
+          </span>
+          Refresh
+        </button>
+      </header>
 
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Inactive Offices
-              </p>
-              <h3 className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">
-                {inactiveCount}
-              </h3>
-            </div>
-            <div className="rounded-lg bg-amber-500/10 p-3">
-              <PowerOff className="h-6 w-6 text-amber-500" />
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Assigned Users
-              </p>
-              <h3 className="mt-2 text-2xl font-bold text-gray-900 dark:text-white">
-                {totalUsers}
-              </h3>
-            </div>
-            <div className="rounded-lg bg-violet-500/10 p-3">
-              <Users className="h-6 w-6 text-violet-500" />
-            </div>
-          </div>
-        </div>
+      {/* STATISTICS (same cards as the dashboard) */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <StatCard
+          label="Total Offices"
+          value={totalOffices}
+          icon={<Building2 size={18} />}
+          edge="var(--stat-1)"
+        />
+        <StatCard
+          label="Active Offices"
+          value={activeOffices}
+          icon={<Power size={18} />}
+          edge="var(--stat-7)"
+        />
+        <StatCard
+          label="Inactive Offices"
+          value={inactiveOffices}
+          icon={<PowerOff size={18} />}
+          edge="var(--stat-8)"
+        />
+        <StatCard
+          label="Office Types"
+          value={totalTypes}
+          icon={<Layers size={18} />}
+          edge="var(--stat-2)"
+        />
+        <StatCard
+          label="Assigned Users"
+          value={totalUsers}
+          icon={<Users size={18} />}
+          edge="var(--stat-3)"
+        />
       </div>
 
-      {/* List Container */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
-        {/* Header */}
-        <div className="flex flex-col gap-4 border-b border-gray-200 p-5 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
-              Office Directory
-            </h2>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Manage university offices and their information.
-            </p>
-          </div>
+      {/* LOAD ERROR */}
+      {error && (
+        <div
+          role="alert"
+          className="flex flex-col justify-between gap-2 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C] sm:flex-row sm:items-center"
+        >
+          <span>{error}</span>
+
+          <button
+            type="button"
+            onClick={() => handleLoadOffices()}
+            className="font-semibold underline"
+          >
+            Try again
+          </button>
+        </div>
+      )}
+
+      {/* STATUS ACTION ERROR */}
+      {statusActionError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C]"
+        >
+          <span>{statusActionError}</span>
+
+          <button
+            type="button"
+            onClick={() => setStatusActionError("")}
+            className="font-semibold"
+            aria-label="Dismiss error"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* FILTERS */}
+      <section className="flex flex-col gap-3 rounded-2xl bg-white p-4 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF] lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search
+            size={18}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-[#8A97B8]"
+            aria-hidden="true"
+          />
+
+          <input
+            type="text"
+            value={searchTerm}
+            onChange={(event) => setSearchTerm(event.target.value)}
+            placeholder="Search office ID, code, name, email, or location..."
+            aria-label="Search offices"
+            className={`w-full pl-11 ${FIELD}`}
+          />
+        </div>
+
+        <select
+          value={statusFilter}
+          onChange={(event) =>
+            setStatusFilter(event.target.value as "all" | OfficeStatus)
+          }
+          aria-label="Filter by status"
+          className={FIELD}
+        >
+          <option value="all">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="inactive">Inactive</option>
+        </select>
+
+        <select
+          value={typeFilter}
+          onChange={(event) => setTypeFilter(event.target.value)}
+          aria-label="Filter by office type"
+          className={FIELD}
+        >
+          <option value="all">All Office Types</option>
+          {officeTypes.map((type) => (
+            <option key={type} value={type}>
+              {type}
+            </option>
+          ))}
+        </select>
+
+        <div className="flex items-center gap-2 lg:ml-auto">
+          <button
+            type="button"
+            onClick={handleExportPDF}
+            disabled={filteredOffices.length === 0}
+            className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download size={16} aria-hidden="true" />
+            Export PDF
+          </button>
 
           <button
             type="button"
             onClick={onAdd}
-            className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00679E] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#003B5C]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
           >
-            <Plus className="h-4 w-4" />
+            <Plus size={16} aria-hidden="true" />
             Add Office
           </button>
         </div>
+      </section>
 
-        {/* Search and Filters */}
-        <div className="flex flex-col gap-3 p-5 lg:flex-row lg:items-center">
-          <div className="relative flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search office code, name, email, or location..."
-              className="w-full rounded-lg border border-gray-300 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-900 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 dark:border-gray-700 dark:bg-gray-800 dark:text-white"
-            />
+      {/* OFFICE TABLE */}
+      <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+        {loading ? (
+          <div className="flex min-h-[300px] items-center justify-center">
+            <Spinner />
           </div>
+        ) : filteredOffices.length === 0 ? (
+          <div className="px-6 py-14 text-center">
+            <Building2 size={36} className="mx-auto mb-3 text-[#8A97B8]" />
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-          </select>
+            <h3 className="font-semibold text-[#112138]">No offices found</h3>
 
-          <select
-            value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
-          >
-            <option value="all">All Office Types</option>
-            {officeTypes.map((type) => (
-              <option key={type} value={type}>
-                {type}
-              </option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            onClick={() => loadOffices(true)}
-            disabled={isRefreshing}
-            title="Refresh offices"
-            className="inline-flex items-center justify-center rounded-lg border border-gray-300 p-2.5 text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${isRefreshing ? "animate-spin" : ""}`}
-            />
-          </button>
-        </div>
-
-        {/* Error */}
-        {errorMessage && (
-          <div className="mx-5 mb-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
-            {errorMessage}
-          </div>
-        )}
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[950px] text-left text-sm">
-            <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-800/70 dark:text-gray-400">
-              <tr>
-                <th className="px-5 py-4 font-semibold">Office</th>
-                <th className="px-5 py-4 font-semibold">Type</th>
-                <th className="px-5 py-4 font-semibold">Contact</th>
-                <th className="px-5 py-4 font-semibold">Location</th>
-                <th className="px-5 py-4 font-semibold">Users</th>
-                <th className="px-5 py-4 font-semibold">Status</th>
-                <th className="px-5 py-4 text-right font-semibold">Actions</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-gray-200 dark:divide-gray-700">
-              {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-5 py-12 text-center text-gray-500 dark:text-gray-400"
-                  >
-                    Loading offices...
-                  </td>
-                </tr>
-              ) : paginatedOffices.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="px-5 py-12 text-center text-gray-500 dark:text-gray-400"
-                  >
-                    <Building2 className="mx-auto mb-3 h-8 w-8 opacity-40" />
-                    <p className="font-medium">No offices found</p>
-                    <p className="mt-1 text-xs">
-                      Try changing your search or filters.
-                    </p>
-                  </td>
-                </tr>
-              ) : (
-                paginatedOffices.map((office) => (
-                  <tr
-                    key={office.office_id}
-                    className="transition hover:bg-gray-50 dark:hover:bg-gray-800/50"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="font-semibold text-gray-900 dark:text-white">
-                        {office.office_name}
-                      </div>
-                      <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {office.office_code}
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {office.office_type || "—"}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="text-gray-700 dark:text-gray-300">
-                        {office.contact_email || "—"}
-                      </div>
-                      <div className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-                        {office.contact_number || ""}
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {office.location || "—"}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span className="inline-flex items-center gap-1.5 text-gray-700 dark:text-gray-300">
-                        <Users className="h-4 w-4 text-gray-400" />
-                        {office.users_count ?? 0}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <OfficeStatusBadge status={office.status} />
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => onEdit(office)}
-                          title="Edit office"
-                          className="rounded-lg p-2 text-[#0095D9] transition hover:bg-[#0095D9]/10"
-                        >
-                          <Pencil className="h-4 w-4" />
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleToggleStatus(office)}
-                          disabled={actionLoadingId === office.office_id}
-                          title={
-                            office.status === "active"
-                              ? "Deactivate office"
-                              : "Activate office"
-                          }
-                          className={`rounded-lg p-2 transition disabled:opacity-50 ${
-                            office.status === "active"
-                              ? "text-amber-600 hover:bg-amber-500/10"
-                              : "text-emerald-600 hover:bg-emerald-500/10"
-                          }`}
-                        >
-                          {office.status === "active" ? (
-                            <PowerOff className="h-4 w-4" />
-                          ) : (
-                            <Power className="h-4 w-4" />
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onDelete(office)}
-                          title="Move office to trash"
-                          className="rounded-lg p-2 text-red-500 transition hover:bg-red-500/10"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        {/* Pagination */}
-        {!isLoading && filteredOffices.length > 0 && (
-          <div className="flex flex-col gap-3 border-t border-gray-200 px-5 py-4 dark:border-gray-700 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Showing{" "}
-              <span className="font-medium text-gray-800 dark:text-gray-200">
-                {(currentPage - 1) * ITEMS_PER_PAGE + 1}
-              </span>{" "}
-              to{" "}
-              <span className="font-medium text-gray-800 dark:text-gray-200">
-                {Math.min(currentPage * ITEMS_PER_PAGE, filteredOffices.length)}
-              </span>{" "}
-              of{" "}
-              <span className="font-medium text-gray-800 dark:text-gray-200">
-                {filteredOffices.length}
-              </span>{" "}
-              offices
+            <p className="mt-1 text-sm text-[#5B6678]">
+              Try adjusting your search or filters.
             </p>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
-                disabled={currentPage === 1}
-                className="rounded-lg border border-gray-300 p-2 text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-
-              <span className="px-2 text-sm text-gray-600 dark:text-gray-300">
-                Page {currentPage} of {totalPages}
-              </span>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setCurrentPage((page) => Math.min(totalPages, page + 1))
-                }
-                disabled={currentPage === totalPages}
-                className="rounded-lg border border-gray-300 p-2 text-gray-600 transition hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-            </div>
           </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[1100px] text-left text-sm">
+                <thead style={{ backgroundImage: GRADIENT }}>
+                  <tr className="text-xs font-bold uppercase tracking-wide text-white">
+                    <th className="px-5 py-4">No.</th>
+                    <th className="px-5 py-4">Office ID</th>
+                    <th className="px-5 py-4">Office</th>
+                    <th className="px-5 py-4">Type</th>
+                    <th className="px-5 py-4">Contact</th>
+                    <th className="px-5 py-4">Location</th>
+                    <th className="px-5 py-4">Users</th>
+                    <th className="px-5 py-4">Status</th>
+                    <th className="px-5 py-4 text-center">Actions</th>
+                  </tr>
+                </thead>
+
+                <tbody className="divide-y divide-[#E5E8EF]">
+                  {paginatedOffices.map((office, index) => {
+                    const isUpdating = updatingOfficeId === office.office_id;
+                    const rowNumber = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
+
+                    const isActive = office.status === "active";
+
+                    return (
+                      <tr
+                        key={office.office_id}
+                        className="transition hover:bg-[#F5F8FF]"
+                      >
+                        <td className="px-5 py-4 text-[#5B6678]">{rowNumber}</td>
+                        <td className="px-5 py-4 font-semibold text-[#112138]">
+                          {office.office_id}
+                        </td>
+
+                        {/* OFFICE NAME + CODE */}
+                        <td className="px-5 py-4">
+                          <div className="font-semibold text-[#112138]">
+                            {office.office_name}
+                          </div>
+                          <code className="mt-1 inline-block rounded bg-[#F1F4FA] px-2 py-0.5 text-xs text-[#5B6678]">
+                            {office.office_code}
+                          </code>
+                        </td>
+
+                        {/* TYPE */}
+                        <td className="px-5 py-4">
+                          {office.office_type ? (
+                            <span className="inline-flex items-center rounded-full bg-[#E3EBFF] px-2.5 py-1 text-xs font-semibold text-[#1B3A80]">
+                              {office.office_type}
+                            </span>
+                          ) : (
+                            <span className="text-[#5B6678]">—</span>
+                          )}
+                        </td>
+
+                        {/* CONTACT */}
+                        <td className="px-5 py-4">
+                          <div className="text-[#112138]">
+                            {office.contact_email || "—"}
+                          </div>
+                          {office.contact_number && (
+                            <div className="mt-1 text-xs text-[#5B6678]">
+                              {office.contact_number}
+                            </div>
+                          )}
+                        </td>
+
+                        {/* LOCATION */}
+                        <td className="max-w-[220px] px-5 py-4 text-[#5B6678]">
+                          <span className="line-clamp-2">
+                            {office.location || "—"}
+                          </span>
+                        </td>
+
+                        {/* USERS */}
+                        <td className="px-5 py-4 font-semibold tabular-nums text-[#1B3A80]">
+                          {office.users_count ?? 0}
+                        </td>
+
+                        {/* STATUS */}
+                        <td className="px-5 py-4">
+                          <OfficeStatusBadge status={office.status} />
+                        </td>
+
+                        {/* ACTIONS */}
+                        <td className="px-5 py-4">
+                          <div className="flex items-center justify-center gap-2">
+                            {/* EDIT */}
+                            <button
+                              type="button"
+                              onClick={() => onEdit(office)}
+                              aria-label={`Edit ${office.office_name}`}
+                              className={`${ROW_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
+                            >
+                              <Pencil size={13} />
+                              Edit
+                            </button>
+
+                            {/* ACTIVATE / DEACTIVATE */}
+                            <button
+                              type="button"
+                              onClick={() => handleToggleStatus(office)}
+                              disabled={
+                                isUpdating || updatingOfficeId !== null
+                              }
+                              aria-label={
+                                isActive
+                                  ? `Deactivate ${office.office_name}`
+                                  : `Activate ${office.office_name}`
+                              }
+                              className={`${ROW_BUTTON} ${
+                                isActive
+                                  ? "border-[#F0DC8C] bg-[#FFF1C2] text-[#7A5600] hover:bg-[#FFE89A]"
+                                  : "border-[#B7E8C6] bg-[#DCFCE7] text-[#15803D] hover:bg-[#C8F5D8]"
+                              }`}
+                            >
+                              {isUpdating ? (
+                                <span className="block h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                              ) : (
+                                <Power size={13} />
+                              )}
+                              {isActive ? "Deactivate" : "Activate"}
+                            </button>
+
+                            {/* DELETE */}
+                            <button
+                              type="button"
+                              onClick={() => onDelete(office)}
+                              title="Move to trash"
+                              aria-label={`Delete ${office.office_name}`}
+                              className={`${ROW_BUTTON} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
+                            >
+                              <Trash2 size={13} />
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* PAGINATION */}
+            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
+              <p className="text-sm text-[#5B6678]">
+                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
+                {Math.min(currentPage * ITEMS_PER_PAGE, filteredOffices.length)}{" "}
+                of {filteredOffices.length} offices
+              </p>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setCurrentPage((page) => page - 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Previous
+                </button>
+
+                <span className="text-sm text-[#5B6678]">
+                  Page {currentPage} of {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setCurrentPage((page) => page + 1)}
+                  className={PAGE_BUTTON}
+                >
+                  Next
+                </button>
+              </div>
+            </div>
+          </>
         )}
-      </div>
+      </section>
     </div>
+  );
+};
+
+// ==========================================
+// STAT CARD COMPONENT
+// ==========================================
+
+interface StatCardProps {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  edge: string; // left edge color
+}
+
+const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
+  return (
+    <article
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge }}
+    >
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
+          {label}
+        </p>
+        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
+          {value}
+        </p>
+      </div>
+
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+        {icon}
+      </span>
+    </article>
   );
 };
 

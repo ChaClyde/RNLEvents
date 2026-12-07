@@ -4,9 +4,10 @@ export type ApprovalStageKey =
   | "office_head"
   | "event_admin"
   | "event_approval"
+  | "vp_finance"
   | "super_admin";
 
-export type BookingStatus = "pending" | "approved" | "rejected" | "cancelled";
+export type BookingStatus = "pending" | "approved" | "rejected" | "cancelled" | "returned";
 
 export interface ApprovalRecord {
   event_booking_approval_id: number;
@@ -55,7 +56,9 @@ export interface EventBooking {
   expected_attendees: number;
   status: BookingStatus;
   approval_stage: ApprovalStageKey;
+  emergency_bypass?: boolean;
   approval_remarks: string | null;
+  return_reason?: string | null;
   cancellation_reason: string | null;
   approvals?: ApprovalRecord[];
   attachments?: {

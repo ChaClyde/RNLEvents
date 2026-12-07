@@ -4,6 +4,8 @@ import { FiRefreshCw, FiRotateCcw, FiSearch, FiTrash2 } from "react-icons/fi";
 import type { VehicleBooking } from "../../../interfaces/VehicleBookingColumns";
 import {
   formatDateRange,
+  getVehicleStatusLabel,
+  getVehicleStatusStyle,
   parseApiError,
 } from "../../../interfaces/VehicleBookingHelpers";
 import { useToastMessage } from "../../../hooks/useToastMessage";
@@ -36,9 +38,9 @@ const VehicleBookingTrash = () => {
       setLoading(true);
       setError("");
 
-      const response = await VehicleBookingService.loadTrashVehicleBookings();
+      const response = await VehicleBookingService.getTrash();
 
-      const data = response.data?.data ?? [];
+      const data = response.data ?? [];
 
       setBookings(Array.isArray(data) ? data : []);
     } catch (err) {
@@ -74,9 +76,7 @@ const VehicleBookingTrash = () => {
     try {
       setRestoringId(booking.vehicle_booking_id);
 
-      await VehicleBookingService.restoreVehicleBooking(
-        booking.vehicle_booking_id,
-      );
+      await VehicleBookingService.restore(booking.vehicle_booking_id);
 
       setBookings((previous) =>
         previous.filter(
@@ -102,9 +102,7 @@ const VehicleBookingTrash = () => {
     try {
       setDeletingId(booking.vehicle_booking_id);
 
-      await VehicleBookingService.forceDeleteVehicleBooking(
-        booking.vehicle_booking_id,
-      );
+      await VehicleBookingService.forceDelete(booking.vehicle_booking_id);
 
       setBookings((previous) =>
         previous.filter(
@@ -132,7 +130,7 @@ const VehicleBookingTrash = () => {
       {/* Header */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-bold text-[#002583] dark:text-white">
             Trashed Vehicle Bookings
           </h2>
           <p className="text-sm text-gray-500">
@@ -201,7 +199,7 @@ const VehicleBookingTrash = () => {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h3 className="break-words font-bold text-gray-900 dark:text-white">
+                  <h3 className="break-words font-bold text-[#002583] dark:text-white">
                     {booking.purpose}
                   </h3>
 
@@ -211,11 +209,11 @@ const VehicleBookingTrash = () => {
                 </div>
 
                 <span
-                  className={`shrink-0 rounded-full px-3 py-1 text-xs ${getStatusStyle(
+                  className={`shrink-0 rounded-full px-3 py-1 text-xs ${getVehicleStatusStyle(
                     booking.status,
                   )}`}
                 >
-                  {getStatusLabel(booking.status)}
+                  {getVehicleStatusLabel(booking.status)}
                 </span>
               </div>
 

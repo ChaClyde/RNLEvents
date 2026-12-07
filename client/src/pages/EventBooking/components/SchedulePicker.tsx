@@ -9,7 +9,7 @@ import {
 
 import TimeSelect from "./TimeSelect";
 import {
-  earliestBookingDate,
+  HISTORY_START,
   formatShortDate,
   to12h,
   WEEKDAY_SHORT,
@@ -61,7 +61,7 @@ const SchedulePicker = ({
   today,
   disabled,
 }: SchedulePickerProps) => {
-  const earliest = earliestBookingDate(today);
+  const earliest = HISTORY_START;
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [newDate, setNewDate] = useState("");
 
@@ -176,7 +176,7 @@ const SchedulePicker = ({
             />
             <Err message={errors.date_start} />
             <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-              Book at least 2 days before the event.
+              Past records can start on September 1, 2026. New bookings still need 2 days' notice.
             </p>
           </div>
 

@@ -133,7 +133,7 @@ const RoleTrash = () => {
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-bold text-gray-900 dark:text-white">
+          <h2 className="text-xl font-bold text-[#002583] dark:text-white">
             Deleted Roles
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -141,7 +141,7 @@ const RoleTrash = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-xl bg-[#0095D9]/10 px-4 py-3 text-[#00679E] dark:text-[#58C5F5]">
+        <div className="flex items-center gap-2 rounded-xl bg-[#E3EBFF] px-4 py-3 text-[#1B3A80] dark:text-[#58C5F5]">
           <FiTrash2 size={18} />
           <span className="text-sm font-semibold">
             {roles.length} Deleted {roles.length === 1 ? "Role" : "Roles"}
@@ -166,7 +166,7 @@ const RoleTrash = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search deleted roles..."
-          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/20 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#1B3A80] focus:ring-2 focus:ring-[#FFB800] dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
       </div>
 
@@ -181,7 +181,7 @@ const RoleTrash = () => {
       <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-700 dark:bg-gray-900">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
-            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#0095D9]/20 border-t-[#0095D9]" />
+            <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#E3EBFF] border-t-[#1B3A80]" />
             <p className="text-sm text-gray-500 dark:text-gray-400">
               Loading deleted roles...
             </p>
@@ -225,7 +225,7 @@ const RoleTrash = () => {
                     >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
-                          <div className="rounded-lg bg-[#0095D9]/10 p-2 text-[#00679E] dark:text-[#58C5F5]">
+                          <div className="rounded-lg bg-[#E3EBFF] p-2 text-[#1B3A80] dark:text-[#58C5F5]">
                             <FiShield size={18} />
                           </div>
 
@@ -234,7 +234,7 @@ const RoleTrash = () => {
                               {role.name}
                             </p>
                             {role.is_system_role && (
-                              <span className="text-xs text-[#00679E] dark:text-[#58C5F5]">
+                              <span className="text-xs text-[#1B3A80] dark:text-[#58C5F5]">
                                 System Role
                               </span>
                             )}

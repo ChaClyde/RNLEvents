@@ -6,12 +6,15 @@ export type VehicleBookingStatus =
   | "pending"
   | "approved"
   | "rejected"
-  | "cancelled";
+  | "cancelled"
+  | "returned";
 
-export type VehicleBookingStatusChange = Exclude<
-  VehicleBookingStatus,
-  "pending"
->;
+export type VehicleBookingStatusChange =
+  | "approved"
+  | "rejected"
+  | "cancelled"
+  | "returned"
+  | "resubmitted";
 
 export type VehicleApprovalStage =
   | "office_head"
@@ -113,6 +116,7 @@ export interface VehicleBooking {
 
   // Trip
   destination: string;
+  destination_address?: string | null;
   purpose: string;
   remarks: string | null;
 
@@ -142,6 +146,13 @@ export interface VehicleBooking {
     meal_breakdown?: { name: string; days: number }[];
     added_by_name?: string | null;
     added_at?: string | null;
+    default_unit_amount?: number;
+    edited_by_name?: string | null;
+    edited_at?: string | null;
+    previous_label?: string | null;
+    previous_quantity?: number | null;
+    previous_unit_amount?: number | null;
+    previous_amount?: number | null;
   }[] | null;
   charge_total?: number | string | null;
   calculation_confirmed_at?: string | null;
@@ -157,13 +168,16 @@ export interface VehicleBooking {
   // Status and approval
   status: VehicleBookingStatus;
   approval_stage: VehicleApprovalStage | string;
+  emergency_bypass?: boolean;
   approval_remarks: string | null;
+  return_reason?: string | null;
   cancellation_reason: string | null;
   approvals?: VehicleBookingApproval[];
   attachments?: {
     attachment_id: number;
     original_filename: string;
     mime_type?: string;
+    file_size?: number;
   }[];
 
   is_deleted: boolean;
@@ -182,6 +196,7 @@ export interface VehicleBookingFormData {
   office_id?: number;
 
   destination: string;
+  destination_address?: string | null;
   purpose: string;
   remarks?: string | null;
 
@@ -196,6 +211,7 @@ export interface VehicleBookingFormData {
   // Sent together or not at all. null clears an existing assignment.
   vehicle_id?: number | null;
   driver_id?: number | null;
+  emergency_bypass?: boolean;
 }
 
 export interface VehicleBookingStatusData {

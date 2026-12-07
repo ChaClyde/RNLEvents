@@ -13,9 +13,12 @@ import {
 } from "../../../interfaces/VehicleHelpers";
 
 const controlClass =
-  "w-full rounded-xl border border-[#0095D9]/20 bg-white px-4 py-3 text-sm text-gray-900 outline-none transition focus:border-[#0095D9] disabled:opacity-60";
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-3 text-sm text-[#112138] outline-none transition focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
 
-const labelClass = "mb-1.5 block text-xs font-medium text-gray-500";
+const labelClass = "mb-1.5 block text-xs font-medium text-[#5B6678]";
+
+const cardClass =
+  "rounded-2xl bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]";
 
 // ============================================================
 // ERROR BANNER
@@ -25,7 +28,10 @@ export const VehicleFormError: FC<{ message: string }> = ({ message }) => {
   if (!message) return null;
 
   return (
-    <div className="flex items-start gap-2 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+    <div
+      role="alert"
+      className="flex items-start gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C]"
+    >
       <AlertCircle size={18} className="mt-0.5 shrink-0" />
       <p>{message}</p>
     </div>
@@ -102,7 +108,7 @@ export const VehiclePhotoPicker: FC<VehiclePhotoPickerProps> = ({
 
   return (
     <div>
-      <div className="relative h-64 w-full overflow-hidden rounded-2xl border-2 border-dashed border-[#0095D9]/30 bg-[#0095D9]/5">
+      <div className="relative h-64 w-full overflow-hidden rounded-2xl border-2 border-dashed border-[#2E5A99]/30 bg-[#2E5A99]/5">
         {preview ? (
           <img
             src={preview}
@@ -110,7 +116,7 @@ export const VehiclePhotoPicker: FC<VehiclePhotoPickerProps> = ({
             className="h-full w-full object-cover"
           />
         ) : (
-          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#0095D9]/60">
+          <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#2E5A99]/60">
             <Truck size={40} />
             <p className="text-sm font-medium">No photo selected</p>
           </div>
@@ -120,7 +126,7 @@ export const VehiclePhotoPicker: FC<VehiclePhotoPickerProps> = ({
           <button
             type="button"
             onClick={handleRemove}
-            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#0095D9] text-white shadow"
+            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-[#2E5A99] text-white shadow"
             aria-label="Remove photo"
           >
             <X size={16} />
@@ -129,7 +135,7 @@ export const VehiclePhotoPicker: FC<VehiclePhotoPickerProps> = ({
 
         <label
           htmlFor={inputId}
-          className="absolute bottom-3 right-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-[#0095D9] bg-white text-[#0095D9] transition-all hover:bg-[#0095D9]/10"
+          className="absolute bottom-3 right-3 flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-[#2E5A99] bg-white text-[#2E5A99] transition-all hover:bg-[#E3EBFF]"
         >
           <Camera size={18} />
         </label>
@@ -143,9 +149,9 @@ export const VehiclePhotoPicker: FC<VehiclePhotoPickerProps> = ({
         />
       </div>
 
-      <p className="mt-2 text-xs text-gray-400">JPG, PNG or WEBP, up to 2MB.</p>
+      <p className="mt-2 text-xs text-[#5B6678]">JPG, PNG or WEBP, up to 2MB.</p>
 
-      {shownError && <p className="mt-1 text-xs text-red-500">{shownError}</p>}
+      {shownError && <p className="mt-1 text-xs text-[#B91C1C]">{shownError}</p>}
     </div>
   );
 };
@@ -172,10 +178,10 @@ const VehicleFormFields: FC<VehicleFormFieldsProps> = ({
 }) => (
   <>
     {/* Vehicle Information */}
-    <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
+    <div className={cardClass}>
       <div className="mb-5 flex items-center gap-2">
-        <Truck size={18} className="text-[#0095D9]" />
-        <h2 className="font-semibold text-[#003B5C]">Vehicle Information</h2>
+        <Truck size={18} className="text-[#2E5A99]" />
+        <h2 className="font-semibold text-[#112138]">Vehicle Information</h2>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -248,12 +254,12 @@ const VehicleFormFields: FC<VehicleFormFieldsProps> = ({
             ))}
           </select>
 
-          <p className="mt-1 text-xs text-gray-400">
+          <p className="mt-1 text-xs text-[#5B6678]">
             Available, Unavailable, and Under Maintenance update the booking list and the schedule calendar.
           </p>
 
           {errors.status && (
-            <p className="mt-1 text-xs text-red-500">{errors.status[0]}</p>
+            <p className="mt-1 text-xs text-[#B91C1C]">{errors.status[0]}</p>
           )}
         </div>
       </div>
@@ -273,16 +279,16 @@ const VehicleFormFields: FC<VehicleFormFieldsProps> = ({
         />
 
         {errors.description && (
-          <p className="mt-1 text-xs text-red-500">{errors.description[0]}</p>
+          <p className="mt-1 text-xs text-[#B91C1C]">{errors.description[0]}</p>
         )}
       </div>
     </div>
 
     {/* Person in Charge */}
-    <div className="rounded-2xl border border-[#0095D9]/20 bg-white p-5">
+    <div className={cardClass}>
       <div className="mb-5 flex items-center gap-2">
-        <User size={18} className="text-[#0095D9]" />
-        <h2 className="font-semibold text-[#003B5C]">Person in Charge</h2>
+        <User size={18} className="text-[#2E5A99]" />
+        <h2 className="font-semibold text-[#112138]">Person in Charge</h2>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

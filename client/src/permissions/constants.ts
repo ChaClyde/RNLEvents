@@ -5,6 +5,8 @@ export const RoleSlug = {
   ADMIN_APPROVALS: "admin-approvals",
   OIC_BUDGET: "oic-budget",
   DEAN_OFFICE_HEAD: "dean-office-head",
+  ADVISER: "adviser",
+  VP_FINANCE: "vp-finance",
   FACULTY_STAFF: "faculty-staff",
   STUDENT_REPUBLIC: "student-republic",
 } as const;
@@ -24,6 +26,7 @@ export const ApprovalStage = {
   OFFICE_HEAD: "office_head",
   EVENT_APPROVAL: "event_approval",
   EVENT_ADMIN: "event_admin",
+  VP_FINANCE: "vp_finance",
   VEHICLE_APPROVAL: "vehicle_approval",
   VEHICLE_ADMIN: "vehicle_admin",
   OIC_BUDGET: "oic_budget",

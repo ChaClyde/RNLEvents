@@ -16,6 +16,7 @@ interface EventBookingAddProps {
   ) => Promise<void>;
   isSubmitting?: boolean;
   uploadProgress?: number | null;
+  emergency?: boolean;
 }
 
 const EventBookingAdd = ({
@@ -25,14 +26,21 @@ const EventBookingAdd = ({
   onSubmit,
   isSubmitting = false,
   uploadProgress = null,
+  emergency = false,
 }: EventBookingAddProps) => {
   return (
     <EventBookingForm
-      title="Create Event Booking"
-      subtitle="Choose a venue, then fill out the details to submit an event booking request."
+      title={emergency ? "Emergency Event Booking" : "Create Event Booking"}
+      subtitle={
+        emergency
+          ? "File an emergency venue booking. It starts with Event Admin."
+          : "Choose a venue, then fill out the details to submit an event booking request."
+      }
       notice={{
-        title: "Booking Request Notice",
-        text: "Submitting this form does not automatically confirm your reservation. Your request will undergo the university's approval process.",
+        title: emergency ? "Emergency booking" : "Booking Request Notice",
+        text: emergency
+          ? "This request skips Office Head, Dean, and Adviser. It goes to Event Admin, then Admin Approvals, VP Finance, and Super Admin."
+          : "Submitting this form does not automatically confirm your reservation. Your request will undergo the university's approval process.",
       }}
       submitLabel="Submit Booking"
       submittingLabel="Submitting..."

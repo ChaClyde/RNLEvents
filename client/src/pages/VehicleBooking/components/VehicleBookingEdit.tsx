@@ -44,7 +44,6 @@ const VehicleBookingEdit: React.FC<VehicleBookingEditProps> = ({
     {},
   );
 
-  // Stable object, so the form only resets when the booking itself changes
   const initialData = useMemo(() => mapBookingToForm(booking), [booking]);
 
   useEffect(() => {
@@ -61,7 +60,13 @@ const VehicleBookingEdit: React.FC<VehicleBookingEditProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (data: VehicleBookingFormData) => {
+  const savedLetter = booking.attachments?.[0] ?? null;
+
+  const handleSubmit = async (
+    data: VehicleBookingFormData,
+    letter: File | null,
+    letterChange?: { removeExisting: boolean },
+  ) => {
     try {
       setLoading(true);
       setServerErrors({});
@@ -70,6 +75,18 @@ const VehicleBookingEdit: React.FC<VehicleBookingEditProps> = ({
         booking.vehicle_booking_id,
         data,
       );
+
+      if (letter) {
+        await VehicleBookingService.uploadLetter(
+          booking.vehicle_booking_id,
+          letter,
+        );
+      } else if (letterChange?.removeExisting && savedLetter) {
+        await VehicleBookingService.deleteLetter(
+          booking.vehicle_booking_id,
+          savedLetter.attachment_id,
+        );
+      }
 
       toast.success(
         response.message || "Vehicle booking updated successfully.",
@@ -91,73 +108,26 @@ const VehicleBookingEdit: React.FC<VehicleBookingEditProps> = ({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
-      onMouseDown={() => {
-        if (!loading) onClose();
+    <VehicleBookingForm
+      title="Edit Vehicle Booking"
+      subtitle="Update this vehicle booking. The request stays in its current approval step."
+      notice={{
+        title: "Update Booking Notice",
+        text: "Saving these changes updates the existing request. It does not create a new booking.",
       }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="vehicle-booking-edit-title"
-        className="relative flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-[#17212b]"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5 dark:border-gray-700">
-          <div>
-            <h2
-              id="vehicle-booking-edit-title"
-              className="text-xl font-bold text-[#003B5C] dark:text-white"
-            >
-              Edit Vehicle Booking
-            </h2>
-
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Update the details of your vehicle booking request.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            aria-label="Close modal"
-            className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-gray-700 dark:hover:text-white"
-          >
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              className="h-6 w-6"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                d="M6 18L18 6M6 6l12 12"
-              />
-            </svg>
-          </button>
-        </div>
-
-        <div className="overflow-y-auto px-6 py-6">
-          <VehicleBookingForm
-            initialData={initialData}
-            offices={offices}
-            vehicles={vehicles}
-            drivers={drivers}
-            serverErrors={serverErrors}
-            loading={loading}
-            submitLabel="Save Changes"
-            bookingId={booking.vehicle_booking_id}
-            onSubmit={handleSubmit}
-            onCancel={onClose}
-          />
-        </div>
-      </div>
-    </div>
+      initialData={initialData}
+      offices={offices}
+      vehicles={vehicles}
+      drivers={drivers}
+      serverErrors={serverErrors}
+      loading={loading}
+      submitLabel="Save Changes"
+      submittingLabel="Saving..."
+      bookingId={booking.vehicle_booking_id}
+      existingLetter={savedLetter}
+      onSubmit={handleSubmit}
+      onCancel={onClose}
+    />
   );
 };
 

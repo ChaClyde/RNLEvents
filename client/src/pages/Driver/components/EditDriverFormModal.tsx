@@ -1,9 +1,7 @@
 import { useEffect, useState, type FC, type FormEvent } from "react";
-import { Pencil } from "lucide-react";
+import { Loader2, Pencil } from "lucide-react";
 
 import Modal from "../../../components/Modal";
-import CloseButton from "../../../components/Button/CloseButton";
-import SubmitButton from "../../../components/Button/SubmitButton";
 import DriverService from "../../../services/DriverService";
 import type {
   DriverColumns,
@@ -17,7 +15,12 @@ import {
   validateDriverForm,
   type DriverFormValues,
 } from "../../../interfaces/DriverHelpers";
-import DriverFormFields, { DriverFormError } from "./DriverFormFields";
+import DriverFormFields, {
+  BTN_PRIMARY,
+  BTN_SECONDARY,
+  DriverFormError,
+  GRADIENT,
+} from "./DriverFormFields";
 
 interface EditDriverFormModalProps {
   driver: DriverColumns | null;
@@ -47,6 +50,11 @@ const EditDriverFormModal: FC<EditDriverFormModalProps> = ({
       setServerError("");
     }
   }, [isOpen, driver]);
+
+  const closeModal = () => {
+    if (loadingUpdate) return;
+    onClose();
+  };
 
   const handleChange = <K extends keyof DriverFormValues>(
     field: K,
@@ -102,26 +110,47 @@ const EditDriverFormModal: FC<EditDriverFormModalProps> = ({
 
   if (!driver) return null;
 
-  return (
-    <Modal isOpen={isOpen} onClose={onClose} showCloseButton>
-      <form onSubmit={handleUpdateDriver} className="space-y-6">
-        {/* Header */}
-        <div className="relative overflow-hidden rounded-2xl border border-[#0095D9]/20 bg-[#0095D9]/5 p-6">
-          <div className="absolute right-0 top-0 h-40 w-40 rounded-full bg-[#0095D9]/15 blur-3xl" />
-          <div className="absolute bottom-0 left-0 h-32 w-32 rounded-full bg-[#003B5C]/10 blur-3xl" />
+  const hasErrors = Object.values(errors).some(Boolean);
 
+  return (
+    <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
+      <form
+        onSubmit={handleUpdateDriver}
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: GRADIENT }}
+        >
           <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-linear-to-r from-[#003B5C] to-[#0095D9] p-3">
-              <Pencil className="h-6 w-6 text-white" />
+            <div className="rounded-2xl bg-white/15 p-3">
+              <Pencil className="h-6 w-6 text-[#FFB800]" />
             </div>
+
             <div>
-              <h1 className="text-2xl font-bold text-[#003B5C]">Edit Driver</h1>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+
+              <h1 className="text-2xl font-bold">Edit Driver</h1>
+
+              <p className="mt-1 text-sm text-white/80">
                 Update this driver's information and availability.
               </p>
             </div>
           </div>
         </div>
+
+        {/* Validation summary */}
+        {hasErrors && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
+          >
+            Please fix the highlighted fields below and try again.
+          </div>
+        )}
 
         <DriverFormError message={serverError} />
 
@@ -132,13 +161,29 @@ const EditDriverFormModal: FC<EditDriverFormModalProps> = ({
         />
 
         {/* Footer */}
-        <div className="flex justify-end gap-3 border-t border-[#0095D9]/10 pt-6">
-          {!loadingUpdate && <CloseButton label="Close" onClose={onClose} />}
-          <SubmitButton
-            label="Update Driver"
-            loading={loadingUpdate}
-            loadingLabel="Updating Driver..."
-          />
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={closeModal}
+            disabled={loadingUpdate}
+            className={BTN_SECONDARY}
+          >
+            Close
+          </button>
+
+          <button type="submit" disabled={loadingUpdate} className={BTN_PRIMARY}>
+            {loadingUpdate ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Updating Driver...
+              </>
+            ) : (
+              <>
+                <Pencil size={17} />
+                Update Driver
+              </>
+            )}
+          </button>
         </div>
       </form>
     </Modal>

@@ -177,7 +177,7 @@ const EventBookingTrash = () => {
       {/* Header */}
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
         <div>
-          <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+          <h2 className="text-lg font-bold text-[#002583] dark:text-white">
             Trashed Event Bookings
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
@@ -186,7 +186,7 @@ const EventBookingTrash = () => {
         </div>
 
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-[#0095D9]/10 px-3 py-1.5 text-xs font-semibold text-[#00679E] dark:text-[#38BDF8]">
+          <span className="rounded-full bg-[#E3EBFF] px-3 py-1.5 text-xs font-semibold text-[#1B3A80] dark:text-[#38BDF8]">
             {filteredBookings.length}{" "}
             {filteredBookings.length === 1 ? "booking" : "bookings"}
           </span>
@@ -211,7 +211,7 @@ const EventBookingTrash = () => {
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Search trashed bookings by purpose, venue, requestor, or office..."
-          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
+          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm text-gray-800 outline-none transition focus:border-[#1B3A80] focus:ring-2 focus:ring-[#FFB800] dark:border-gray-700 dark:bg-gray-900 dark:text-white"
         />
       </div>
 
@@ -232,7 +232,7 @@ const EventBookingTrash = () => {
       {/* Content */}
       {loading ? (
         <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center dark:border-gray-700 dark:bg-gray-900">
-          <FiRefreshCw className="mx-auto mb-3 animate-spin text-3xl text-[#0095D9]" />
+          <FiRefreshCw className="mx-auto mb-3 animate-spin text-3xl text-[#1B3A80]" />
           <p className="text-sm text-gray-500 dark:text-gray-400">
             Loading trashed event bookings...
           </p>
@@ -261,7 +261,7 @@ const EventBookingTrash = () => {
                   <p className="text-xs text-gray-400">
                     Booking #{booking.event_booking_id}
                   </p>
-                  <h3 className="mt-0.5 line-clamp-2 text-base font-bold text-gray-900 dark:text-white">
+                  <h3 className="mt-0.5 line-clamp-2 text-base font-bold text-[#002583] dark:text-white">
                     {booking.purpose}
                   </h3>
                 </div>
@@ -277,25 +277,25 @@ const EventBookingTrash = () => {
 
               <div className="space-y-2 text-sm text-gray-600 dark:text-gray-300">
                 <p className="flex items-center gap-2">
-                  <FiMapPin className="shrink-0 text-[#0095D9]" />
+                  <FiMapPin className="shrink-0 text-[#1B3A80]" />
                   <span className="truncate">
                     {booking.venue?.venue ?? "Venue unavailable"}
                   </span>
                 </p>
 
                 <p className="flex items-center gap-2">
-                  <FiCalendar className="shrink-0 text-[#0095D9]" />
+                  <FiCalendar className="shrink-0 text-[#1B3A80]" />
                   {formatDateRange(booking.date_start, booking.date_end)}
                 </p>
 
                 <p className="flex items-center gap-2">
-                  <FiClock className="shrink-0 text-[#0095D9]" />
+                  <FiClock className="shrink-0 text-[#1B3A80]" />
                   {formatTime(booking.time_start)} -{" "}
                   {formatTime(booking.time_end)}
                 </p>
 
                 <p className="flex items-center gap-2">
-                  <FiUser className="shrink-0 text-[#0095D9]" />
+                  <FiUser className="shrink-0 text-[#1B3A80]" />
                   <span className="truncate">
                     {booking.requested_by}
                     {booking.office?.office_name
@@ -314,7 +314,7 @@ const EventBookingTrash = () => {
                   type="button"
                   onClick={() => handleRestore(booking)}
                   disabled={restoringId === booking.event_booking_id}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-[#0095D9]/30 px-3 py-2.5 text-sm font-semibold text-[#00679E] transition hover:bg-[#0095D9]/10 disabled:opacity-50 dark:text-[#38BDF8]"
+                  className="flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] px-3 py-2.5 text-sm font-semibold text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:opacity-50 dark:text-[#38BDF8]"
                 >
                   <FiRotateCcw size={15} />
                   {restoringId === booking.event_booking_id
@@ -341,7 +341,7 @@ const EventBookingTrash = () => {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
           <div className="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl dark:bg-gray-900">
             <div className="flex items-center justify-between border-b border-gray-200 px-5 py-4 dark:border-gray-700">
-              <h2 className="text-lg font-bold text-gray-900 dark:text-white">
+              <h2 className="text-lg font-bold text-[#002583] dark:text-white">
                 Delete Permanently
               </h2>
 

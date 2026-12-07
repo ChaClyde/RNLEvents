@@ -1,18 +1,29 @@
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  FiX,
-  FiCalendar,
-  FiMapPin,
-  FiUsers,
-  FiUser,
-  FiPackage,
-  FiClock,
-  FiSave,
-  FiAlertCircle,
-  FiCheckCircle,
-  FiFile,
-  FiTrash2,
-} from "react-icons/fi";
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FC,
+  type ReactNode,
+} from "react";
+import { toast } from "sonner";
+import {
+  AlertCircle,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Eye,
+  FileText,
+  Loader2,
+  MapPin,
+  Package,
+  Save,
+  Trash2,
+  Upload,
+  User as UserIcon,
+  Users,
+  X,
+} from "lucide-react";
 
 import type {
   ConflictSuggestion,
@@ -25,8 +36,11 @@ import type {
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
 import type { OfficeColumns } from "../../../interfaces/OfficeColumns";
 import {
+  describeFeeLine,
+  formatPeso,
   getToday,
   parseApiError,
+  RENTAL_FEE_EXPLAINER,
 } from "../../../interfaces/EventBookingHelpers";
 import {
   buildInitialSchedule,
@@ -101,6 +115,7 @@ interface EventBookingFormProps {
   booking?: EventBookingColumns | null;
 
   onClose: () => void;
+  onView?: () => void;
   // Must throw on failure so this form can show the server errors
   onSubmit: (
     data: EventBookingFormData,
@@ -157,28 +172,116 @@ const isScheduleErrorKey = (key: string) =>
   key.startsWith("excluded_dates");
 
 // ============================================================
-// STYLES
+// STYLES (same palette as the Add Venue modal)
 // ============================================================
 
-const inputClass =
-  "w-full rounded-xl border border-gray-200 bg-gray-50 px-4 py-2.5 text-sm text-gray-800 outline-none transition focus:border-[#0095D9] focus:ring-2 focus:ring-[#0095D9]/10 dark:border-gray-700 dark:bg-gray-800 dark:text-white";
+const GRADIENT =
+  "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
 
-const labelClass =
-  "mb-1.5 block text-sm font-medium text-gray-700 dark:text-gray-300";
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
 
-const sectionClass =
-  "rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900";
+const LABEL = "mb-1.5 block text-sm font-medium text-[#112138]";
 
+const INPUT =
+  "w-full rounded-xl border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25 disabled:opacity-60";
+
+const BTN_PRIMARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DANGER =
+  "inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-2 text-sm font-semibold text-[#B91C1C] transition hover:bg-[#FDCFCF] disabled:opacity-50";
+
+// Yellow notice box (gym schedule, signature reminder, booking notice)
+const NOTICE_BOX =
+  "rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] p-4 text-sm text-[#7A5600]";
+
+const ALERT_BOX =
+  "rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]";
+
+const FIELD_ORDER = [
+  "venue_id",
+  "date_start",
+  "date_end",
+  "time_start",
+  "time_end",
+  "weekdays",
+  "schedule",
+  "purpose",
+  "expected_attendees",
+  "resources",
+  "gym_responsibilities_acknowledged",
+  "requested_by",
+  "office_id",
+  "email",
+  "tel_number",
+  "letter",
+  "signature",
+  "conflicts",
+  "status",
+];
+
+const SCROLL_TARGET: Record<string, string> = {
+  date_start: "schedule",
+  date_end: "schedule",
+  time_start: "schedule",
+  time_end: "schedule",
+  weekdays: "schedule",
+  schedule: "schedule",
+  conflicts: "schedule",
+  gym_responsibilities_acknowledged: "gym_responsibilities_acknowledged",
+};
+
+const revealMistakes = (validationErrors: Record<string, string>) => {
+  const ranked = FIELD_ORDER.flatMap((key) =>
+    validationErrors[key] ? [[key, validationErrors[key]] as const] : [],
+  );
+  const extras = Object.entries(validationErrors).filter(
+    ([key, message]) => message && !FIELD_ORDER.includes(key),
+  );
+  const entries = [...ranked, ...extras];
+  const first = entries[0];
+  if (!first) return;
+
+  toast.error(
+    entries.length === 1
+      ? first[1]
+      : `The form still needs ${entries.length} items. Start with: ${first[1]}`,
+  );
+
+  const target = SCROLL_TARGET[first[0]] ?? first[0];
+  window.setTimeout(() => {
+    document
+      .querySelector(`[data-field="${target}"]`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 50);
+};
+
+// Inline validation message
 const ErrorMessage = ({ message }: { message?: string }) => {
   if (!message) return null;
 
   return (
-    <p className="mt-1 flex items-center gap-1 text-xs text-red-500">
-      <FiAlertCircle size={13} />
+    <p className="mt-1 flex items-center gap-1 text-xs text-[#B91C1C]">
+      <AlertCircle size={13} />
       {message}
     </p>
   );
 };
+
+// Card heading with an icon, same pattern as the Add Venue modal
+const SectionTitle: FC<{ icon: ReactNode; title: string }> = ({
+  icon,
+  title,
+}) => (
+  <div className="mb-4 flex items-center gap-2">
+    {icon}
+    <h3 className="font-semibold text-[#112138]">{title}</h3>
+  </div>
+);
 
 // ============================================================
 // COMPONENT
@@ -195,6 +298,7 @@ const EventBookingForm = ({
   offices,
   booking = null,
   onClose,
+  onView,
   onSubmit,
   isSubmitting = false,
   uploadProgress = null,
@@ -242,6 +346,7 @@ const EventBookingForm = ({
 
   // Conflict check
   const [conflicts, setConflicts] = useState<VenueConflict[]>([]);
+  const [availabilityBlocked, setAvailabilityBlocked] = useState("");
   const [suggestions, setSuggestions] = useState<ConflictSuggestion[]>([]);
   const [checking, setChecking] = useState(false);
   const checkId = useRef(0);
@@ -378,6 +483,7 @@ const EventBookingForm = ({
       checkId.current += 1;
       setConflicts([]);
       setSuggestions([]);
+      setAvailabilityBlocked("");
       setChecking(false);
       return;
     }
@@ -400,13 +506,22 @@ const EventBookingForm = ({
         setConflicts(response.data.conflicts ?? []);
         setSuggestions(response.data.suggestions ?? []);
         setScheduleRestrictions(response.data.schedule_restrictions ?? []);
-      } catch {
-        // The server checks again on submit, so a failed dry run is not blocking
+        setAvailabilityBlocked("");
+      } catch (error) {
         if (id !== checkId.current) return;
 
         setConflicts([]);
         setSuggestions([]);
         setScheduleRestrictions([]);
+        const parsed = parseApiError(
+          error,
+          "The venue calendar could not be checked. This request cannot be sent until the schedule is confirmed.",
+        );
+        const details = Object.values(parsed.fieldErrors).filter(Boolean);
+
+        setAvailabilityBlocked(
+          details.length > 0 ? details.join(" ") : parsed.message,
+        );
       } finally {
         if (id === checkId.current) setChecking(false);
       }
@@ -550,7 +665,7 @@ const EventBookingForm = ({
   // VALIDATION
   // --------------------------------------
 
-  const validateForm = (): boolean => {
+  const collectMistakes = (): Record<string, string> => {
     const newErrors: Record<string, string> = { ...scheduleErrors };
 
     if (!formData.venue_id) {
@@ -616,9 +731,32 @@ const EventBookingForm = ({
         "Acknowledge the Gym responsibilities before submitting.";
     }
 
-    setErrors(newErrors);
+    const letterMissing =
+      !booking &&
+      !attachmentFile &&
+      (!existingAttachment || removeExistingAttachment);
+    if (letterMissing) {
+      newErrors.letter =
+        "Attach the letter of request. Use a PDF, JPG, or PNG no larger than 5 MB.";
+    } else if (attachmentError) {
+      newErrors.letter = attachmentError;
+    }
 
-    return Object.keys(newErrors).length === 0;
+    if (signsOnSubmit && !hasSignature) {
+      newErrors.signature =
+        "Save your e-signature in My Profile. It is attached automatically when you submit this booking.";
+    }
+
+    if (availabilityBlocked) {
+      newErrors.schedule = availabilityBlocked;
+    } else if (conflicts.length > 0) {
+      newErrors.conflicts =
+        "This venue already has a pending or approved booking at that time. Pick another date or change the time.";
+    } else if (scheduleRestrictions.length > 0) {
+      newErrors.schedule = scheduleRestrictions[0];
+    }
+
+    return newErrors;
   };
 
   // --------------------------------------
@@ -630,29 +768,16 @@ const EventBookingForm = ({
     setServerError("");
     setSubmitted(true);
 
-    if (!validateForm()) return;
-
-    if (signsOnSubmit && !hasSignature) {
-      setServerError(
-        "Save your e-signature in My Profile. It is attached automatically when you submit this booking.",
-      );
-      return;
-    }
-
     if (checking) {
       setServerError("Still checking the venue schedule. Please try again.");
+      toast.error("Still checking the venue schedule. Please try again.");
       return;
     }
 
-    if (conflicts.length > 0) {
-      setServerError(
-        "The venue is already booked on some of your dates. Pick another date or change the time.",
-      );
-      return;
-    }
-
-    if (scheduleRestrictions.length > 0) {
-      setServerError(scheduleRestrictions[0]);
+    const mistakes = collectMistakes();
+    setErrors(mistakes);
+    if (Object.keys(mistakes).length > 0) {
+      revealMistakes(mistakes);
       return;
     }
 
@@ -699,9 +824,7 @@ const EventBookingForm = ({
 
       if (status === 422 && Object.keys(fieldErrors).length > 0) {
         setErrors(fieldErrors);
-
-        // Schedule conflicts arrive under venue_id and status rule
-        // violations under status; show them where they are always visible
+        revealMistakes(fieldErrors);
         setServerError(fieldErrors.venue_id ?? fieldErrors.status ?? "");
       } else {
         setServerError(message);
@@ -709,72 +832,97 @@ const EventBookingForm = ({
     }
   };
 
+  const hasErrors = Object.keys(errors).length > 0;
+
   // ========================================
   // RENDER
   // ========================================
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5">
-      <div className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-gray-50 shadow-2xl dark:bg-gray-950">
-        {/* HEADER */}
-        <div className="flex items-center justify-between bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] px-6 py-5">
-          <div>
-            <h2 className="text-xl font-bold text-white">{title}</h2>
-
-            <p className="mt-1 text-sm text-white/75">{subtitle}</p>
-
-            {subtitleExtra && (
-              <p className="mt-1 text-xs text-white/70">{subtitleExtra}</p>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="rounded-lg p-2 text-white transition hover:bg-white/20 disabled:opacity-50"
-            aria-label="Close form"
-          >
-            <FiX size={22} />
-          </button>
-        </div>
-
-        {signsOnSubmit && !hasSignature && (
-          <div className="border-b border-amber-200 bg-amber-50 px-6 py-3 text-sm text-amber-800">
-            Save your e-signature in{" "}
-            <Link to="/profile" className="font-semibold underline">
-              My Profile
-            </Link>{" "}
-            before booking. It is placed on the booking slip automatically.
-          </div>
-        )}
-
-        {/* SERVER ERROR */}
-        {serverError && (
-          <div className="flex items-start gap-2 border-b border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
-            <FiAlertCircle className="mt-0.5 shrink-0" />
-            <p>{serverError}</p>
-          </div>
-        )}
-
+      <div className="flex max-h-[95vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl">
         {/* FORM */}
         <form
           onSubmit={handleSubmit}
           noValidate
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
-            {/* VENUE */}
-            <section className={sectionClass}>
-              <div className="mb-4 flex items-center gap-2">
-                <FiMapPin className="text-[#0095D9]" size={20} />
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  Venue Information
-                </h3>
-              </div>
+          <div className="flex-1 space-y-6 overflow-y-auto p-5 sm:p-6">
+            {/* HERO HEADER */}
+            <div
+              className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+              style={{ backgroundImage: GRADIENT }}
+            >
+              <div className="relative flex items-start justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div className="rounded-2xl bg-white/15 p-3">
+                    <CalendarDays className="h-6 w-6 text-[#FFB800]" />
+                  </div>
 
-              <label className={labelClass}>
-                Select Venue <span className="text-red-500">*</span>
+                  <div>
+                    <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                      FilSched
+                    </p>
+
+                    <h1 className="text-2xl font-bold">{title}</h1>
+
+                    <p className="mt-1 text-sm text-white/80">{subtitle}</p>
+
+                    {subtitleExtra && (
+                      <p className="mt-1 text-xs text-white/70">
+                        {subtitleExtra}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onClose}
+                  disabled={isSubmitting}
+                  className="rounded-lg p-2 text-white transition hover:bg-white/20 disabled:opacity-50"
+                  aria-label="Close form"
+                >
+                  <X size={22} />
+                </button>
+              </div>
+            </div>
+
+            {/* SIGNATURE REMINDER */}
+            {signsOnSubmit && !hasSignature && (
+              <div data-field="signature" className={NOTICE_BOX}>
+                Save your e-signature in{" "}
+                <Link to="/profile" className="font-semibold underline">
+                  My Profile
+                </Link>{" "}
+                before booking. It is placed on the booking slip automatically.
+              </div>
+            )}
+
+            {/* SERVER ERROR */}
+            {serverError && (
+              <div role="alert" className={`flex items-start gap-2 ${ALERT_BOX}`}>
+                <AlertCircle size={16} className="mt-0.5 shrink-0" />
+                <p>{serverError}</p>
+              </div>
+            )}
+
+            {/* VALIDATION SUMMARY */}
+            {hasErrors && !serverError && (
+              <div role="alert" className={ALERT_BOX}>
+                Please fix the highlighted fields below and try again.
+              </div>
+            )}
+
+            {/* VENUE */}
+            <section className={CARD} data-field="venue_id">
+              <SectionTitle
+                icon={<MapPin size={18} className="text-[#2E5A99]" />}
+                title="Venue Information"
+              />
+
+              <label className={LABEL}>
+                Select Venue <span className="text-[#B91C1C]">*</span>
               </label>
 
               <VenueSelect
@@ -787,14 +935,14 @@ const EventBookingForm = ({
               />
 
               {!hasSelectableVenue && (
-                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                <p className="mt-2 text-xs text-[#7A5600]">
                   No available venues found.
                 </p>
               )}
 
               {selectedVenue && <VenueDetailsCard venue={selectedVenue} />}
               {gymBooking && (
-                <div className="mt-3 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
+                <div className={`mt-3 space-y-3 ${NOTICE_BOX}`}>
                   <p className="font-semibold">FCU Gym schedule</p>
                   <p>Monday, Tuesday, Thursday, and Friday: 6:00 AM–8:00 AM and 4:00 PM–6:00 PM.</p>
                   <p>Wednesday and Saturday: 6:00 AM–6:00 PM.</p>
@@ -812,7 +960,7 @@ const EventBookingForm = ({
                             | "whole_summer",
                         )
                       }
-                      className="mt-1 w-full rounded-lg border px-3 py-2"
+                      className={`mt-1 ${INPUT}`}
                     >
                       <option value="standard">Selected dates</option>
                       <option value="whole_semester">Whole semester</option>
@@ -832,7 +980,7 @@ const EventBookingForm = ({
                         <li key={item}>{item}</li>
                       ))}
                     </ul>
-                    <label className="mt-2 flex items-start gap-2">
+                    <label data-field="gym_responsibilities_acknowledged" className="mt-2 flex items-start gap-2">
                       <input
                         type="checkbox"
                         checked={responsibilitiesAcknowledged}
@@ -862,68 +1010,50 @@ const EventBookingForm = ({
                 </div>
               )}
               {feeQuote && (
-                <div className="mt-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                  <p className="font-semibold text-gray-800 dark:text-gray-100">
-                    Estimated charges
+                <div className="mt-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4 text-sm text-[#5B6678]">
+                  <p className="font-semibold text-[#112138]">Estimated charges</p>
+                  <p className="mt-1 text-xs leading-5 text-[#5B6678]">
+                    {RENTAL_FEE_EXPLAINER}
                   </p>
-                  {(
-                    [
-                      ["venue", "Base facility rental"],
-                      ["overtime", "Overtime"],
-                      ["facility", "Additional facility charges"],
-                      ["equipment", "Equipment charges"],
-                      ["service", "Additional service charges"],
-                      ["additional", "Other additional charges"],
-                    ] as const
-                  ).map(([type, label]) => {
-                    const amount = (feeQuote.lines ?? [])
-                      .filter((line) => line.line_type === type)
-                      .reduce((sum, line) => sum + Number(line.line_amount), 0);
-                    const shown =
-                      feeQuote.total_amount == null
-                        ? "Not yet configured"
-                        : amount.toLocaleString(undefined, {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          });
-                    return (
-                      <p key={type} className="mt-1 flex justify-between gap-3">
-                        <span>{label}</span>
-                        <span>{shown}</span>
-                      </p>
-                    );
-                  })}
-                  <p className="mt-2 flex justify-between gap-3 font-semibold text-gray-800 dark:text-gray-100">
+                  {(feeQuote.lines ?? []).length === 0 ? (
+                    <p className="mt-2">
+                      {feeQuote.calculation_note ?? "No venue rate is configured for this schedule yet."}
+                    </p>
+                  ) : (
+                    <ul className="mt-2 space-y-1 text-[#112138]">
+                      {(feeQuote.lines ?? []).map((line, index) => (
+                        <li key={`${line.line_type}-${line.schedule_date ?? "booking"}-${index}`}>
+                          {describeFeeLine(line)}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="mt-2 flex justify-between gap-3 font-semibold text-[#112138]">
                     <span>Estimated total</span>
                     <span>
                       {feeQuote.total_amount == null
                         ? "Not yet configured"
-                        : Number(feeQuote.total_amount).toLocaleString(undefined, {
-                            minimumFractionDigits: 2,
-                            maximumFractionDigits: 2,
-                          })}
+                        : formatPeso(feeQuote.total_amount)}
                     </span>
                   </p>
-                  <p className="mt-1 text-xs">
-                    {feeQuote.calculation_note} This is a server estimate. It is not a finance-verified fee, and a later rate change does not change a booking that was already saved.
+                  <p className="mt-1 text-xs text-[#8A97B8]">
+                    This is an estimate. The recorded charge does not change if the venue rate changes later.
                   </p>
                 </div>
               )}
             </section>
 
             {/* EVENT DETAILS */}
-            <section className={sectionClass}>
-              <div className="mb-4 flex items-center gap-2">
-                <FiCalendar className="text-[#0095D9]" size={20} />
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  Event Details
-                </h3>
-              </div>
+            <section className={CARD}>
+              <SectionTitle
+                icon={<CalendarDays size={18} className="text-[#2E5A99]" />}
+                title="Event Details"
+              />
 
               <div className="space-y-4">
-                <div>
-                  <label className={labelClass}>
-                    Event Purpose <span className="text-red-500">*</span>
+                <div data-field="purpose">
+                  <label className={LABEL}>
+                    Event Purpose <span className="text-[#B91C1C]">*</span>
                   </label>
 
                   <input
@@ -932,7 +1062,7 @@ const EventBookingForm = ({
                     onChange={(e) => handleChange("purpose", e.target.value)}
                     placeholder="Enter event name or purpose"
                     maxLength={200}
-                    className={inputClass}
+                    className={INPUT}
                     disabled={isSubmitting}
                   />
 
@@ -940,7 +1070,7 @@ const EventBookingForm = ({
                 </div>
 
                 <div>
-                  <label className={labelClass}>Description</label>
+                  <label className={LABEL}>Description</label>
 
                   <textarea
                     value={formData.description}
@@ -949,7 +1079,7 @@ const EventBookingForm = ({
                     }
                     rows={3}
                     placeholder="Provide additional information about the event..."
-                    className={inputClass}
+                    className={INPUT}
                     disabled={isSubmitting}
                   />
 
@@ -959,11 +1089,11 @@ const EventBookingForm = ({
             </section>
 
             {/* SCHEDULE */}
-            <section className={sectionClass}>
+            <section className={CARD} data-field="schedule">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <FiClock className="text-[#0095D9]" size={20} />
-                  <h3 className="font-bold text-gray-900 dark:text-white">
+                  <Clock size={18} className="text-[#2E5A99]" />
+                  <h3 className="font-semibold text-[#112138]">
                     Event Schedule
                   </h3>
                 </div>
@@ -977,9 +1107,9 @@ const EventBookingForm = ({
                       ? "See which dates are already booked"
                       : "Select a venue first"
                   }
-                  className="flex items-center gap-1.5 rounded-xl border border-[#0095D9]/30 px-3 py-2 text-xs font-semibold text-[#00679E] transition hover:bg-[#0095D9]/10 disabled:cursor-not-allowed disabled:opacity-40 dark:text-[#38BDF8]"
+                  className={BTN_SECONDARY}
                 >
-                  <FiCalendar size={14} />
+                  <CalendarDays size={16} />
                   View venue calendar
                 </button>
               </div>
@@ -1004,7 +1134,7 @@ const EventBookingForm = ({
               />
 
               {scheduleNote && (
-                <p className="mt-3 rounded-xl bg-[#0095D9]/10 px-4 py-2.5 text-xs text-[#00679E] dark:text-[#38BDF8]">
+                <p className="mt-3 rounded-2xl bg-[#E3EBFF] px-4 py-2.5 text-xs text-[#1B3A80]">
                   {scheduleNote}
                 </p>
               )}
@@ -1013,12 +1143,15 @@ const EventBookingForm = ({
               {selectedVenue && scheduleReady && (
                 <div className="mt-4 space-y-4">
                   {checking ? (
-                    <p className="text-xs text-gray-400">
+                    <p className="flex items-center gap-2 text-xs text-[#8A97B8]">
+                      <Loader2 size={14} className="animate-spin" />
                       Checking venue availability...
                     </p>
+                  ) : availabilityBlocked ? (
+                    <div className={ALERT_BOX}>{availabilityBlocked}</div>
                   ) : conflicts.length === 0 ? (
-                    <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900 dark:bg-green-950/20 dark:text-green-300">
-                      <FiCheckCircle className="shrink-0" />
+                    <div className="flex items-center gap-2 rounded-2xl border border-[#B7E8C6] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]">
+                      <CheckCircle2 size={16} className="shrink-0" />
                       The venue is free on all {occurrences.length}{" "}
                       {occurrences.length === 1 ? "date" : "dates"}.
                     </div>
@@ -1035,49 +1168,47 @@ const EventBookingForm = ({
             </section>
 
             {/* PARTICIPANTS */}
-            <section className={sectionClass}>
-              <div className="mb-4 flex items-center gap-2">
-                <FiUsers className="text-[#0095D9]" size={20} />
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  Participants
-                </h3>
-              </div>
-
-              <label className={labelClass}>
-                Expected Attendees <span className="text-red-500">*</span>
-              </label>
-
-              <input
-                type="number"
-                min="1"
-                max={selectedVenue?.capacity}
-                step="1"
-                value={formData.expected_attendees}
-                onChange={(e) =>
-                  handleChange("expected_attendees", e.target.value)
-                }
-                className={inputClass}
-                disabled={isSubmitting}
+            <section className={CARD}>
+              <SectionTitle
+                icon={<Users size={18} className="text-[#2E5A99]" />}
+                title="Participants"
               />
 
-              {selectedVenue && (
-                <p className="mt-1.5 text-xs text-gray-400">
-                  Maximum capacity: {selectedVenue.capacity.toLocaleString()}{" "}
-                  persons
-                </p>
-              )}
+              <div data-field="expected_attendees">
+                <label className={LABEL}>
+                  Expected Attendees <span className="text-[#B91C1C]">*</span>
+                </label>
 
-              <ErrorMessage message={errors.expected_attendees} />
+                <input
+                  type="number"
+                  min="1"
+                  max={selectedVenue?.capacity}
+                  step="1"
+                  value={formData.expected_attendees}
+                  onChange={(e) =>
+                    handleChange("expected_attendees", e.target.value)
+                  }
+                  className={INPUT}
+                  disabled={isSubmitting}
+                />
+
+                {selectedVenue && (
+                  <p className="mt-1.5 text-xs text-[#8A97B8]">
+                    Maximum capacity: {selectedVenue.capacity.toLocaleString()}{" "}
+                    persons
+                  </p>
+                )}
+
+                <ErrorMessage message={errors.expected_attendees} />
+              </div>
             </section>
 
             {/* RESOURCES */}
-            <section className={sectionClass}>
-              <div className="mb-4 flex items-center gap-2">
-                <FiPackage className="text-[#0095D9]" size={20} />
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  Venue Resources & Equipment
-                </h3>
-              </div>
+            <section className={CARD} data-field="resources">
+              <SectionTitle
+                icon={<Package size={18} className="text-[#2E5A99]" />}
+                title="Venue Resources & Equipment"
+              />
 
               <BookingResourcePicker
                 venue={selectedVenue}
@@ -1092,18 +1223,16 @@ const EventBookingForm = ({
             </section>
 
             {/* REQUESTOR */}
-            <section className={sectionClass}>
-              <div className="mb-4 flex items-center gap-2">
-                <FiUser className="text-[#0095D9]" size={20} />
-                <h3 className="font-bold text-gray-900 dark:text-white">
-                  Requestor Information
-                </h3>
-              </div>
+            <section className={CARD}>
+              <SectionTitle
+                icon={<UserIcon size={18} className="text-[#2E5A99]" />}
+                title="Requestor Information"
+              />
 
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label className={labelClass}>
-                    Requested By <span className="text-red-500">*</span>
+                <div data-field="requested_by">
+                  <label className={LABEL}>
+                    Requested By <span className="text-[#B91C1C]">*</span>
                   </label>
 
                   <input
@@ -1114,33 +1243,33 @@ const EventBookingForm = ({
                     }
                     placeholder="Full name"
                     maxLength={150}
-                    className={inputClass}
+                    className={INPUT}
                     disabled={isSubmitting}
                   />
 
                   <ErrorMessage message={errors.requested_by} />
                 </div>
 
-                <div>
-                  <label className={labelClass}>Requesting Office</label>
+                <div data-field="office_id">
+                  <label className={LABEL}>Requesting Office</label>
 
                   <input
                     type="text"
                     value={recognizedOffice}
                     readOnly
-                    className={inputClass}
+                    className={`${INPUT} bg-[#F5F8FF]`}
                   />
 
-                  <p className="mt-1.5 text-xs text-gray-400">
+                  <p className="mt-1.5 text-xs text-[#8A97B8]">
                     Taken from the office on your account.
                   </p>
 
                   <ErrorMessage message={errors.office_id} />
                 </div>
 
-                <div>
-                  <label className={labelClass}>
-                    Email Address <span className="text-red-500">*</span>
+                <div data-field="email">
+                  <label className={LABEL}>
+                    Email Address <span className="text-[#B91C1C]">*</span>
                   </label>
 
                   <input
@@ -1149,16 +1278,16 @@ const EventBookingForm = ({
                     onChange={(e) => handleChange("email", e.target.value)}
                     placeholder="example@filamer.edu.ph"
                     maxLength={150}
-                    className={inputClass}
+                    className={INPUT}
                     disabled={isSubmitting}
                   />
 
                   <ErrorMessage message={errors.email} />
                 </div>
 
-                <div>
-                  <label className={labelClass}>
-                    Contact Number <span className="text-red-500">*</span>
+                <div data-field="tel_number">
+                  <label className={LABEL}>
+                    Contact Number <span className="text-[#B91C1C]">*</span>
                   </label>
 
                   <input
@@ -1167,7 +1296,7 @@ const EventBookingForm = ({
                     onChange={(e) => handleChange("tel_number", e.target.value)}
                     placeholder="09XXXXXXXXX"
                     maxLength={30}
-                    className={inputClass}
+                    className={INPUT}
                     disabled={isSubmitting}
                   />
 
@@ -1176,47 +1305,49 @@ const EventBookingForm = ({
               </div>
             </section>
 
-            <section className={sectionClass}>
-              <h3 className="mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white">
-                <FiFile className="text-[#0095D9]" />
-                Letter of Request
-              </h3>
-              <p className="mb-3 text-sm text-gray-500 dark:text-gray-400">
+            {/* LETTER OF REQUEST */}
+            <section className={CARD} data-field="letter">
+              <SectionTitle
+                icon={<FileText size={18} className="text-[#2E5A99]" />}
+                title="Letter of Request"
+              />
+
+              <p className="mb-3 text-sm text-[#5B6678]">
                 Attach a PDF, JPG, or PNG up to 5 MB. You can replace or remove
                 it before submitting this request.
               </p>
 
               {existingAttachment && !removeExistingAttachment && !attachmentFile ? (
-                <div className="mb-3 rounded-xl border border-gray-200 p-3 text-sm dark:border-gray-700">
-                  <p className="font-semibold text-gray-800 dark:text-gray-100">
+                <div className="mb-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-3 text-sm">
+                  <p className="font-semibold text-[#112138]">
                     {existingAttachment.original_filename}
                   </p>
-                  <p className="text-gray-500">
+                  <p className="text-[#5B6678]">
                     {formatFileSize(existingAttachment.file_size)}
                   </p>
                 </div>
               ) : null}
 
               {attachmentFile ? (
-                <div className="mb-3 rounded-xl border border-[#0095D9]/30 bg-[#0095D9]/5 p-3 text-sm">
-                  <p className="font-semibold text-[#003B5C] dark:text-white">
+                <div className="mb-3 rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-3 text-sm">
+                  <p className="font-semibold text-[#112138]">
                     {attachmentFile.name}
                   </p>
-                  <p className="text-gray-500">
+                  <p className="text-[#5B6678]">
                     {formatFileSize(attachmentFile.size)}
                   </p>
                   {attachmentFile.type.startsWith("image/") && attachmentPreviewUrl ? (
                     <img
                       src={attachmentPreviewUrl}
                       alt="Letter preview"
-                      className="mt-3 max-h-48 rounded-lg border border-gray-200"
+                      className="mt-3 max-h-48 rounded-xl border border-[#C9D6EE]"
                     />
                   ) : null}
                   {attachmentFile.type === "application/pdf" && attachmentPreviewUrl ? (
                     <iframe
                       title="Letter preview"
                       src={attachmentPreviewUrl}
-                      className="mt-3 h-56 w-full rounded-lg border border-gray-200"
+                      className="mt-3 h-56 w-full rounded-xl border border-[#C9D6EE]"
                     />
                   ) : null}
                 </div>
@@ -1224,12 +1355,12 @@ const EventBookingForm = ({
 
               {uploadProgress !== null ? (
                 <div className="mb-3">
-                  <div className="mb-1 text-xs font-medium text-[#00679E]">
+                  <div className="mb-1 text-xs font-medium text-[#2E5A99]">
                     Uploading letter... {uploadProgress}%
                   </div>
-                  <div className="h-2 overflow-hidden rounded-full bg-gray-200">
+                  <div className="h-2 overflow-hidden rounded-full bg-[#E3EBFF]">
                     <div
-                      className="h-full bg-[#0095D9]"
+                      className="h-full bg-[#2E5A99]"
                       style={{ width: `${uploadProgress}%` }}
                     />
                   </div>
@@ -1237,7 +1368,8 @@ const EventBookingForm = ({
               ) : null}
 
               <div className="flex flex-wrap gap-2">
-                <label className="cursor-pointer rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white">
+                <label className={`${BTN_SECONDARY} cursor-pointer`}>
+                  <Upload size={16} />
                   {attachmentFile || existingAttachment
                     ? "Replace letter"
                     : "Upload letter"}
@@ -1283,30 +1415,47 @@ const EventBookingForm = ({
                       setAttachmentPreviewUrl("");
                       setRemoveExistingAttachment(Boolean(existingAttachment));
                     }}
-                    className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-600"
+                    className={BTN_DANGER}
                   >
-                    <FiTrash2 size={14} />
+                    <Trash2 size={14} />
                     Remove
                   </button>
                 ) : null}
               </div>
-              <ErrorMessage message={attachmentError} />
+              <ErrorMessage message={errors.letter || attachmentError} />
             </section>
 
             {/* NOTICE */}
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/10 dark:text-amber-300">
+            <div className={NOTICE_BOX}>
               <p className="font-semibold">{notice.title}</p>
               <p className="mt-1">{notice.text}</p>
             </div>
           </div>
 
           {/* FOOTER */}
-          <div className="flex flex-col-reverse gap-3 border-t border-gray-200 bg-white px-5 py-4 sm:flex-row sm:justify-end dark:border-gray-700 dark:bg-gray-900 sm:px-6">
+          <div
+            className={`flex flex-col-reverse gap-3 border-t border-[#E5E8EF] bg-white px-5 py-4 sm:flex-row sm:items-center sm:px-6 ${
+              onView ? "sm:justify-between" : "sm:justify-end"
+            }`}
+          >
+            {onView && (
+              <button
+                type="button"
+                onClick={onView}
+                disabled={isSubmitting}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#B7E8C6] bg-[#DCFCE7] px-5 py-2.5 text-sm font-semibold text-[#15803D] transition hover:bg-[#C8F5D8] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Eye size={17} />
+                View
+              </button>
+            )}
+
+            <div className="flex flex-col-reverse gap-3 sm:flex-row">
             <button
               type="button"
               onClick={onClose}
               disabled={isSubmitting}
-              className="rounded-xl border border-gray-200 px-5 py-2.5 text-sm font-semibold text-gray-600 transition hover:bg-gray-100 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
+              className={BTN_SECONDARY}
             >
               Cancel
             </button>
@@ -1317,13 +1466,24 @@ const EventBookingForm = ({
                 isSubmitting ||
                 !hasSelectableVenue ||
                 checking ||
-                conflicts.length > 0
+                conflicts.length > 0 ||
+                Boolean(availabilityBlocked)
               }
-              className="flex items-center justify-center gap-2 rounded-xl bg-[#00679E] px-6 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#003B5C] disabled:cursor-not-allowed disabled:opacity-50"
+              className={BTN_PRIMARY}
             >
-              <FiSave size={16} />
-              {isSubmitting ? submittingLabel : submitLabel}
+              {isSubmitting ? (
+                <>
+                  <Loader2 size={17} className="animate-spin" />
+                  {submittingLabel}
+                </>
+              ) : (
+                <>
+                  <Save size={17} />
+                  {submitLabel}
+                </>
+              )}
             </button>
+            </div>
           </div>
         </form>
       </div>

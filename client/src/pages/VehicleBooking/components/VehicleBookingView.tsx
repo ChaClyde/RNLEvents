@@ -2,13 +2,18 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   XCircle,
-  Ban,
   Car,
   UserRound,
   CalendarDays,
   MapPin,
   Users,
   ClipboardList,
+  FileText,
+  Download,
+  Printer,
+  Mail,
+  Phone,
+  Wallet,
   X,
   Search,
   ChevronDown,
@@ -23,6 +28,7 @@ import type {
 
 import { describeChargeLine } from "../../../interfaces/VehicleBookingHelpers";
 import VehicleBookingService from "../../../services/VehicleBookingService";
+import LetterPreview from "../../../components/LetterPreview";
 
 import {
   formatVehicleBookingDate,
@@ -34,6 +40,14 @@ import {
   isAssignmentStage,
 } from "../../../interfaces/VehicleBookingHelpers";
 
+/**
+ * Ordered approval stages for vehicle bookings, used by the "Approval Progress"
+ * stepper. Replace with your real stage keys (same values as
+ * booking.approval_stage). If you already export a pipeline constant from
+ * VehicleBookingHelpers, import that instead and delete this one.
+ */
+const VEHICLE_APPROVAL_PIPELINE: string[] = [];
+
 interface VehicleBookingViewProps {
   booking: VehicleBooking;
   isOpen: boolean;
@@ -41,11 +55,14 @@ interface VehicleBookingViewProps {
   drivers?: VehicleBookingDriver[];
   canApprove?: boolean;
   canCancel?: boolean;
+  canResend?: boolean;
   canAssign?: boolean;
   isActing?: boolean;
   onClose: () => void;
   onApprove: () => void;
   onReject: (remarks: string) => void;
+  onReturn?: (reason: string) => void;
+  onResend?: () => void;
   onCancelBooking: (reason: string) => void;
   onAssign: (vehicleId: number, driverId: number) => void;
 }
@@ -70,12 +87,23 @@ interface SearchableDropdownProps {
 }
 
 const sectionClass =
-  "rounded-2xl border border-gray-200 bg-white p-6 shadow-sm dark:border-gray-700 dark:bg-gray-900";
+  "rounded-2xl border border-gray-200 bg-white p-5 dark:border-gray-700 dark:bg-gray-900";
 
-const labelClass = "text-xs font-medium uppercase tracking-wide text-gray-400";
+const sectionTitleClass =
+  "mb-4 flex items-center gap-2 font-bold text-gray-900 dark:text-white";
+
+const labelClass = "text-xs text-gray-400";
 
 const valueClass =
-  "mt-1 break-words text-sm font-medium text-gray-800 dark:text-gray-100";
+  "mt-1 break-words text-sm font-semibold text-gray-800 dark:text-gray-200";
+
+const iconClass = "text-[#0095D9]";
+
+const primaryBtn =
+  "rounded-xl bg-[#00679E] px-3 py-2 text-sm font-semibold text-white disabled:opacity-40";
+
+const outlineBtn =
+  "inline-flex items-center gap-1 rounded-xl border border-gray-200 px-3 py-2 text-sm font-semibold dark:border-gray-700 dark:text-gray-200";
 
 const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
   label,
@@ -267,6 +295,23 @@ const SearchableDropdown: React.FC<SearchableDropdownProps> = ({
   );
 };
 
+type ApprovalRow = NonNullable<VehicleBooking["approvals"]>[number];
+
+function stageDecision(approvals: ApprovalRow[], stage: string) {
+  const rows = approvals.filter((row) => row.approval_stage === stage);
+  return rows[rows.length - 1];
+}
+
+function approverLabel(approval: ApprovalRow) {
+  return (
+    approval.approver?.name ||
+    [approval.approver?.first_name, approval.approver?.last_name]
+      .filter(Boolean)
+      .join(" ") ||
+    `User #${approval.approver_user_id}`
+  );
+}
+
 const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
   booking,
   isOpen,
@@ -274,31 +319,42 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
   drivers = [],
   canApprove = false,
   canCancel = false,
+  canResend = false,
   canAssign = false,
   isActing = false,
   onClose,
   onApprove,
   onReject,
+  onReturn,
+  onResend,
   onCancelBooking,
   onAssign,
 }) => {
+  const approvals = booking.approvals ?? [];
+  const letter = booking.attachments?.[0] ?? null;
+  const currentIndex = VEHICLE_APPROVAL_PIPELINE.findIndex(
+    (stage) => stage === booking.approval_stage,
+  );
+
   const [vehicleId, setVehicleId] = useState(
     booking.vehicle_id?.toString() ?? "",
   );
-
   const [driverId, setDriverId] = useState(booking.driver_id?.toString() ?? "");
+  const [remarks, setRemarks] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
+  const [vehicleImages, setVehicleImages] = useState<Record<number, string>>(
+    {},
+  );
+  const [slipError, setSlipError] = useState("");
 
-  const [rejectionRemarks, setRejectionRemarks] = useState("");
-  const [cancellationReason, setCancellationReason] = useState("");
-
-  const openBlob = async (
-    response: { data: BlobPart },
+  const openBlob = (
+    data: BlobPart,
     filename: string,
-    mode: "preview" | "download" | "print",
-    mime = "application/pdf",
+    mode: "download" | "print",
+    mime: string,
   ) => {
-    const blob = new Blob([response.data], { type: mime });
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(new Blob([data], { type: mime }));
+
     if (mode === "download") {
       const link = document.createElement("a");
       link.href = url;
@@ -307,43 +363,46 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
       URL.revokeObjectURL(url);
       return;
     }
+
     const popup = window.open(url);
-    if (mode === "print") popup?.addEventListener("load", () => popup.print());
+    popup?.addEventListener("load", () => popup.print());
   };
 
-  const openSlip = (mode: "preview" | "download" | "print") =>
-    (mode === "download"
-      ? VehicleBookingService.downloadSlip(booking.vehicle_booking_id)
-      : VehicleBookingService.previewSlip(booking.vehicle_booking_id)
-    )
-      .then((response) =>
-        openBlob(response, `FCU-Vehicle-Booking-Slip-${booking.vehicle_booking_id}.pdf`, mode),
-      )
-      .catch(() => toast.error("Unable to open the booking slip."));
+  const openSlip = async (mode: "preview" | "download" | "print") => {
+    setSlipError("");
 
-  const openLetter = (mode: "preview" | "download" | "print") => {
-    const letter = booking.attachments?.[0];
-    if (!letter) return;
-    const request =
-      mode === "download"
-        ? VehicleBookingService.downloadLetter(booking.vehicle_booking_id, letter.attachment_id)
-        : VehicleBookingService.previewLetter(booking.vehicle_booking_id, letter.attachment_id);
-    void request
-      .then((response) =>
-        openBlob(response, letter.original_filename, mode, letter.mime_type || "application/pdf"),
-      )
-      .catch(() => toast.error("Unable to open the letter of request."));
+    try {
+      const response =
+        mode === "download"
+          ? await VehicleBookingService.downloadSlip(booking.vehicle_booking_id)
+          : await VehicleBookingService.previewSlip(booking.vehicle_booking_id);
+
+      if (mode === "preview") {
+        const url = URL.createObjectURL(
+          new Blob([response.data], { type: "application/pdf" }),
+        );
+        window.open(url);
+        return;
+      }
+
+      openBlob(
+        response.data,
+        `FCU-Vehicle-Booking-Slip-${booking.vehicle_booking_id}.pdf`,
+        mode,
+        "application/pdf",
+      );
+    } catch {
+      setSlipError("Unable to open the booking slip.");
+    }
   };
 
-  const [vehicleImages, setVehicleImages] = useState<Record<number, string>>(
-    {},
-  );
-
+  // Reset form state when a different booking is shown.
   useEffect(() => {
     setVehicleId(booking.vehicle_id?.toString() ?? "");
     setDriverId(booking.driver_id?.toString() ?? "");
-    setRejectionRemarks("");
-    setCancellationReason("");
+    setRemarks("");
+    setCancelReason("");
+    setSlipError("");
   }, [booking]);
 
   // Load protected vehicle images.
@@ -431,7 +490,10 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
     name: driver.driver_name || `Driver ${driver.driver_id}`,
   }));
 
-  const assignmentRequired = isAssignmentStage(booking.approval_stage);
+  const assignmentRequired = isAssignmentStage(
+    booking.approval_stage,
+    Boolean(booking.emergency_bypass),
+  );
   const assignmentComplete = hasVehicleAssignment(booking);
 
   const isPending = booking.status === "pending";
@@ -441,26 +503,7 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
     isActing || !isPending || (assignmentRequired && !assignmentComplete);
 
   const canShowCancellation =
-    canCancel &&
-    (booking.status === "pending" || booking.status === "approved");
-
-  const handleReject = () => {
-    if (!rejectionRemarks.trim()) {
-      toast.error("A rejection remark is required.");
-      return;
-    }
-
-    onReject(rejectionRemarks.trim());
-  };
-
-  const handleCancel = () => {
-    if (!cancellationReason.trim()) {
-      toast.error("A cancellation reason is required.");
-      return;
-    }
-
-    onCancelBooking(cancellationReason.trim());
-  };
+    canCancel && (booking.status === "pending" || booking.status === "approved");
 
   const handleAssign = () => {
     const selectedVehicle = Number(vehicleId);
@@ -478,7 +521,7 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 p-3 backdrop-blur-sm sm:p-5"
       onMouseDown={() => {
         if (!isActing) onClose();
       }}
@@ -487,221 +530,248 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="vehicle-booking-view-title"
-        className="relative flex max-h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl bg-gray-50 shadow-2xl dark:bg-[#17212b]"
+        className="flex max-h-[95vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-gray-50 shadow-2xl dark:bg-gray-950"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        {/* Modal Header */}
-        <div className="flex items-center justify-between border-b border-gray-200 bg-white px-6 py-5 dark:border-gray-700 dark:bg-gray-900">
-          <div>
-            <h2
-              id="vehicle-booking-view-title"
-              className="text-xl font-bold text-[#003B5C] dark:text-white"
-            >
-              Vehicle Booking Details
-            </h2>
+        {/* Header */}
+        <div className="bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] px-6 py-5">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-white/70">
+                Vehicle Booking #{booking.vehicle_booking_id}
+              </p>
 
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Review booking information, assignments, and approval history.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button type="button" className="rounded-lg bg-[#00679E] px-3 py-1.5 text-xs font-semibold text-white" onClick={() => void openSlip("preview")}>Preview slip</button>
-              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs font-semibold" onClick={() => void openSlip("download")}>Download slip</button>
-              <button type="button" className="rounded-lg border px-3 py-1.5 text-xs font-semibold" onClick={() => void openSlip("print")}>Print slip</button>
-              {booking.attachments?.[0] && (
-                <>
-                  <button type="button" className="rounded-lg bg-[#003B5C] px-3 py-1.5 text-xs font-semibold text-white" onClick={() => void openLetter("preview")}>Preview letter</button>
-                  <button type="button" className="rounded-lg border px-3 py-1.5 text-xs font-semibold" onClick={() => void openLetter("download")}>Download letter</button>
-                  <button type="button" className="rounded-lg border px-3 py-1.5 text-xs font-semibold" onClick={() => void openLetter("print")}>Print letter</button>
-                </>
-              )}
+              <h2
+                id="vehicle-booking-view-title"
+                className="mt-1 text-xl font-bold text-white"
+              >
+                {booking.purpose}
+              </h2>
+
+              <p className="mt-2 flex items-center gap-1.5 text-sm text-white/90">
+                <MapPin size={15} className="shrink-0" />
+                <span className="truncate">{booking.destination}</span>
+              </p>
+            </div>
+
+            <div className="flex shrink-0 items-start gap-2">
+              <span
+                className={`rounded-full px-3 py-1.5 text-xs font-semibold shadow-sm ${getVehicleStatusStyle(
+                  booking.status,
+                )}`}
+              >
+                {getVehicleStatusLabel(booking.status)}
+              </span>
+
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={isActing}
+                className="rounded-lg p-1.5 text-white transition hover:bg-white/20 disabled:opacity-50"
+                aria-label="Close"
+              >
+                <X size={21} />
+              </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isActing}
-            aria-label="Close modal"
-            className="rounded-lg p-2 text-gray-500 transition hover:bg-gray-100 hover:text-gray-800 disabled:opacity-50 dark:hover:bg-gray-800 dark:hover:text-white"
-          >
-            <X size={22} />
-          </button>
         </div>
 
-        {/* Modal Content */}
-        <div className="space-y-6 overflow-y-auto p-6">
-          {/* Booking Header */}
-          <div className="rounded-2xl bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] p-6 text-white shadow-lg">
-            <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-              <div>
-                <p className="text-sm text-white/70">Vehicle Booking Request</p>
-
-                <h2 className="mt-1 text-2xl font-bold">
-                  #{booking.vehicle_booking_id}
-                </h2>
-
-                <p className="mt-2 text-sm text-white/80">
-                  Submitted by {booking.requested_by}
-                </p>
-              </div>
-
-              <div className="flex flex-col gap-2 md:items-end">
-                <span
-                  className={`inline-flex w-fit rounded-full px-3 py-1 text-xs font-semibold ${getVehicleStatusStyle(
-                    booking.status,
-                  )}`}
-                >
-                  {getVehicleStatusLabel(booking.status)}
-                </span>
-
-                <span className="text-sm font-medium text-white/90">
-                  {getVehicleStageLabel(booking.approval_stage)}
-                </span>
-              </div>
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5 sm:p-6">
+          {/* Booking slip */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <FileText className={iconClass} size={20} />
+              Vehicle Booking Slip
+            </h3>
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              Printable record of this booking and its approval history.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => void openSlip("preview")}
+                className={primaryBtn}
+              >
+                Preview slip
+              </button>
+              <button
+                type="button"
+                onClick={() => void openSlip("download")}
+                className={outlineBtn}
+              >
+                <Download size={14} /> Download PDF
+              </button>
+              <button
+                type="button"
+                onClick={() => void openSlip("print")}
+                className={outlineBtn}
+              >
+                <Printer size={14} /> Print slip
+              </button>
             </div>
-          </div>
+            {slipError ? (
+              <p className="mt-2 text-sm text-red-600">{slipError}</p>
+            ) : null}
+          </section>
 
-          {/* Requester and Trip Information */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-            {/* Requester Information */}
-            <div className={sectionClass}>
-              <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-                <UserRound size={18} />
-                Requester Information
+          {/* Approval progress */}
+          {VEHICLE_APPROVAL_PIPELINE.length > 0 && (
+            <section className={sectionClass}>
+              <h3 className={sectionTitleClass}>
+                <CheckCircle2 className={iconClass} size={20} />
+                Approval Progress
               </h3>
 
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <p className={labelClass}>Requester</p>
-                  <p className={valueClass}>{booking.requested_by}</p>
-                </div>
+              <ol className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                {VEHICLE_APPROVAL_PIPELINE.map((stage, index) => {
+                  const decided = stageDecision(approvals, stage);
+                  const isCurrent = isPending && booking.approval_stage === stage;
+                  const rejected =
+                    decided?.action === "rejected" ||
+                    (booking.status === "rejected" &&
+                      booking.approval_stage === stage);
+                  const approved =
+                    booking.status === "approved" &&
+                    currentIndex >= 0 &&
+                    index <= currentIndex;
+                  const completed =
+                    !rejected &&
+                    (decided?.action === "approved" ||
+                      approved ||
+                      (isPending && currentIndex >= 0 && index < currentIndex));
+                  const state = rejected
+                    ? "rejected"
+                    : approved && index === currentIndex
+                      ? "approved"
+                      : completed
+                        ? "completed"
+                        : isCurrent
+                          ? "current"
+                          : "pending";
 
-                <div>
-                  <p className={labelClass}>Office</p>
-                  <p className={valueClass}>
-                    {booking.office?.office_name || "—"}
-                  </p>
-                </div>
-
-                <div>
-                  <p className={labelClass}>Email</p>
-                  <p className={valueClass}>{booking.email}</p>
-                </div>
-
-                <div>
-                  <p className={labelClass}>Contact Number</p>
-                  <p className={valueClass}>{booking.tel_number}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Trip Information */}
-            <div className={sectionClass}>
-              <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-                <MapPin size={18} />
-                Trip Information
-              </h3>
-
-              <div className="space-y-4">
-                <div>
-                  <p className={labelClass}>Destination</p>
-                  <p className={valueClass}>{booking.destination}</p>
-                  {booking.charge_lines && booking.charge_lines.length > 0 && (
-                    <div className="mt-3 space-y-2 text-sm text-gray-600">
-                      {booking.charge_lines.map((line) => (
-                        <div key={line.id}>
-                          <p className="font-medium text-gray-800">{line.label}</p>
-                          {describeChargeLine(line).map((row) => (
-                            <p key={row} className="text-xs">{row}</p>
-                          ))}
-                        </div>
-                      ))}
-                      <p className="font-semibold text-gray-800">
-                        Total ₱{Number(booking.charge_total ?? 0).toFixed(2)}
+                  return (
+                    <li
+                      key={stage}
+                      className={`rounded-xl border px-3 py-2 text-xs ${
+                        state === "rejected"
+                          ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-300"
+                          : state === "completed" || state === "approved"
+                            ? "border-green-200 bg-green-50 text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300"
+                            : state === "current"
+                              ? "border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-300"
+                              : "border-gray-200 text-gray-500 dark:border-gray-700"
+                      }`}
+                    >
+                      <p className="font-semibold">Step {index + 1}</p>
+                      <p className="mt-1 leading-snug">
+                        {getVehicleStageLabel(stage)}
                       </p>
-                    </div>
-                  )}
-                </div>
+                      <p className="mt-1 capitalize">{state}</p>
+                      {decided?.created_at && (
+                        <p className="mt-1">
+                          {new Date(decided.created_at).toLocaleString()}
+                        </p>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
 
-                <div>
-                  <p className={labelClass}>Purpose</p>
-                  <p className={valueClass}>{booking.purpose}</p>
-                </div>
+          {/* Trip details */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <MapPin className={iconClass} size={20} />
+              Trip Details
+            </h3>
 
-                <div>
-                  <p className={labelClass}>Remarks</p>
-                  <p className={valueClass}>{booking.remarks || "—"}</p>
-                </div>
+            <div className="space-y-4">
+              <div>
+                <p className={labelClass}>Destination</p>
+                <p className={valueClass}>{booking.destination}</p>
+                {booking.destination_address && (
+                  <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                    {booking.destination_address}
+                  </p>
+                )}
               </div>
-            </div>
-
-            {/* Travel Schedule */}
-            <div className={sectionClass}>
-              <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-                <CalendarDays size={18} />
-                Travel Schedule
-              </h3>
-
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
-                <div>
-                  <p className={labelClass}>Departure Date</p>
-                  <p className={valueClass}>
-                    {formatVehicleBookingDate(booking.travel_date)}
-                  </p>
-                </div>
-
-                <div>
-                  <p className={labelClass}>Departure Time</p>
-                  <p className={valueClass}>
-                    {formatVehicleBookingTime(booking.departure_time)}
-                  </p>
-                </div>
-
-                <div>
-                  <p className={labelClass}>Return Date</p>
-                  <p className={valueClass}>
-                    {formatVehicleBookingDate(booking.expected_return_date)}
-                  </p>
-                </div>
-
-                <div>
-                  <p className={labelClass}>Return Time</p>
-                  <p className={valueClass}>
-                    {formatVehicleBookingTime(booking.expected_return_time)}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Passenger Information */}
-            <div className={sectionClass}>
-              <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-                <Users size={18} />
-                Passenger Information
-              </h3>
 
               <div>
-                <p className={labelClass}>Passenger Count</p>
+                <p className={labelClass}>Purpose</p>
+                <p className={valueClass}>{booking.purpose}</p>
+              </div>
+
+              <div>
+                <p className={labelClass}>Remarks</p>
+                <p className={valueClass}>{booking.remarks || "—"}</p>
+              </div>
+            </div>
+          </section>
+
+          {/* Schedule */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <CalendarDays className={iconClass} size={20} />
+              Travel Schedule
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className={labelClass}>Departure Date</p>
                 <p className={valueClass}>
-                  {booking.passenger_count} passenger(s)
+                  {formatVehicleBookingDate(booking.travel_date)}
                 </p>
               </div>
 
-              <div className="mt-4">
-                <p className={labelClass}>Passenger Details</p>
-                <p className={valueClass}>{booking.passenger_details || "—"}</p>
+              <div>
+                <p className={labelClass}>Departure Time</p>
+                <p className={valueClass}>
+                  {formatVehicleBookingTime(booking.departure_time)}
+                </p>
+              </div>
+
+              <div>
+                <p className={labelClass}>Return Date</p>
+                <p className={valueClass}>
+                  {formatVehicleBookingDate(booking.expected_return_date)}
+                </p>
+              </div>
+
+              <div>
+                <p className={labelClass}>Return Time</p>
+                <p className={valueClass}>
+                  {formatVehicleBookingTime(booking.expected_return_time)}
+                </p>
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Vehicle and Driver Assignment */}
-          <div className={sectionClass}>
-            <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-              <Car size={18} />
+          {/* Passengers */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <Users className={iconClass} size={20} />
+              Passengers
+            </h3>
+
+            <p className={labelClass}>Passenger Count</p>
+            <p className={valueClass}>{booking.passenger_count} passenger(s)</p>
+
+            <p className={`${labelClass} mt-4`}>Passenger Details</p>
+            <p className={`${valueClass} whitespace-pre-line`}>
+              {booking.passenger_details || "—"}
+            </p>
+          </section>
+
+          {/* Vehicle and driver */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <Car className={iconClass} size={20} />
               Vehicle and Driver Assignment
             </h3>
 
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <p className={labelClass}>Assigned Vehicle</p>
                 <p className={valueClass}>
@@ -721,7 +791,7 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
             </div>
 
             {assignmentRequired && canAssign && isPending && (
-              <div className="mt-6 rounded-xl border border-sky-100 bg-sky-50 p-5 dark:border-sky-900/50 dark:bg-sky-900/10">
+              <div className="mt-5 rounded-xl border border-sky-100 bg-sky-50 p-4 dark:border-sky-900/50 dark:bg-sky-900/10">
                 <h4 className="font-semibold text-[#003B5C] dark:text-sky-300">
                   Assign Vehicle and Driver
                 </h4>
@@ -756,9 +826,9 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
                   type="button"
                   disabled={isActing}
                   onClick={handleAssign}
-                  className="mt-4 rounded-xl bg-linear-to-r from-[#003B5C] to-[#0095D9] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
+                  className={`${primaryBtn} mt-4`}
                 >
-                  {isActing ? "Assigning..." : "Save Assignment"}
+                  {isActing ? "Assigning..." : "Save assignment"}
                 </button>
               </div>
             )}
@@ -768,208 +838,295 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
                 Vehicle and driver assignment is required before approval.
               </p>
             )}
-          </div>
+          </section>
 
-          {/* Approval History */}
-          <div className={sectionClass}>
-            <h3 className="mb-5 flex items-center gap-2 font-semibold text-[#003B5C] dark:text-white">
-              <ClipboardList size={18} />
+          {/* Charges */}
+          {booking.charge_lines && booking.charge_lines.length > 0 && (
+            <section className={sectionClass}>
+              <h3 className={sectionTitleClass}>
+                <Wallet className={iconClass} size={20} />
+                Charge
+              </h3>
+
+              <div className="space-y-3">
+                {booking.charge_lines.map((line) => (
+                  <div key={line.id}>
+                    <p className="text-sm font-semibold text-gray-800 dark:text-gray-100">
+                      {line.label}
+                    </p>
+                    {describeChargeLine(line).map((row) => (
+                      <p key={row} className={labelClass}>
+                        {row}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+
+                <p className="font-semibold text-gray-900 dark:text-white">
+                  Total ₱{Number(booking.charge_total ?? 0).toFixed(2)}
+                </p>
+              </div>
+            </section>
+          )}
+
+          {/* Letter of request */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <FileText className={iconClass} size={20} />
+              Letter of Request
+            </h3>
+
+            {letter ? (
+              <LetterPreview
+                sourceKey={`${booking.vehicle_booking_id}-${letter.attachment_id}`}
+                filename={letter.original_filename}
+                mimeType={letter.mime_type}
+                fileSize={letter.file_size}
+                load={async () => {
+                  const response = await VehicleBookingService.previewLetter(
+                    booking.vehicle_booking_id,
+                    letter.attachment_id,
+                  );
+                  return new Blob([response.data], {
+                    type: letter.mime_type || response.data.type || "application/pdf",
+                  });
+                }}
+              />
+            ) : (
+              <p className="text-sm text-gray-500">No letter was attached.</p>
+            )}
+          </section>
+
+          {/* Requestor */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <UserRound className={iconClass} size={20} />
+              Requestor Information
+            </h3>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className={labelClass}>Requested By</p>
+                <p className={valueClass}>{booking.requested_by}</p>
+              </div>
+
+              <div>
+                <p className={labelClass}>Requesting Office</p>
+                <p className={valueClass}>
+                  {booking.office?.office_name ?? "Not available"}
+                </p>
+              </div>
+
+              <div className="min-w-0">
+                <p className={labelClass}>Email</p>
+                <p className={`${valueClass} flex items-center gap-2 break-all`}>
+                  <Mail size={14} className="shrink-0 text-[#0095D9]" />
+                  {booking.email}
+                </p>
+              </div>
+
+              <div>
+                <p className={labelClass}>Contact Number</p>
+                <p className={`${valueClass} flex items-center gap-2`}>
+                  <Phone size={14} className="shrink-0 text-[#0095D9]" />
+                  {booking.tel_number}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Approval history */}
+          <section className={sectionClass}>
+            <h3 className={sectionTitleClass}>
+              <ClipboardList className={iconClass} size={20} />
               Approval History
             </h3>
 
-            {!booking.approvals?.length ? (
-              <p className="text-sm text-gray-500">
-                No approval actions have been recorded.
-              </p>
+            <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <p className={labelClass}>Status</p>
+                <span
+                  className={`mt-1 inline-block rounded-full px-3 py-1 text-xs font-semibold ${getVehicleStatusStyle(
+                    booking.status,
+                  )}`}
+                >
+                  {getVehicleStatusLabel(booking.status)}
+                </span>
+              </div>
+
+              <div>
+                <p className={labelClass}>Current Approval Stage</p>
+                <p className={valueClass}>
+                  {isPending
+                    ? getVehicleStageLabel(booking.approval_stage)
+                    : getVehicleStatusLabel(booking.status)}
+                </p>
+              </div>
+            </div>
+
+            {approvals.length > 0 ? (
+              <ol className="space-y-3">
+                {approvals.map((approval) => (
+                  <li
+                    key={approval.vehicle_booking_approval_id}
+                    className="rounded-xl border border-gray-100 p-3 text-sm dark:border-gray-800"
+                  >
+                    <p className="flex items-center gap-2 font-semibold text-gray-800 dark:text-gray-200">
+                      {approval.action === "approved" ? (
+                        <CheckCircle2 size={16} className="text-green-600" />
+                      ) : (
+                        <XCircle size={16} className="text-red-600" />
+                      )}
+                      {approval.action === "approved" ? "Approved" : "Rejected"}{" "}
+                      · {getVehicleStageLabel(approval.approval_stage)}
+                    </p>
+
+                    <p className="mt-1 text-xs text-gray-500">
+                      {approverLabel(approval)} ·{" "}
+                      {new Date(approval.created_at).toLocaleString()}
+                    </p>
+
+                    {approval.remarks && (
+                      <p className="mt-2 text-gray-600 dark:text-gray-300">
+                        {approval.remarks}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ol>
             ) : (
-              <div className="space-y-4">
-                {booking.approvals.map((approval) => {
-                  const approverName =
-                    approval.approver?.name ||
-                    [
-                      approval.approver?.first_name,
-                      approval.approver?.last_name,
-                    ]
-                      .filter(Boolean)
-                      .join(" ") ||
-                    `User #${approval.approver_user_id}`;
+              <p className="text-sm text-gray-400">
+                No approval decisions have been recorded yet.
+              </p>
+            )}
 
-                  return (
-                    <div
-                      key={approval.vehicle_booking_approval_id}
-                      className="flex gap-3 rounded-xl border border-gray-100 p-4 dark:border-gray-800"
-                    >
-                      <div
-                        className={`mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                          approval.action === "approved"
-                            ? "bg-green-100 text-green-600 dark:bg-green-900/30"
-                            : "bg-red-100 text-red-600 dark:bg-red-900/30"
-                        }`}
-                      >
-                        {approval.action === "approved" ? (
-                          <CheckCircle2 size={18} />
-                        ) : (
-                          <XCircle size={18} />
-                        )}
-                      </div>
-
-                      <div className="min-w-0 flex-1">
-                        <p className="font-semibold text-gray-800 dark:text-white">
-                          {approval.action === "approved"
-                            ? "Approved"
-                            : "Rejected"}
-                        </p>
-
-                        <p className="mt-1 text-xs text-gray-500">
-                          {approverName} ·{" "}
-                          {getVehicleStageLabel(approval.approval_stage)}
-                        </p>
-
-                        {approval.remarks && (
-                          <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                            {approval.remarks}
-                          </p>
-                        )}
-
-                        <p className="mt-2 text-xs text-gray-400">
-                          {new Date(approval.created_at).toLocaleString()}
-                        </p>
-                      </div>
-                    </div>
-                  );
-                })}
+            {booking.status === "rejected" && booking.approval_remarks && (
+              <div className="mt-4 rounded-xl bg-red-50 p-3 dark:bg-red-900/10">
+                <p className={labelClass}>Rejection Remarks</p>
+                <p className="mt-1 text-sm text-red-700 dark:text-red-300">
+                  {booking.approval_remarks}
+                </p>
               </div>
             )}
-          </div>
 
-          {/* Booking Actions */}
-          {(canShowApprovalActions || canShowCancellation) && (
-            <div className={sectionClass}>
-              <h3 className="mb-5 font-semibold text-[#003B5C] dark:text-white">
-                Booking Actions
-              </h3>
-
-              {/* Approval and Rejection Actions */}
-              {canShowApprovalActions && (
-                <div className="space-y-4">
-                  <button
-                    type="button"
-                    disabled={approvalDisabled}
-                    onClick={onApprove}
-                    className="inline-flex items-center gap-2 rounded-xl bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] px-6 py-3 text-sm font-semibold text-white shadow-md transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <CheckCircle2 size={17} />
-                    {isActing ? "Processing..." : "Approve / Continue"}
-                  </button>
-
-                  {assignmentRequired && !assignmentComplete && (
-                    <p className="text-sm text-amber-600 dark:text-amber-400">
-                      Assign both a vehicle and a driver before approving.
-                    </p>
-                  )}
-
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Rejection Remarks
-                    </label>
-
-                    <textarea
-                      rows={3}
-                      value={rejectionRemarks}
-                      onChange={(event) =>
-                        setRejectionRemarks(event.target.value)
-                      }
-                      placeholder="Explain why this booking is being rejected..."
-                      className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-red-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                    />
-
-                    <button
-                      type="button"
-                      disabled={isActing}
-                      onClick={handleReject}
-                      className="inline-flex items-center gap-2 rounded-xl border border-red-200 px-5 py-3 text-sm font-semibold text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:border-red-900 dark:hover:bg-red-900/20"
-                    >
-                      <XCircle size={17} />
-                      Reject Booking
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Cancellation Action */}
-              {canShowCancellation && (
-                <div
-                  className={`space-y-3 ${
-                    canShowApprovalActions
-                      ? "mt-6 border-t border-gray-100 pt-5 dark:border-gray-800"
-                      : ""
-                  }`}
-                >
-                  <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-                    Cancellation Reason
-                  </label>
-
-                  <textarea
-                    rows={3}
-                    value={cancellationReason}
-                    onChange={(event) =>
-                      setCancellationReason(event.target.value)
-                    }
-                    placeholder="Enter the reason for cancelling this booking..."
-                    className="w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm outline-none focus:border-gray-400 dark:border-gray-700 dark:bg-gray-900 dark:text-white"
-                  />
-
-                  <button
-                    type="button"
-                    disabled={isActing}
-                    onClick={handleCancel}
-                    className="inline-flex items-center gap-2 rounded-xl border border-gray-300 px-5 py-3 text-sm font-semibold text-gray-600 transition hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                  >
-                    <Ban size={17} />
-                    Cancel Booking
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Rejection Remarks */}
-          {booking.status === "rejected" && booking.approval_remarks && (
-            <div className="rounded-2xl border border-red-200 bg-red-50 p-5 dark:border-red-900/50 dark:bg-red-900/10">
-              <h3 className="font-semibold text-red-700 dark:text-red-300">
-                Rejection Remarks
-              </h3>
-
-              <p className="mt-2 text-sm text-red-600 dark:text-red-400">
-                {booking.approval_remarks}
-              </p>
-            </div>
-          )}
-
-          {/* Cancellation Reason */}
-          {booking.status === "cancelled" && booking.cancellation_reason && (
-            <div className="rounded-2xl border border-gray-200 bg-gray-50 p-5 dark:border-gray-700 dark:bg-gray-800">
-              <h3 className="font-semibold text-gray-700 dark:text-gray-200">
-                Cancellation Reason
-              </h3>
-
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-300">
-                {booking.cancellation_reason}
-              </p>
-            </div>
-          )}
+            {booking.status === "cancelled" && booking.cancellation_reason && (
+              <div className="mt-4 rounded-xl bg-gray-50 p-3 dark:bg-gray-800">
+                <p className={labelClass}>Cancellation Reason</p>
+                <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
+                  {booking.cancellation_reason}
+                </p>
+              </div>
+            )}
+          </section>
         </div>
 
-        {/* Modal Footer */}
-        <div className="flex justify-end border-t border-gray-200 bg-white px-6 py-4 dark:border-gray-700 dark:bg-gray-900">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={isActing}
-            className="rounded-xl border border-gray-300 px-6 py-2.5 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            Close
-          </button>
+        {/* Footer actions */}
+        <div className="space-y-3 border-t border-gray-200 bg-white px-5 py-4 dark:border-gray-700 dark:bg-gray-900 sm:px-6">
+          {canShowApprovalActions && (
+            <div className="space-y-2">
+              {assignmentRequired && !assignmentComplete && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                  Assign both a vehicle and a driver before approving.
+                </p>
+              )}
+
+              <label className="text-xs font-semibold text-gray-500">
+                Remarks (required to reject or return)
+              </label>
+              <textarea
+                value={remarks}
+                onChange={(event) => setRemarks(event.target.value)}
+                rows={2}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm outline-none focus:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                placeholder="Add remarks for this decision"
+              />
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={isActing || !remarks.trim()}
+                  onClick={() => onReturn?.(remarks.trim())}
+                  className="rounded-xl border border-orange-300 bg-orange-50 px-4 py-2 text-sm font-semibold text-orange-800 disabled:opacity-40"
+                >
+                  Return
+                </button>
+                <button
+                  type="button"
+                  disabled={isActing || !remarks.trim()}
+                  onClick={() => onReject(remarks.trim())}
+                  className="rounded-xl border border-red-200 px-4 py-2 text-sm font-semibold text-red-600 disabled:opacity-40"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  disabled={approvalDisabled}
+                  onClick={onApprove}
+                  className="rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  {isActing ? "Processing..." : "Approve current stage"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {canResend && (
+            <div className="space-y-2 rounded-xl border border-orange-200 bg-orange-50 p-4">
+              <p className="text-sm font-semibold text-orange-800">
+                Returned for correction
+              </p>
+              <p className="text-sm text-orange-800">
+                {booking.return_reason ||
+                  booking.approval_remarks ||
+                  "Update the booking, then send it back for approval."}
+              </p>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={isActing}
+                  onClick={() => onResend?.()}
+                  className="rounded-xl bg-[#00679E] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+                >
+                  Resend
+                </button>
+              </div>
+            </div>
+          )}
+
+          {canShowCancellation && (
+            <div className="space-y-2">
+              <label className="text-xs font-semibold text-gray-500">
+                Cancellation reason
+              </label>
+              <textarea
+                value={cancelReason}
+                onChange={(event) => setCancelReason(event.target.value)}
+                rows={2}
+                className="w-full rounded-xl border border-gray-200 bg-gray-50 p-2.5 text-sm outline-none focus:border-[#0095D9] dark:border-gray-700 dark:bg-gray-800 dark:text-white"
+                placeholder="Explain why this booking is being cancelled"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  disabled={isActing || !cancelReason.trim()}
+                  onClick={() => onCancelBooking(cancelReason.trim())}
+                  className="rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 disabled:opacity-40 dark:text-gray-200"
+                >
+                  Cancel booking
+                </button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isActing}
+              className="rounded-xl bg-gray-100 px-6 py-2.5 text-sm font-semibold text-gray-700 disabled:opacity-50 dark:bg-gray-800 dark:text-gray-200"
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     </div>

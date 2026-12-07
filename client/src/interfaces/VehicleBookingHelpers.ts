@@ -4,7 +4,7 @@ import type {
   VehicleBookingFormData,
   VehicleBookingStatus,
 } from "./VehicleBookingColumns";
-import { earliestBookingDate } from "./EventBookingSchedule";
+import { bookingDateError, isAllowedBookingDate } from "./EventBookingSchedule";
 
 // One message per field, e.g. { vehicle_id: "This vehicle is already booked..." }
 export type VehicleBookingFieldErrors = Record<string, string | undefined>;
@@ -126,6 +126,7 @@ const STATUS_LABELS: Record<VehicleBookingStatus, string> = {
   approved: "Approved",
   rejected: "Rejected",
   cancelled: "Cancelled",
+  returned: "Returned",
 };
 
 const STATUS_STYLES: Record<VehicleBookingStatus, string> = {
@@ -133,14 +134,15 @@ const STATUS_STYLES: Record<VehicleBookingStatus, string> = {
   approved: "bg-green-100 text-green-700",
   rejected: "bg-red-100 text-red-700",
   cancelled: "bg-gray-100 text-gray-600",
+  returned: "bg-orange-100 text-orange-700",
 };
 
 const STAGE_LABELS: Record<VehicleApprovalStage, string> = {
-  office_head: "Unit Head (Dean / Office Head)",
-  vehicle_admin: "Admin Assistant, President's Office",
+  office_head: "Unit Head",
+  vehicle_admin: "Vehicle Admin",
   vehicle_approval: "Admin Approvals",
-  oic_budget: "OIC, Accounting/Budget Office",
-  super_admin: "President",
+  oic_budget: "OIC, Accounting/Budgeting Office",
+  super_admin: "Super Admin",
 };
 
 export const getVehicleStatusLabel = (status: string): string =>
@@ -157,8 +159,13 @@ export const getVehicleStageLabel = (stage?: string | null): string =>
 // ============================================================
 
 // Vehicle and driver can only be assigned at these stages
-export const isAssignmentStage = (stage?: string | null): boolean =>
-  stage === "vehicle_admin" || stage === "super_admin";
+export const isAssignmentStage = (
+  stage?: string | null,
+  emergency = false,
+): boolean =>
+  emergency
+    ? stage === "vehicle_approval" || stage === "super_admin"
+    : stage === "vehicle_admin" || stage === "super_admin";
 
 export const hasVehicleAssignment = (
   booking: Pick<VehicleBooking, "vehicle_id" | "driver_id">,
@@ -166,19 +173,23 @@ export const hasVehicleAssignment = (
 
 // The requester can edit until the first approval decision
 export const isRequesterEditable = (booking: VehicleBooking): boolean =>
-  booking.status === "pending" &&
-  booking.approval_stage === "office_head" &&
-  (booking.approvals?.length ?? 0) === 0;
+  booking.status === "returned" ||
+  (booking.status === "pending" &&
+    booking.approval_stage ===
+      (booking.emergency_bypass ? "vehicle_approval" : "office_head") &&
+    (booking.approvals?.length ?? 0) === 0);
 
 export const canEditVehicleBooking = isRequesterEditable;
 
 export const canAssignVehicle = (booking: VehicleBooking): boolean =>
-  booking.status === "pending" && isAssignmentStage(booking.approval_stage);
+  booking.status === "pending" &&
+  isAssignmentStage(booking.approval_stage, Boolean(booking.emergency_bypass));
 
 // At the assignment stages both a vehicle and a driver are needed to approve
 export const canApproveVehicleBooking = (booking: VehicleBooking): boolean =>
   booking.status === "pending" &&
-  (!isAssignmentStage(booking.approval_stage) || hasVehicleAssignment(booking));
+  (!isAssignmentStage(booking.approval_stage, Boolean(booking.emergency_bypass)) ||
+    hasVehicleAssignment(booking));
 
 // ============================================================
 // FORM
@@ -191,6 +202,7 @@ export const initialVehicleBookingForm: VehicleBookingFormData = {
   office_id: undefined,
 
   destination: "",
+  destination_address: "",
   purpose: "",
   remarks: "",
 
@@ -215,6 +227,7 @@ export const mapBookingToForm = (
   office_id: booking.office_id ?? undefined,
 
   destination: booking.destination ?? "",
+  destination_address: booking.destination_address ?? "",
   purpose: booking.purpose ?? "",
   remarks: booking.remarks ?? "",
 
@@ -276,15 +289,18 @@ export const validateVehicleBookingForm = (
     errors.destination = "Destination is required.";
   }
 
+  if ((form.destination_address ?? "").trim().length > 255) {
+    errors.destination_address = "Address must be 255 characters or fewer.";
+  }
+
   if (!form.purpose.trim()) {
     errors.purpose = "Purpose of travel is required.";
   }
 
   if (!form.travel_date) {
     errors.travel_date = "Travel date is required.";
-  } else if (form.travel_date < earliestBookingDate(today)) {
-    errors.travel_date =
-      "Book at least 2 days before the trip. Same-day and next-day trips are not allowed.";
+  } else if (!isAllowedBookingDate(form.travel_date, today)) {
+    errors.travel_date = bookingDateError(form.travel_date, today);
   }
 
   if (!form.departure_time) {
@@ -429,9 +445,13 @@ export const vehicleChargeDetail = (id: string): string => {
     case "passenger_fare":
       return "Passenger fare from the October 1, 2025 computation sheet. It is charged once for each passenger.";
     case "fuel":
-      return "Fuel for a trip that stays in Roxas City and around. The sheet charges ₱400 for the whole vehicle on each travel day, not for each passenger.";
+      return "Default fuel is ₱400 for the whole vehicle on each travel day. This applies to every destination, inside and outside Roxas City. Vehicle Admin and Admin Approvals can change it. Later steps cannot.";
     case "wear_tear":
-      return "Wear and tear for a trip that stays in Roxas City and around. The sheet charges ₱300 for the whole vehicle on each travel day. Fuel and wear and tear together are ₱700 for the whole day.";
+      return "Default wear and tear is ₱300 for the whole vehicle on each travel day. This applies to every destination, inside and outside Roxas City. Vehicle Admin and Admin Approvals can change it. Later steps cannot.";
+    case "fuel_open":
+      return "Default fuel is ₱400 for the whole vehicle on each travel day. Vehicle Admin and Admin Approvals can change it.";
+    case "wear_open":
+      return "Default wear and tear is ₱300 for the whole vehicle on each travel day. Vehicle Admin and Admin Approvals can change it.";
     case "fuel_only":
       return "Vigil service is marked Fuel Only on the sheet. No peso amount is printed, so this line starts at zero until Vehicle Admin or Admin Approvals enters the fuel cost.";
     case "driver_meal":
@@ -448,11 +468,17 @@ export type VehicleChargeLine = {
   quantity: number;
   unit_amount: number;
   removable: boolean;
+  basis?: "per_person" | "full_seats";
+  seats?: number | null;
   meal_rate?: number;
   day_count?: number;
   meal_breakdown?: { name: string; days: number }[];
   added_by_name?: string | null;
   added_at?: string | null;
+  default_unit_amount?: number;
+  edited_by_name?: string | null;
+  edited_at?: string | null;
+  previous_unit_amount?: number | null;
 };
 
 const money = (amount: number) =>
@@ -504,28 +530,94 @@ export const describeChargeLine = (line: {
   meal_breakdown?: { name: string; days: number }[];
   added_by_name?: string | null;
   added_at?: string | null;
+  default_unit_amount?: number;
+  edited_by_name?: string | null;
+  edited_at?: string | null;
+  previous_unit_amount?: number | null;
+  previous_amount?: number | null;
+  basis?: "per_person" | "full_seats" | null;
+  seats?: number | null;
 }): string[] => {
   const quantity = Number(line.quantity) || 0;
   const unit = Number(line.unit_amount) || 0;
   const total = quantity * unit;
   const countLabel = Number.isInteger(quantity) ? String(quantity) : quantity.toFixed(2);
+  const withEdit = (rows: string[]) => {
+    if (!line.edited_by_name) return rows;
+    const when = line.edited_at
+      ? new Date(line.edited_at).toLocaleString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "time not recorded";
+    const previous =
+      line.previous_amount != null
+        ? ` Previous amount: ${money(Number(line.previous_amount))}.`
+        : line.previous_unit_amount != null
+          ? ` Previous price: ${money(Number(line.previous_unit_amount))}.`
+          : "";
+    return [...rows, `Edited by ${line.edited_by_name} on ${when}.${previous}`];
+  };
 
-  if (line.id === "passenger_fare") {
-    return [
-      `Fare per person: ${money(unit)}`,
+  if (line.id === "vehicle_charge" || line.id === "passenger_fare") {
+    const fullSeats =
+      line.basis === "full_seats" ||
+      (line.id === "vehicle_charge" &&
+        line.basis !== "per_person" &&
+        Math.abs(unit - 7000) < 0.01 &&
+        Math.abs(quantity - 1) < 0.01);
+
+    if (fullSeats) {
+      const seats = line.seats;
+      return withEdit([
+        "Outside Roxas is charged for every seat, whether or not they are all used.",
+        seats
+          ? `This vehicle has ${seats} seats.`
+          : "A Hi-Ace has 14 seats and a Commuter has 12 seats.",
+        `Total: ${money(total)}`,
+      ]);
+    }
+
+    return withEdit([
+      `Charge per person: ${money(unit)}`,
       `Number of passengers: ${countLabel}`,
       `Total: ${money(total)}`,
-    ];
+    ]);
+  }
+
+  if (line.id === "overnight") {
+    const nights = Number.isInteger(quantity) ? String(quantity) : quantity.toFixed(2);
+    return withEdit([
+      `Overnight: ${money(unit)} per night`,
+      `Nights: ${nights}`,
+      `Total: ${money(total)}`,
+    ]);
+  }
+
+  if (line.id === "fuel" || line.id === "wear_tear") {
+    const name = line.id === "fuel" ? "Fuel" : "Wear and tear";
+    const fallback = line.id === "fuel" ? 400 : 300;
+    const defaultRate = Number(line.default_unit_amount ?? fallback);
+    return withEdit([
+      `${name}: ${money(unit)} for the whole vehicle`,
+      `Default: ${money(defaultRate)} per travel day, for every destination`,
+      `Travel days: ${countLabel}`,
+      `Total: ${money(total)}`,
+    ]);
   }
 
   if (line.id === "driver_meal") {
-    const rate = Number(line.meal_rate ?? unit);
+    const storedRate = Number(line.meal_rate ?? unit);
+    const rate = Math.abs(storedRate - unit) > 0.001 ? unit : storedRate;
     const meals = line.meal_breakdown ?? [];
     const rows = [`${money(rate)} per meal`];
     if (meals.length === 0) {
       rows.push("No breakfast, lunch, or dinner falls within this schedule.");
       rows.push(`Total: ${money(total)}`);
-      return rows;
+      return withEdit(rows);
     }
     const dayCounts = meals.map((item) => item.days);
     const same = dayCounts.every((days) => days === dayCounts[0]);
@@ -540,7 +632,7 @@ export const describeChargeLine = (line: {
       });
     }
     rows.push(`Total: ${money(total)}`);
-    return rows;
+    return withEdit(rows);
   }
 
   if (line.removable) {
@@ -562,10 +654,81 @@ export const describeChargeLine = (line: {
         : "time not recorded";
       rows.push(`Added by ${line.added_by_name} on ${when}`);
     }
-    return rows;
+    return withEdit(rows);
   }
 
-  return [`${line.label}: ${money(unit)} × ${countLabel} = ${money(total)}`];
+  return withEdit([`${line.label}: ${money(unit)} × ${countLabel} = ${money(total)}`]);
+};
+
+export const computedExpenseRows = (
+  destination: string,
+  lines: {
+    id: string;
+    label: string;
+    quantity: number;
+    unit_amount: number;
+    basis?: "per_person" | "full_seats" | null;
+    seats?: number | null;
+  }[] = [],
+): { title: string; rows: string[] }[] => {
+  const charge = lines.find(
+    (line) => line.id === "vehicle_charge" || line.id === "passenger_fare",
+  );
+  const overnight = lines.find((line) => line.id === "overnight");
+
+  return [
+    {
+      title: "Destination",
+      rows: [destination || "Not recorded"],
+    },
+    {
+      title: "Vehicle charge",
+      rows: charge
+        ? describeChargeLine(charge)
+        : ["No vehicle charge is recorded for this destination."],
+    },
+    ...(overnight
+      ? [{ title: "Overnight", rows: describeChargeLine(overnight) }]
+      : []),
+  ];
+};
+
+export const vehicleFamily = (vehicleName?: string | null): string => {
+  const name = (vehicleName ?? "").toLowerCase();
+
+  if (name.includes("hiace") || name.includes("hi-ace") || name.includes("hi ace")) return "hiace";
+  if (name.includes("commuter")) return "commuter";
+  if (name.includes("frontier")) return "frontier";
+  if (name.includes("canter")) return "canter";
+
+  return "other";
+};
+
+export const outsideSeats = (vehicleName?: string | null): number | null => {
+  const family = vehicleFamily(vehicleName);
+  if (family === "hiace") return 14;
+  if (family === "commuter") return 12;
+  return null;
+};
+
+export const vehicleAllowedOutsideRoxas = (vehicleName?: string | null): boolean =>
+  outsideSeats(vehicleName) !== null;
+
+export const outsideRoxasDestination = (destination: string): boolean => {
+  const row = vehicleDestinations.find((item) => item.name === destination);
+  return Boolean(row && !row.withinCapiz);
+};
+
+export const OUTSIDE_ROXAS_VEHICLE_ERROR =
+  "Frontier, Canter, and other vehicles can only be booked within Roxas. Outside Roxas, choose a Hi-Ace (14 seats) or a Commuter (12 seats).";
+
+export const overnightNights = (travelDate: string, returnDate: string): number => {
+  if (!travelDate || !returnDate) return 0;
+  const start = new Date(`${travelDate}T00:00:00`);
+  const end = new Date(`${returnDate}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end < start) return 0;
+  const days = Math.floor((end.getTime() - start.getTime()) / 86400000) + 1;
+  return Math.max(0, days - 1);
 };
 
 export const vehicleChargeEstimate = (
@@ -573,80 +736,131 @@ export const vehicleChargeEstimate = (
   travelDate: string,
   returnDate: string,
   passengers: number,
-  departureTime = "",
-  returnTime = "",
+  _departureTime = "",
+  _returnTime = "",
+  vehicleName?: string | null,
 ): VehicleChargeLine[] | null => {
-  const quote = vehicleMealQuote(destination, travelDate, returnDate);
-  if (!quote) return null;
-  const meals = driverMealPlan(travelDate, returnDate, departureTime, returnTime) ?? [];
-  const mealCount = meals.reduce((sum, meal) => sum + meal.days, 0);
+  const row = vehicleDestinations.find((item) => item.name === destination);
+  if (!row) return null;
 
-  const lines: VehicleChargeLine[] = [];
   const count = Math.max(1, Number(passengers) || 1);
+  const lines: VehicleChargeLine[] = [];
 
-  if (quote.basis === "per_person" && quote.fare != null) {
+  if (!row.withinCapiz) {
+    const seats = outsideSeats(vehicleName);
     lines.push({
-      id: "passenger_fare",
-      label: `Fare per person · ${destination}`,
-      detail: vehicleChargeDetail("passenger_fare"),
-      quantity: count,
-      unit_amount: quote.fare,
-      removable: false,
-    });
-  } else if (quote.basis === "whole_day") {
-    lines.push({
-      id: "fuel",
-      label: "Fuel · Roxas City and around",
-      detail: vehicleChargeDetail("fuel"),
-      quantity: quote.mealCount,
-      unit_amount: 400,
-      removable: false,
-    });
-    lines.push({
-      id: "wear_tear",
-      label: "Wear and tear · Roxas City and around",
-      detail: vehicleChargeDetail("wear_tear"),
-      quantity: quote.mealCount,
-      unit_amount: 300,
-      removable: false,
-    });
-  } else {
-    lines.push({
-      id: "fuel_only",
-      label: "Vigil service · fuel only",
-      detail: vehicleChargeDetail("fuel_only"),
+      id: "vehicle_charge",
+      label: "Vehicle charge",
+      detail: `Outside Roxas is charged for every seat, whether or not they are all used. ${
+        seats
+          ? `This vehicle has ${seats} seats.`
+          : "A Hi-Ace has 14 seats and a Commuter has 12 seats."
+      } The total is ₱7,000.00.`,
+      basis: "full_seats",
+      seats,
       quantity: 1,
-      unit_amount: 0,
+      unit_amount: 7000,
+      removable: false,
+    });
+  } else if (row.basis === "per_person" && row.fare != null) {
+    lines.push({
+      id: "vehicle_charge",
+      label: "Vehicle charge",
+      detail: "Within Roxas the vehicle is charged once for each passenger.",
+      basis: "per_person",
+      quantity: count,
+      unit_amount: row.fare,
       removable: false,
     });
   }
 
-  lines.push({
-    id: "driver_meal",
-    label: "Driver's meal allowance",
-    detail: vehicleChargeDetail("driver_meal"),
-    quantity: mealCount,
-    unit_amount: quote.mealRate,
-    meal_rate: quote.mealRate,
-    day_count: quote.mealCount,
-    meal_breakdown: meals,
-    removable: false,
-  });
+  const nights = overnightNights(travelDate, returnDate);
+  if (nights > 0) {
+    lines.push({
+      id: "overnight",
+      label: "Overnight",
+      detail: "Overnight adds ₱1,000 for each night the vehicle is out.",
+      quantity: nights,
+      unit_amount: 1000,
+      removable: false,
+    });
+  }
 
-  return lines;
+  return lines.length > 0 ? lines : null;
 };
+
+const SHEET_ORDER: { group: string; name: string }[] = [
+  { group: "Aklan", name: "Caticlan" },
+  { group: "Aklan", name: "Altavas" },
+  { group: "Aklan", name: "Banga" },
+  { group: "Aklan", name: "Batan" },
+  { group: "Aklan", name: "Kalibo" },
+  { group: "Antique", name: "San Jose" },
+  { group: "Antique", name: "Lawaan" },
+  { group: "Capiz", name: "Bailan" },
+  { group: "Capiz", name: "Cuartero" },
+  { group: "Capiz", name: "Dao" },
+  { group: "Capiz", name: "Dumalag" },
+  { group: "Capiz", name: "Dumarao" },
+  { group: "Capiz", name: "Ivisan" },
+  { group: "Capiz", name: "Jamindan" },
+  { group: "Capiz", name: "Pres. Roxas (Lutod-lutod)" },
+  { group: "Capiz", name: "Maayon" },
+  { group: "Capiz", name: "Mambusao" },
+  { group: "Capiz", name: "Panay" },
+  { group: "Capiz", name: "Panitan" },
+  { group: "Capiz", name: "Pilar" },
+  { group: "Capiz", name: "Pontevedra" },
+  { group: "Capiz", name: "Roxas City and around" },
+  { group: "Capiz", name: "Sapi-an" },
+  { group: "Capiz", name: "Sigma" },
+  { group: "Capiz", name: "Tapaz" },
+  { group: "Capiz", name: "Timpas, Panitan" },
+  { group: "Iloilo", name: "Balasan" },
+  { group: "Iloilo", name: "Barotac Viejo (Camp HG)" },
+  { group: "Iloilo", name: "Batad" },
+  { group: "Iloilo", name: "Bingawan" },
+  { group: "Iloilo", name: "Dumangas" },
+  { group: "Iloilo", name: "Dumaguete" },
+  { group: "Iloilo", name: "Bacolod" },
+  { group: "Iloilo", name: "Kabankalan" },
+  { group: "Iloilo", name: "Estancia" },
+  { group: "Iloilo", name: "Iloilo City" },
+  { group: "Iloilo", name: "Leon / Oton" },
+  { group: "Iloilo", name: "Passi" },
+  { group: "Iloilo", name: "Pototan" },
+  { group: "Iloilo", name: "San Dionisio" },
+  { group: "Iloilo", name: "Carles" },
+  { group: "Iloilo", name: "San Enrique" },
+  { group: "Other charges", name: "Vigil Service" },
+];
+
+export const vehicleRateSheet = (): {
+  group: string;
+  name: string;
+  charge: string;
+}[] =>
+  SHEET_ORDER.map((item) => {
+    const row = vehicleDestinations.find((destination) => destination.name === item.name);
+    if (!row) return { ...item, charge: "—" };
+    if (!row.withinCapiz) return { ...item, charge: "₱7,000.00 for every seat" };
+    if (row.basis === "per_person" && row.fare != null) {
+      return { ...item, charge: `${money(row.fare)} per person` };
+    }
+    return { ...item, charge: "Per person" };
+  });
 
 export const vehicleSeatingNote = (vehicleName?: string | null): string | null => {
   const name = (vehicleName ?? "").toLowerCase();
 
   if (name.includes("urvan")) return "Official seating: 14 passengers.";
   if (name.includes("hiace") || name.includes("hi-ace") || name.includes("hi ace")) {
-    return "Official seating: 12 passengers.";
+    return "Official seating: 14 passengers.";
   }
   if (name.includes("crosswind")) return "Official seating: 8 passengers.";
   if (name.includes("canter")) return "Official seating: 3 passengers plus 11 in the back.";
   if (name.includes("frontier")) return "Official seating: 4 passengers plus 5 in the back.";
-  if (name.includes("commuter")) return "Official seating: 14 passengers.";
+  if (name.includes("commuter")) return "Official seating: 12 passengers.";
 
   return null;
 };

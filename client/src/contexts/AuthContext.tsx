@@ -170,18 +170,33 @@ export const ROLE_LABELS: Record<RoleSlug, string> = {
   [RoleSlug.ADMIN_APPROVALS]: "Admin Approvals",
   [RoleSlug.OIC_BUDGET]: "OIC, Accounting/Budget Office",
   [RoleSlug.DEAN_OFFICE_HEAD]: "Dean / Office Head",
+  [RoleSlug.ADVISER]: "Adviser",
+  [RoleSlug.VP_FINANCE]: "VP Finance",
   [RoleSlug.FACULTY_STAFF]: "Faculty/Staff",
   [RoleSlug.STUDENT_REPUBLIC]: "Student Republic",
 };
 
 export interface SessionUser extends PermissionUser {
   first_name: string;
+  middle_name?: string | null;
   last_name: string;
+  suffix_name?: string | null;
   email: string;
   username?: string;
+  position?: string | null;
+  contact_number?: string | null;
   full_name?: string;
+  account_status?: string;
+  created_at?: string | null;
+  updated_at?: string | null;
   profile_photo_url?: string | null;
   permissions: string[];
+  role?: {
+    slug: string;
+    name?: string;
+    status?: string;
+    is_deleted?: boolean;
+  } | null;
   office?: {
     office_id: number;
     office_code: string;
@@ -189,12 +204,18 @@ export interface SessionUser extends PermissionUser {
   } | null;
 }
 
+export type LoginResult =
+  | { two_factor_required: true; challenge: string }
+  | { two_factor_required: false };
+
 interface AuthContextValue {
   user: SessionUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: (payload: LoginPayload) => Promise<void>;
+  login: (payload: LoginPayload) => Promise<LoginResult>;
+  confirmTwoFactor: (challenge: string, code: string) => Promise<void>;
   logout: () => Promise<void>;
+  refresh: () => Promise<void>;
 }
 
 type AuthResponse = Partial<SessionUser> & {
@@ -234,9 +255,26 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
     setUser(null);
   }, []);
 
-  const login = useCallback(async (payload: LoginPayload) => {
+  const login = useCallback(async (payload: LoginPayload): Promise<LoginResult> => {
     await AuthService.csrf();
     const response = await AuthService.login(payload);
+    if (response.data?.two_factor_required) {
+      return {
+        two_factor_required: true,
+        challenge: String(response.data.challenge ?? ""),
+      };
+    }
+    setUser(toSessionUser(response.data));
+    return { two_factor_required: false };
+  }, []);
+
+  const confirmTwoFactor = useCallback(async (challenge: string, code: string) => {
+    const response = await AuthService.confirmTwoFactor(challenge, code);
+    setUser(toSessionUser(response.data));
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const response = await AuthService.me();
     setUser(toSessionUser(response.data));
   }, []);
 
@@ -298,9 +336,11 @@ export const AuthProvider: FC<{ children: ReactNode }> = ({ children }) => {
       isLoading,
       isAuthenticated: user !== null,
       login,
+      confirmTwoFactor,
       logout,
+      refresh,
     }),
-    [isLoading, login, logout, user],
+    [confirmTwoFactor, isLoading, login, logout, refresh, user],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -11,6 +11,8 @@ export interface CalendarItem {
   vehicle_id?: number | null;
   driver_id?: number | null;
   resource_label?: string | null;
+  venue?: string | null;
+  venue_location?: string | null;
   office?: string | null;
   requested_by?: string | null;
   destination?: string | null;
@@ -45,6 +47,12 @@ export interface CalendarResponse {
   data: CalendarItem[];
 }
 
+export interface GoogleCalendarStatus {
+  configured: boolean;
+  connected: boolean;
+  email: string | null;
+}
+
 const CalendarService = {
   load: async (params: { from: string; to: string; type?: string }) => {
     return await AxiosInstance.get<CalendarResponse>("/calendar", { params });
@@ -52,6 +60,24 @@ const CalendarService = {
 
   options: async () => {
     return await AxiosInstance.get<CalendarOptionsResponse>("/calendar/options");
+  },
+
+  googleStatus: async () => {
+    return await AxiosInstance.get<GoogleCalendarStatus>("/google-calendar");
+  },
+
+  googleConnect: async () => {
+    return await AxiosInstance.get<{ url: string }>("/google-calendar/connect");
+  },
+
+  googleSync: async () => {
+    return await AxiosInstance.post<{ message: string; email: string }>(
+      "/google-calendar/sync",
+    );
+  },
+
+  googleDisconnect: async () => {
+    return await AxiosInstance.delete<{ message: string }>("/google-calendar");
   },
 };
 

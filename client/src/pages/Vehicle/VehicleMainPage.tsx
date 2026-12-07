@@ -9,11 +9,13 @@ import { parseVehicleError } from "../../interfaces/VehicleHelpers";
 
 import VehicleList from "./components/VehicleList";
 import AddVehicleFormModal from "./components/AddVehicleFormModal";
+import ViewVehicleModal from "./components/ViewVehicleModal";
 import EditVehicleFormModal from "./components/EditVehicleFormModal";
 import DeleteVehicleFormModal from "./components/DeleteVehicleFormModal";
 
 const VehicleMainPage = () => {
   const add = useModal(false);
+  const view = useModal(false);
   const edit = useModal(false);
   const del = useModal(false);
 
@@ -53,6 +55,12 @@ const VehicleMainPage = () => {
         refreshKey={loadVehicles}
       />
 
+      <ViewVehicleModal
+        vehicle={selected}
+        isOpen={view.isOpen}
+        onClose={view.closeModal}
+      />
+
       <EditVehicleFormModal
         vehicle={selected}
         isOpen={edit.isOpen}
@@ -88,6 +96,10 @@ const VehicleMainPage = () => {
         vehicles={vehicles}
         loading={loading}
         onAddVehicle={add.openModal}
+        onViewVehicle={(vehicle) => {
+          setSelected(vehicle);
+          view.openModal();
+        }}
         onEditVehicle={(vehicle) => {
           setSelected(vehicle);
           edit.openModal();

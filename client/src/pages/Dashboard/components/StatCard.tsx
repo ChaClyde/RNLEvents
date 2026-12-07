@@ -1,73 +1,74 @@
 import type { IconType } from "react-icons";
+import { FiClock } from "react-icons/fi";
 import {
-  FiBarChart2,
-  FiBriefcase,
-  FiCalendar,
-  FiCheckCircle,
-  FiClock,
-  FiTruck,
-  FiUserCheck,
-  FiUsers,
-  FiXCircle,
-} from "react-icons/fi";
+  FaBuilding,
+  FaCalendarAlt,
+  FaCar,
+  FaCheckCircle,
+  FaChartBar,
+  FaTimesCircle,
+  FaUser,
+  FaUserCheck,
+} from "react-icons/fa";
 
 interface StatCardProps {
   label: string;
   value: number;
-  // The card's key from the API (e.g. "total_users"); picks the icon + accent
+  // The card's key from the API (e.g. "total_users"); picks the icon + edge color
   cardKey?: string;
 }
 
-// Restrained palette: every card is navy, and only status cards get a
-// meaningful accent on the left edge.
-const NAVY = "#002583";
-const ACCENT = {
-  neutral: NAVY,
-  pending: "#FFB800",
-  approved: "#15803D",
-  rejected: "#B91C1C",
+// Left-edge colors, matching the Figma design
+const EDGE = {
+  users: "var(--stat-1)",
+  active: "var(--stat-2)",
+  offices: "var(--stat-3)",
+  events: "var(--stat-4)",
+  vehicles: "var(--stat-5)",
+  pending: "var(--stat-6)",
+  approved: "var(--stat-7)",
+  rejected: "var(--stat-8)",
+  fallback: "var(--stat-1)",
 };
 
-const getMeta = (key = "", label = ""): { icon: IconType; accent: string } => {
+const getMeta = (key = "", label = ""): { icon: IconType; edge: string } => {
   const k = `${key} ${label}`.toLowerCase();
 
-  if (k.includes("pending")) return { icon: FiClock, accent: ACCENT.pending };
-  if (k.includes("approved")) {
-    return { icon: FiCheckCircle, accent: ACCENT.approved };
-  }
-  if (k.includes("rejected")) {
-    return { icon: FiXCircle, accent: ACCENT.rejected };
-  }
-  if (k.includes("active"))
-    return { icon: FiUserCheck, accent: ACCENT.neutral };
-  if (k.includes("vehicle")) return { icon: FiTruck, accent: ACCENT.neutral };
-  if (k.includes("event")) return { icon: FiCalendar, accent: ACCENT.neutral };
-  if (k.includes("office"))
-    return { icon: FiBriefcase, accent: ACCENT.neutral };
-  if (k.includes("user")) return { icon: FiUsers, accent: ACCENT.neutral };
+  if (k.includes("pending")) return { icon: FiClock, edge: EDGE.pending };
+  if (k.includes("approved"))
+    return { icon: FaCheckCircle, edge: EDGE.approved };
+  if (k.includes("rejected"))
+    return { icon: FaTimesCircle, edge: EDGE.rejected };
+  if (k.includes("active")) return { icon: FaUserCheck, edge: EDGE.active };
+  if (k.includes("vehicle")) return { icon: FaCar, edge: EDGE.vehicles };
+  if (k.includes("event")) return { icon: FaCalendarAlt, edge: EDGE.events };
+  if (k.includes("office")) return { icon: FaBuilding, edge: EDGE.offices };
+  if (k.includes("user")) return { icon: FaUser, edge: EDGE.users };
 
-  return { icon: FiBarChart2, accent: ACCENT.neutral };
+  return { icon: FaChartBar, edge: EDGE.fallback };
 };
 
 const StatCard = ({ label, value, cardKey }: StatCardProps) => {
-  const { icon: Icon, accent } = getMeta(cardKey, label);
+  const { icon: Icon, edge } = getMeta(cardKey, label);
 
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-lg border border-l-4 border-[#E5E8EF] bg-white px-5 py-4"
-      style={{ borderLeftColor: accent }}
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge }}
     >
       <div className="min-w-0">
-        <p className="text-xs font-semibold uppercase leading-snug tracking-wide text-[#5B6678]">
+        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
           {label}
         </p>
-        <p className="mt-2 text-3xl font-semibold tabular-nums text-[#002583]">
+        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
           {value.toLocaleString()}
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[#F1F4FA] text-[#002583]">
-        <Icon size={20} />
+      <span
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]"
+      >
+        <Icon size={18} aria-hidden="true" />
       </span>
     </article>
   );

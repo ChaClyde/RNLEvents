@@ -91,7 +91,10 @@ const DriverMainPage = () => {
       />
 
       {loadError && (
-        <div className="flex items-start gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        <div
+          role="alert"
+          className="flex items-start gap-3 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C]"
+        >
           <AlertCircle size={18} className="mt-0.5 shrink-0" />
           <p className="flex-1">{loadError}</p>
           <button

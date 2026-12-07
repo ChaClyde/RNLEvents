@@ -52,7 +52,7 @@ const EventBookingService = {
     },
   ) => {
     return await AxiosInstance.post<AvailabilityCheckResponse>(
-      "/event-bookings/check-availability",
+      "/event-bookings/checkAvailability",
       data,
     );
   },

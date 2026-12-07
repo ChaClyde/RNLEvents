@@ -107,8 +107,8 @@ const UserTrash = () => {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div className="flex items-center gap-2">
-            <Trash2 className="h-6 w-6 text-[#0095D9]" />
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+            <Trash2 className="h-6 w-6 text-[#1B3A80]" />
+            <h2 className="text-xl font-semibold text-[#002583] dark:text-white">
               Deleted Users
             </h2>
           </div>
@@ -122,7 +122,7 @@ const UserTrash = () => {
           type="button"
           onClick={loadTrashUsers}
           disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#00679E] px-4 py-2.5 text-sm font-medium text-white transition hover:bg-[#003B5C] disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#FFB800] px-4 py-2.5 text-sm font-bold text-[#112138] transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-50"
         >
           <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
           Refresh
@@ -146,14 +146,14 @@ const UserTrash = () => {
       {/* Count */}
       <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
         <div className="rounded-lg bg-blue-50 p-3 dark:bg-blue-950/40">
-          <Users className="h-6 w-6 text-[#0095D9]" />
+          <Users className="h-6 w-6 text-[#1B3A80]" />
         </div>
 
         <div>
           <p className="text-sm text-gray-500 dark:text-gray-400">
             Deleted user accounts
           </p>
-          <p className="text-2xl font-bold text-gray-900 dark:text-white">
+          <p className="text-2xl font-bold text-[#002583] dark:text-white">
             {users.length}
           </p>
         </div>
@@ -209,13 +209,13 @@ const UserTrash = () => {
                             className="h-10 w-10 rounded-full object-cover"
                           />
                         ) : (
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#00679E]/10 font-semibold text-[#00679E] dark:bg-[#0095D9]/20 dark:text-[#0095D9]">
+                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E6E6E6] font-semibold text-[#1B3A80] dark:bg-[#E3EBFF] dark:text-[#1B3A80]">
                             {user.first_name?.charAt(0)}
                             {user.last_name?.charAt(0)}
                           </div>
                         )}
 
-                        <span className="font-medium text-gray-900 dark:text-white">
+                        <span className="font-medium text-[#002583] dark:text-white">
                           {user.full_name}
                         </span>
                       </div>

@@ -1,11 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
-import { AlertCircle, RefreshCw } from "lucide-react";
 
 import { useModal } from "../../hooks/useModal";
-import { useToast } from "../../contexts/ToastContext";
+import { useToastMessage } from "../../hooks/useToastMessage";
 
 import UserService from "../../services/UserService";
 
+import ToastMessage from "../../components/ToastMessage/ToastMessage";
 import AddUserFormModal from "./components/AddUserFormModal";
 import EditUserFormModal from "./components/EditUserFormModal";
 import DeleteUserFormModal from "./components/DeleteUserFormModal";
@@ -14,6 +14,9 @@ import UserList from "./components/UserList";
 import type { UserColumns } from "../../interfaces/UserColumns";
 
 const UserMainPage = () => {
+  const { message, isVisible, showToastMessage, closeToastMessage } =
+    useToastMessage("", false);
+
   // Modal controls
   const {
     isOpen: isAddOpen,
@@ -41,12 +44,14 @@ const UserMainPage = () => {
 
   // User data
   const [users, setUsers] = useState<UserColumns[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
   const [selectedUser, setSelectedUser] = useState<UserColumns | null>(null);
 
-  const { showToast } = useToast();
+  useEffect(() => {
+    document.title = "User Main Page";
+  }, []);
 
   // Load users
   const loadUsers = useCallback(async () => {
@@ -80,6 +85,8 @@ const UserMainPage = () => {
           axiosError.message ||
           "Unable to load users. Please try again.",
       );
+
+      setUsers([]);
     } finally {
       setLoading(false);
     }
@@ -87,18 +94,18 @@ const UserMainPage = () => {
 
   // Initial load
   useEffect(() => {
-    loadUsers();
+    void loadUsers();
   }, [loadUsers]);
 
   // Add user success
   const handleUserAdded = () => {
-    showToast("User account created successfully.");
+    showToastMessage("User account created successfully.");
     void loadUsers();
   };
 
   // Edit user success
   const handleUserUpdated = (message: string) => {
-    showToast(message);
+    showToastMessage(message);
     closeEditModal();
     setSelectedUser(null);
     void loadUsers();
@@ -106,25 +113,23 @@ const UserMainPage = () => {
 
   // Delete user success
   const handleUserDeleted = (message: string) => {
-    showToast(message);
+    showToastMessage(message);
     closeDeleteModal();
     setSelectedUser(null);
     void loadUsers();
   };
 
-  // View user
+  // View / edit / delete selection
   const handleViewUser = (user: UserColumns) => {
     setSelectedUser(user);
     openViewModal();
   };
 
-  // Edit user
   const handleEditUser = (user: UserColumns) => {
     setSelectedUser(user);
     openEditModal();
   };
 
-  // Delete user
   const handleDeleteUser = (user: UserColumns) => {
     setSelectedUser(user);
     openDeleteModal();
@@ -148,21 +153,24 @@ const UserMainPage = () => {
 
   return (
     <>
-      {/* Add User Modal */}
+      <ToastMessage
+        message={message}
+        isVisible={isVisible}
+        onClose={closeToastMessage}
+      />
+
       <AddUserFormModal
         isOpen={isAddOpen}
         onClose={closeAddModal}
         onSuccess={handleUserAdded}
       />
 
-      {/* View User Modal */}
       <ViewUserFormModal
         user={selectedUser}
         isOpen={isViewOpen}
         onClose={handleCloseView}
       />
 
-      {/* Edit User Modal */}
       <EditUserFormModal
         user={selectedUser}
         isOpen={isEditOpen}
@@ -170,7 +178,6 @@ const UserMainPage = () => {
         onUserUpdated={handleUserUpdated}
       />
 
-      {/* Delete User Modal */}
       <DeleteUserFormModal
         user={selectedUser}
         isOpen={isDeleteOpen}
@@ -178,42 +185,12 @@ const UserMainPage = () => {
         onDeleteUser={handleUserDeleted}
       />
 
-      {/* User List */}
-      <div className="space-y-5">
-        {loadError && (
-          <div className="flex flex-col gap-3 rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900 dark:bg-red-950/40 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <AlertCircle
-                size={20}
-                className="mt-0.5 shrink-0 text-red-600 dark:text-red-400"
-              />
-
-              <div>
-                <p className="text-sm font-semibold text-red-700 dark:text-red-300">
-                  Unable to load users
-                </p>
-
-                <p className="text-sm text-red-600 dark:text-red-400">
-                  {loadError}
-                </p>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => void loadUsers()}
-              disabled={loading}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 disabled:opacity-50"
-            >
-              <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-              Retry
-            </button>
-          </div>
-        )}
-
+      {/* The page header, stats, filters, table and load error all live in UserList */}
+      <div className="flex flex-col gap-4">
         <UserList
           users={users}
           loading={loading}
+          error={loadError}
           onAddUser={openAddModal}
           onViewUser={handleViewUser}
           onEditUser={handleEditUser}

@@ -1,24 +1,28 @@
-import { useCallback, useEffect, useState } from "react";
-import {
-  FiMapPin,
-  FiPlus,
-  FiRefreshCw,
-  FiUsers,
-  FiPackage,
-} from "react-icons/fi";
+import { useCallback, useEffect, useState, type FC, type ReactNode } from "react";
+import { Package, RefreshCw } from "lucide-react";
 
 import VenueService from "../../services/VenueService";
 import type { VenueColumns } from "../../interfaces/VenueColumns";
 
 import { useToastMessage } from "../../hooks/useToastMessage";
 import ToastMessage from "../../components/ToastMessage/ToastMessage";
+import Spinner from "../../components/Spinner/Spinner";
 
 import VenueList from "./components/VenueList";
 import AddVenueFormModal from "./components/AddVenueFormModal";
 import DeleteVenueFormModal from "./components/DeleteFormModal";
 import EditVenueFormModal from "./components/EditFormModal";
+import ViewVenueModal from "./components/ViewVenueModal";
 import VenueResourcesModal from "./components/VenueResourcesModal";
 import OvertimeRatesPanel from "./components/OvertimeRatesPanel";
+
+type VenueTab = "venues" | "resources" | "overtime";
+
+const TABS: ReadonlyArray<readonly [VenueTab, string]> = [
+  ["venues", "Venues"],
+  ["resources", "Venue Resources"],
+  ["overtime", "Overtime Rates"],
+];
 
 const VenueMainPage = () => {
   const [venues, setVenues] = useState<VenueColumns[]>([]);
@@ -26,12 +30,13 @@ const VenueMainPage = () => {
   const [error, setError] = useState("");
 
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isViewOpen, setIsViewOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isResourcesOpen, setIsResourcesOpen] = useState(false);
 
   const [selectedVenue, setSelectedVenue] = useState<VenueColumns | null>(null);
-  const [tab, setTab] = useState<"venues" | "resources" | "overtime">("venues");
+  const [tab, setTab] = useState<VenueTab>("venues");
 
   const { message, isVisible, showToastMessage, closeToastMessage } =
     useToastMessage("", false);
@@ -71,6 +76,11 @@ const VenueMainPage = () => {
     loadVenues();
   }, [loadVenues]);
 
+  const handleView = (venue: VenueColumns) => {
+    setSelectedVenue(venue);
+    setIsViewOpen(true);
+  };
+
   const handleEdit = (venue: VenueColumns) => {
     setSelectedVenue(venue);
     setIsEditOpen(true);
@@ -79,6 +89,11 @@ const VenueMainPage = () => {
   const handleDelete = (venue: VenueColumns) => {
     setSelectedVenue(venue);
     setIsDeleteOpen(true);
+  };
+
+  const closeView = () => {
+    setIsViewOpen(false);
+    setSelectedVenue(null);
   };
 
   const closeEdit = () => {
@@ -91,21 +106,8 @@ const VenueMainPage = () => {
     setSelectedVenue(null);
   };
 
-  const availableCount = venues.filter(
-    (venue) => venue.status === "available",
-  ).length;
-
-  const unavailableCount = venues.filter(
-    (venue) => venue.status === "unavailable",
-  ).length;
-
-  const totalCapacity = venues.reduce(
-    (total, venue) => total + Number(venue.capacity || 0),
-    0,
-  );
-
   return (
-    <div className="space-y-6 p-4 sm:p-6">
+    <div className="space-y-6">
       {/* Toast Notification */}
       <ToastMessage
         message={message}
@@ -114,182 +116,146 @@ const VenueMainPage = () => {
         onClose={closeToastMessage}
       />
 
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div className="flex items-start gap-3">
-          <div className="rounded-xl bg-linear-to-br from-[#003B5C] to-[#0095D9] p-3 text-white shadow-md">
-            <FiMapPin size={24} />
-          </div>
+      {/* Tabs */}
+      <nav
+        aria-label="Venue sections"
+        className="flex flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]"
+      >
+        {TABS.map(([key, label]) => {
+          const isActive = tab === key;
 
-          <div>
-            <h1 className="text-2xl font-bold text-gray-900 dark:text-white">
-              Venue Management
-            </h1>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Manage venues, resources, and overtime rates.
-            </p>
-          </div>
-        </div>
+          return (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setTab(key)}
+              aria-current={isActive ? "page" : undefined}
+              className={`rounded-xl px-5 py-2.5 text-sm font-semibold transition ${
+                isActive
+                  ? "bg-[#2E5A99] text-white shadow-sm"
+                  : "text-[#5B6678] hover:bg-[#E3EBFF] hover:text-[#1B3A80]"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </nav>
 
-        {/* Header Actions */}
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={loadVenues}
-            disabled={loading}
-            className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 transition hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800"
-          >
-            <FiRefreshCw className={loading ? "animate-spin" : ""} />
-            Refresh
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsAddOpen(true)}
-            className="flex items-center justify-center gap-2 rounded-xl bg-linear-to-r from-[#003B5C] to-[#00679E] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:from-[#00679E] hover:to-[#0095D9]"
-          >
-            <FiPlus />
-            Add Venue
-          </button>
-        </div>
-      </div>
-
-      {/* Statistics */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Total Venues
-            </p>
-            <FiMapPin className="text-xl text-[#0095D9]" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">
-            {venues.length}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Available
-            </p>
-            <span className="h-3 w-3 rounded-full bg-green-500" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-green-600">
-            {availableCount}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Unavailable
-            </p>
-            <span className="h-3 w-3 rounded-full bg-red-500" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-red-600">
-            {unavailableCount}
-          </p>
-        </div>
-
-        <div className="rounded-2xl border border-gray-200 bg-white p-5 shadow-sm dark:border-gray-700 dark:bg-gray-900">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Total Capacity
-            </p>
-            <FiUsers className="text-xl text-[#0095D9]" />
-          </div>
-          <p className="mt-2 text-3xl font-bold text-gray-900 dark:text-white">
-            {totalCapacity.toLocaleString()}
-          </p>
-          <p className="text-xs text-gray-400">Persons</p>
-        </div>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ["venues", "Venues"],
-            ["resources", "Venue Resources"],
-            ["overtime", "Overtime Rates"],
-          ] as const
-        ).map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            onClick={() => setTab(key)}
-            className={`rounded-xl px-4 py-2 text-sm font-semibold ${
-              tab === key
-                ? "bg-[#00679E] text-white"
-                : "border border-gray-200 bg-white text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div className="flex flex-col justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 sm:flex-row sm:items-center dark:border-red-900 dark:bg-red-900/20">
-          <p className="text-sm text-red-700 dark:text-red-400">{error}</p>
-          <button
-            type="button"
-            onClick={loadVenues}
-            className="text-sm font-semibold text-red-700 underline dark:text-red-400"
-          >
-            Try again
-          </button>
-        </div>
-      )}
-
-      {/* Venue List */}
-      {loading ? (
-        <div className="rounded-2xl border border-gray-200 bg-white py-16 text-center dark:border-gray-700 dark:bg-gray-900">
-          <FiRefreshCw className="mx-auto mb-3 animate-spin text-3xl text-[#0095D9]" />
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Loading venues...
-          </p>
-        </div>
-      ) : tab === "venues" ? (
+      {/* VENUES TAB: VenueList renders its own banner, stats, filters,
+          refresh, error and loading states */}
+      {tab === "venues" && (
         <VenueList
           venues={venues}
+          loading={loading}
+          error={error}
+          onAddVenue={() => setIsAddOpen(true)}
+          onView={handleView}
           onEdit={handleEdit}
           onDelete={handleDelete}
+          onRefresh={loadVenues}
         />
-      ) : tab === "resources" ? (
-        <div className="space-y-3">
-          <div className="flex justify-end">
-            <button
-              type="button"
-              onClick={() => setIsResourcesOpen(true)}
-              className="flex items-center gap-2 rounded-xl border border-[#0095D9]/30 bg-white px-4 py-2.5 text-sm font-semibold text-[#00679E] dark:bg-gray-900"
-            >
-              <FiPackage size={17} />
-              Manage resources
-            </button>
-          </div>
-          {venues.map((venue) => (
-            <div key={venue.venue_id} className="rounded-2xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-900">
-              <p className="font-semibold text-gray-900 dark:text-white">{venue.venue}</p>
-              {(venue.resources ?? []).length === 0 ? (
-                <p className="mt-1 text-sm text-gray-500">No resources recorded.</p>
-              ) : (
-                <ul className="mt-2 list-disc pl-5 text-sm text-gray-600 dark:text-gray-300">
-                  {venue.resources?.map((resource) => (
-                    <li key={resource.resource_id}>
-                      {resource.resource_name}
-                      {resource.total_quantity != null ? ` · ${resource.total_quantity}` : ""}
-                      {` · ${resource.availability_type.replaceAll("_", " ")}`}
-                    </li>
-                  ))}
-                </ul>
-              )}
+      )}
+
+      {/* RESOURCES TAB */}
+      {tab === "resources" && (
+        <>
+          <SectionBanner
+            title="Venue Resources"
+            subtitle="Review the equipment and resources available in each venue."
+            onRefresh={loadVenues}
+            loading={loading}
+            action={
+              <button
+                type="button"
+                onClick={() => setIsResourcesOpen(true)}
+                className="inline-flex items-center gap-2 rounded-full bg-[#FFB800] px-6 py-3 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
+              >
+                <Package size={16} aria-hidden="true" />
+                Manage Resources
+              </button>
+            }
+          />
+
+          {error && <ErrorAlert message={error} onRetry={loadVenues} />}
+
+          {loading ? (
+            <LoadingCard />
+          ) : venues.length === 0 ? (
+            <div className="rounded-2xl bg-white px-6 py-14 text-center shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+              <Package size={36} className="mx-auto mb-3 text-[#8A97B8]" />
+              <h3 className="font-semibold text-[#112138]">No venues found</h3>
+              <p className="mt-1 text-sm text-[#5B6678]">
+                Add a venue first to record its resources.
+              </p>
             </div>
-          ))}
-        </div>
-      ) : (
-        <OvertimeRatesPanel venues={venues} onSaved={loadVenues} />
+          ) : (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {venues.map((venue) => (
+                <article
+                  key={venue.venue_id}
+                  className="rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <h3 className="font-semibold text-[#112138]">
+                      {venue.venue}
+                    </h3>
+
+                    <span className="rounded-full bg-[#E3EBFF] px-2.5 py-1 text-xs font-semibold text-[#1F4FC0]">
+                      {venue.resources?.length ?? 0} items
+                    </span>
+                  </div>
+
+                  {(venue.resources ?? []).length === 0 ? (
+                    <p className="text-sm text-[#8A97B8]">
+                      No resources recorded.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2 text-sm">
+                      {venue.resources?.map((resource) => (
+                        <li
+                          key={resource.resource_id}
+                          className="flex items-center justify-between gap-3 rounded-xl bg-[#F5F8FF] px-3 py-2"
+                        >
+                          <span className="font-medium text-[#112138]">
+                            {resource.resource_name}
+                            {resource.total_quantity != null
+                              ? ` · ${resource.total_quantity}`
+                              : ""}
+                          </span>
+
+                          <span className="text-xs capitalize text-[#5B6678]">
+                            {resource.availability_type.replaceAll("_", " ")}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* OVERTIME TAB */}
+      {tab === "overtime" && (
+        <>
+          <SectionBanner
+            title="Overtime Rates"
+            subtitle="Set and review the hourly overtime rate for each venue."
+            onRefresh={loadVenues}
+            loading={loading}
+          />
+
+          {error && <ErrorAlert message={error} onRetry={loadVenues} />}
+
+          {loading ? (
+            <LoadingCard />
+          ) : (
+            <OvertimeRatesPanel venues={venues} onSaved={loadVenues} />
+          )}
+        </>
       )}
 
       {/* Add Venue */}
@@ -298,6 +264,13 @@ const VenueMainPage = () => {
         onClose={() => setIsAddOpen(false)}
         onSuccess={loadVenues}
         onNotify={notify}
+      />
+
+      {/* View Venue */}
+      <ViewVenueModal
+        isOpen={isViewOpen}
+        venue={selectedVenue}
+        onClose={closeView}
       />
 
       {/* Edit Venue */}
@@ -328,5 +301,83 @@ const VenueMainPage = () => {
     </div>
   );
 };
+
+// ==========================================
+// SHARED PIECES FOR THE NON-VENUE TABS
+// ==========================================
+
+interface SectionBannerProps {
+  title: string;
+  subtitle: string;
+  loading: boolean;
+  onRefresh: () => void;
+  action?: ReactNode;
+}
+
+// Same banner style as the User List / Venue List
+const SectionBanner: FC<SectionBannerProps> = ({
+  title,
+  subtitle,
+  loading,
+  onRefresh,
+  action,
+}) => (
+  <header
+    className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+    style={{
+      backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+    }}
+  >
+    <div>
+      <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+        FilSched
+      </p>
+      <h1 className="text-[32px] font-bold leading-[1.15]">{title}</h1>
+      <p className="text-lg leading-tight text-white">{subtitle}</p>
+    </div>
+
+    <div className="flex flex-wrap items-center gap-3">
+      {action}
+
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={loading}
+        className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
+      >
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+          <RefreshCw
+            size={14}
+            aria-hidden="true"
+            className={loading ? "animate-spin" : ""}
+          />
+        </span>
+        Refresh
+      </button>
+    </div>
+  </header>
+);
+
+const ErrorAlert: FC<{ message: string; onRetry: () => void }> = ({
+  message,
+  onRetry,
+}) => (
+  <div
+    role="alert"
+    className="flex flex-col justify-between gap-2 rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] p-4 text-sm text-[#B91C1C] sm:flex-row sm:items-center"
+  >
+    <span>{message}</span>
+
+    <button type="button" onClick={onRetry} className="font-semibold underline">
+      Try again
+    </button>
+  </div>
+);
+
+const LoadingCard: FC = () => (
+  <div className="flex min-h-[300px] items-center justify-center rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
+    <Spinner />
+  </div>
+);
 
 export default VenueMainPage;

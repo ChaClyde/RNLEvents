@@ -2,14 +2,13 @@ import { useEffect, useState, type FC, type FormEvent } from "react";
 import {
   AlertTriangle,
   CalendarDays,
+  Loader2,
   Trash2,
   Truck,
   Wrench,
 } from "lucide-react";
 
 import Modal from "../../../components/Modal";
-import CloseButton from "../../../components/Button/CloseButton";
-import SubmitButton from "../../../components/Button/SubmitButton";
 import VehicleMaintenanceService from "../../../services/VehicleMaintenanceService";
 import type { VehicleMaintenanceColumns } from "../../../interfaces/VehicleMaintenanceColumns";
 import {
@@ -28,6 +27,18 @@ interface VehicleMaintenanceDeleteModalProps {
   refreshKey: () => void;
 }
 
+// Palette shared with the Add Vehicle and Add Venue modals
+const DELETE_GRADIENT = "linear-gradient(90deg, #B91C1C 0%, #3F0D0D 100%)";
+
+const CARD =
+  "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
+
+const BTN_SECONDARY =
+  "inline-flex items-center justify-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50";
+
+const BTN_DELETE =
+  "inline-flex items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-5 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-60";
+
 const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
   record,
   isOpen,
@@ -41,6 +52,11 @@ const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
   useEffect(() => {
     if (isOpen) setServerError("");
   }, [isOpen]);
+
+  const closeModal = () => {
+    if (deleting) return;
+    onClose();
+  };
 
   const handleDelete = async (e: FormEvent) => {
     e.preventDefault();
@@ -73,19 +89,29 @@ const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
   const blocksVehicle = record.status === "scheduled";
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} showCloseButton>
-      <form onSubmit={handleDelete} className="space-y-6">
-        {/* Header */}
-        <div className="relative overflow-hidden rounded-3xl border border-red-200 bg-red-50 p-6">
+    <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
+      <form
+        onSubmit={handleDelete}
+        className="max-h-[85vh] space-y-6 overflow-y-auto pr-1"
+      >
+        {/* Hero Header */}
+        <div
+          className="relative overflow-hidden rounded-2xl p-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
+          style={{ backgroundImage: DELETE_GRADIENT }}
+        >
           <div className="relative flex items-center gap-4">
-            <div className="rounded-2xl bg-red-500 p-3">
-              <Trash2 className="h-6 w-6 text-white" />
+            <div className="rounded-2xl bg-white/15 p-3">
+              <Trash2 className="h-6 w-6 text-[#FFB800]" />
             </div>
+
             <div>
-              <h1 className="text-2xl font-bold text-gray-900">
-                Delete Maintenance
-              </h1>
-              <p className="mt-1 text-sm text-gray-500">
+              <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">
+                FilSched
+              </p>
+
+              <h1 className="text-2xl font-bold">Delete Maintenance</h1>
+
+              <p className="mt-1 text-sm text-white/80">
                 This removes the record from the sheet for good.
               </p>
             </div>
@@ -95,15 +121,15 @@ const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
         <VehicleFormError message={serverError} />
 
         {/* Record */}
-        <div className="space-y-3 rounded-3xl border border-gray-200 bg-white p-6">
+        <div className={`${CARD} space-y-3`}>
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <h2 className="flex items-center gap-2 text-lg font-bold text-gray-900">
-                <Wrench size={18} className="text-[#0095D9]" />
+              <h2 className="flex items-center gap-2 text-lg font-bold text-[#112138]">
+                <Wrench size={18} className="text-[#2E5A99]" />
                 {record.reason}
               </h2>
               {record.notes && (
-                <p className="mt-1 text-sm text-gray-500">{record.notes}</p>
+                <p className="mt-1 text-sm text-[#5B6678]">{record.notes}</p>
               )}
             </div>
 
@@ -116,27 +142,27 @@ const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
             </span>
           </div>
 
-          <div className="space-y-2 border-t border-gray-100 pt-3 text-sm text-gray-600">
+          <div className="space-y-2 border-t border-[#E5E8EF] pt-3 text-sm text-[#5B6678]">
             <p className="flex items-center gap-2">
-              <Truck size={15} className="shrink-0 text-[#0095D9]" />
+              <Truck size={15} className="shrink-0 text-[#2E5A99]" />
               {record.vehicle?.vehicle_name ?? "Vehicle unavailable"}
               {record.vehicle ? ` (${record.vehicle.plate_number})` : ""}
             </p>
 
             <p className="flex items-center gap-2">
-              <CalendarDays size={15} className="shrink-0 text-[#0095D9]" />
+              <CalendarDays size={15} className="shrink-0 text-[#2E5A99]" />
               {formatDateRange(record.date_start, record.date_end)}
             </p>
           </div>
         </div>
 
         {blocksVehicle ? (
-          <div className="flex items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4">
+          <div className="flex items-start gap-3 rounded-2xl border border-[#F0DC8C] bg-[#FFF1C2] p-4">
             <AlertTriangle
               size={18}
-              className="mt-0.5 shrink-0 text-amber-600"
+              className="mt-0.5 shrink-0 text-[#7A5600]"
             />
-            <p className="text-sm text-amber-800">
+            <p className="text-sm text-[#7A5600]">
               This maintenance is still scheduled. Deleting it makes the vehicle
               bookable again on these dates. If the work was finished early, use
               "Mark done" instead so the record is kept.
@@ -144,15 +170,30 @@ const VehicleMaintenanceDeleteModal: FC<VehicleMaintenanceDeleteModalProps> = ({
           </div>
         ) : null}
 
-        {/* Actions */}
-        <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
-          {!deleting && <CloseButton label="Cancel" onClose={onClose} />}
+        {/* Footer */}
+        <div className="flex flex-col-reverse justify-end gap-3 border-t border-[#E5E8EF] pt-6 sm:flex-row">
+          <button
+            type="button"
+            onClick={closeModal}
+            disabled={deleting}
+            className={BTN_SECONDARY}
+          >
+            Cancel
+          </button>
 
-          <SubmitButton
-            label="Delete Record"
-            loading={deleting}
-            loadingLabel="Deleting..."
-          />
+          <button type="submit" disabled={deleting} className={BTN_DELETE}>
+            {deleting ? (
+              <>
+                <Loader2 size={17} className="animate-spin" />
+                Deleting...
+              </>
+            ) : (
+              <>
+                <Trash2 size={17} />
+                Delete Record
+              </>
+            )}
+          </button>
         </div>
       </form>
     </Modal>
