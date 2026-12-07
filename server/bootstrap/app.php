@@ -13,6 +13,9 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->statefulApi();
+        $middleware->api(prepend: [
+            \App\Http\Middleware\PreferFrontendOrigin::class,
+        ]);
         $middleware->alias([
             'permission' => \App\Http\Middleware\EnsurePermission::class,
             'active.account' => \App\Http\Middleware\EnsureActiveAccount::class,

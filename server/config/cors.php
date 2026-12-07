@@ -9,6 +9,7 @@ return [
 
     'allowed_origins' => array_values(array_unique(array_filter([
         $frontend,
+        'https://rnl-events.vercel.app',
         'http://localhost:5173',
         'http://localhost:5174',
         'http://localhost:5175',
