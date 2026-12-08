@@ -7,6 +7,10 @@
     {
       "source": "/sanctum/:path*",
       "destination": "https://rnlevents-production.up.railway.app/sanctum/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
