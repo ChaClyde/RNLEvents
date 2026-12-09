@@ -4,7 +4,12 @@ import type {
   VehicleBookingFormData,
   VehicleBookingStatus,
 } from "./VehicleBookingColumns";
-import { bookingDateError, isAllowedBookingDate } from "./EventBookingSchedule";
+import {
+  HISTORY_END,
+  HISTORY_START,
+  bookingDateError,
+  isAllowedBookingDate,
+} from "./EventBookingSchedule";
 
 // One message per field, e.g. { vehicle_id: "This vehicle is already booked..." }
 export type VehicleBookingFieldErrors = Record<string, string | undefined>;
@@ -271,6 +276,7 @@ export const isValidPassengerCount = (count: number): boolean =>
 
 export const validateVehicleBookingForm = (
   form: VehicleBookingFormData,
+  historyBypass = false,
 ): VehicleBookingFieldErrors => {
   const errors: VehicleBookingFieldErrors = {};
   const today = getToday();
@@ -305,7 +311,7 @@ export const validateVehicleBookingForm = (
 
   if (!form.travel_date) {
     errors.travel_date = "Travel date is required.";
-  } else if (!isAllowedBookingDate(form.travel_date, today)) {
+  } else if (!isAllowedBookingDate(form.travel_date, today, historyBypass)) {
     errors.travel_date = bookingDateError(form.travel_date, today);
   }
 
@@ -334,7 +340,11 @@ export const validateVehicleBookingForm = (
       `${form.travel_date}T${form.departure_time}`,
     ).getTime();
 
-    if (departure < Date.now()) {
+    const travelDay = form.travel_date.slice(0, 10);
+    const recordingHistory =
+      historyBypass && travelDay >= HISTORY_START && travelDay <= HISTORY_END;
+
+    if (!recordingHistory && departure < Date.now()) {
       errors.departure_time =
         "The departure date and time cannot be in the past.";
     } else if (

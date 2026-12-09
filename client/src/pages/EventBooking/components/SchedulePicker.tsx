@@ -27,6 +27,7 @@ interface SchedulePickerProps {
   extraMessages?: string[];
   timeHint?: string;
   today: string;
+  historyBypass?: boolean;
   disabled?: boolean;
 }
 
@@ -59,6 +60,7 @@ const SchedulePicker = ({
   extraMessages = [],
   timeHint,
   today,
+  historyBypass = false,
   disabled,
 }: SchedulePickerProps) => {
   const earliest = HISTORY_START;
@@ -176,7 +178,9 @@ const SchedulePicker = ({
             />
             <Err message={errors.date_start} />
             <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-              Past records can start on September 1, 2026. New bookings still need 2 days' notice.
+              {historyBypass
+                ? "As Super Admin you can enter records from September 1 through December 31, 2026, including dates that have already passed."
+                : "Past records can start on September 1, 2026. New bookings still need 2 days' notice."}
             </p>
           </div>
 

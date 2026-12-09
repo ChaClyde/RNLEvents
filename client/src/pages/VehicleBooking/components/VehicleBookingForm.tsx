@@ -607,6 +607,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
   const { user } = useAuth();
   const chooseOffice =
     emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const historyBypass = user?.role?.slug === RoleSlug.SUPER_ADMIN;
   const today = getToday();
   const earliestTravel = HISTORY_START;
   const [form, setForm] = useState<VehicleBookingFormData>({
@@ -1022,7 +1023,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
     if (loading) return;
 
-    const validationErrors = validateVehicleBookingForm(form);
+    const validationErrors = validateVehicleBookingForm(form, historyBypass);
     if (chooseOffice && !form.office_id) {
       validationErrors.office_id = "Select a requesting office.";
     }
@@ -1470,7 +1471,9 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                     disabled={loading}
                   />
                   <p className="mt-1.5 text-xs text-gray-500">
-                    Past records can start on September 1, 2026. New trips still need 2 days&apos; notice.
+                    {historyBypass
+                      ? "As Super Admin you can enter records from September 1 through December 31, 2026, including times that have already passed."
+                      : "Past records can start on September 1, 2026. New trips still need 2 days' notice."}
                   </p>
                 </Field>
 

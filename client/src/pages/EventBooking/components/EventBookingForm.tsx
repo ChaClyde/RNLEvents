@@ -309,6 +309,7 @@ const EventBookingForm = ({
   const { can } = usePermissions();
   const chooseOffice =
     emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const historyBypass = user?.role?.slug === RoleSlug.SUPER_ADMIN;
   const canDesignateUniversityWide = can(
     Permission.EVENT_BOOKINGS_DESIGNATE_UNIVERSITY_WIDE,
   );
@@ -438,7 +439,7 @@ const EventBookingForm = ({
   );
 
   const scheduleErrors = useMemo(() => {
-    const next = validateSchedule(schedule, occurrences, today);
+    const next = validateSchedule(schedule, occurrences, today, historyBypass);
     const windowError = bookingWindowError(occurrences, gymBooking);
 
     if (windowError) next.time_start = windowError;
@@ -451,7 +452,7 @@ const EventBookingForm = ({
     if (closed) next.venue_id = closed;
 
     return next;
-  }, [schedule, occurrences, today, gymBooking, selectedVenue]);
+  }, [schedule, occurrences, today, historyBypass, gymBooking, selectedVenue]);
 
   const scheduleReady = Object.keys(scheduleErrors).length === 0;
 
@@ -1136,6 +1137,7 @@ const EventBookingForm = ({
                     : "Bookings are allowed only from 7:00 AM to 10:00 PM."
                 }
                 today={today}
+                historyBypass={historyBypass}
                 disabled={isSubmitting}
               />
 

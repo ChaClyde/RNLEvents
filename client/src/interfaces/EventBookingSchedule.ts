@@ -232,6 +232,8 @@ export const MINIMUM_ADVANCE_DAYS = 2;
 
 export const HISTORY_START = "2026-09-01";
 
+export const HISTORY_END = "2026-12-31";
+
 export const ADVANCE_BOOKING_MESSAGE =
   "Book at least 2 days before the event. Same-day and next-day bookings are not allowed.";
 
@@ -248,10 +250,15 @@ export const earliestBookingDate = (today: string): string => {
   return `${parsed.getFullYear()}-${month}-${day}`;
 };
 
-export const isAllowedBookingDate = (date: string, today: string): boolean => {
+export const isAllowedBookingDate = (
+  date: string,
+  today: string,
+  historyBypass = false,
+): boolean => {
   const day = date.slice(0, 10);
   const now = today.slice(0, 10);
   if (day < HISTORY_START) return false;
+  if (historyBypass && day <= HISTORY_END) return true;
   if (day <= now) return true;
   return day >= earliestBookingDate(now);
 };
@@ -263,6 +270,7 @@ export const validateSchedule = (
   s: ScheduleState,
   occurrences: Occurrence[],
   today: string,
+  historyBypass = false,
 ): Record<string, string> => {
   const errors: Record<string, string> = {};
 
@@ -271,13 +279,13 @@ export const validateSchedule = (
       errors.schedule = "Add at least one date.";
     } else {
       const blocked = s.customDates.find(
-        (d) => !isAllowedBookingDate(d, today),
+        (d) => !isAllowedBookingDate(d, today, historyBypass),
       );
       if (blocked) errors.schedule = bookingDateError(blocked, today);
     }
   } else {
     if (!s.date_start) errors.date_start = "Start date is required.";
-    else if (!isAllowedBookingDate(s.date_start, today))
+    else if (!isAllowedBookingDate(s.date_start, today, historyBypass))
       errors.date_start = bookingDateError(s.date_start, today);
 
     if (!s.date_end) errors.date_end = "End date is required.";
