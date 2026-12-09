@@ -188,7 +188,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
       const matchesSearch =
         !normalizedSearch ||
         [
-          String(office.office_id),
           office.office_code,
           office.office_name,
           office.office_type ?? "",
@@ -274,7 +273,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
       head: [
         [
           "No.",
-          "Office ID",
           "Code",
           "Office Name",
           "Type",
@@ -286,7 +284,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
       ],
       body: filteredOffices.map((office, index) => [
         String(index + 1),
-        String(office.office_id),
         office.office_code,
         office.office_name,
         office.office_type || "—",
@@ -513,7 +510,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
                 <thead style={{ backgroundImage: GRADIENT }}>
                   <tr className="text-xs font-bold uppercase tracking-wide text-white">
                     <th className="px-5 py-4">No.</th>
-                    <th className="px-5 py-4">Office ID</th>
                     <th className="px-5 py-4">Office</th>
                     <th className="px-5 py-4">Type</th>
                     <th className="px-5 py-4">Contact</th>
@@ -537,9 +533,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
                         className="transition hover:bg-[#F5F8FF]"
                       >
                         <td className="px-5 py-4 text-[#5B6678]">{rowNumber}</td>
-                        <td className="px-5 py-4 font-semibold text-[#112138]">
-                          {office.office_id}
-                        </td>
 
                         {/* OFFICE NAME + CODE */}
                         <td className="px-5 py-4">

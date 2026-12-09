@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
+import { FiEye, FiEyeOff } from "react-icons/fi";
 import AuthService from "../../services/AuthService";
 import FloatingLabelInput from "../../components/Input/FloatingLabelInput";
 
@@ -47,6 +48,8 @@ export default function ForgotPasswordPanel({
   const [cooldown, setCooldown] = useState(0);
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmation, setShowConfirmation] = useState(false);
   const [confirmation, setConfirmation] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -299,23 +302,47 @@ export default function ForgotPasswordPanel({
 
       {step === "password" && (
         <form onSubmit={(event) => void savePassword(event)} className="space-y-4">
-          <FloatingLabelInput
-            name="password"
-            label="New password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            autoFocus
-          />
-          <FloatingLabelInput
-            name="password_confirmation"
-            label="Confirm new password"
-            type="password"
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            required
-          />
+          <div className="relative">
+            <FloatingLabelInput
+              name="password"
+              label="New password"
+              type={showPassword ? "text" : "password"}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              inputClassName="pr-11"
+              required
+              autoFocus
+            />
+            <button
+              type="button"
+              onClick={() => setShowPassword((current) => !current)}
+              aria-label={showPassword ? "Hide new password" : "Show new password"}
+              aria-pressed={showPassword}
+              className="absolute top-1/2 right-3 z-20 -translate-y-1/2 text-[#5B6678] transition hover:text-[#16356F]"
+            >
+              {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+            </button>
+          </div>
+          <div className="relative">
+            <FloatingLabelInput
+              name="password_confirmation"
+              label="Confirm new password"
+              type={showConfirmation ? "text" : "password"}
+              value={confirmation}
+              onChange={(event) => setConfirmation(event.target.value)}
+              inputClassName="pr-11"
+              required
+            />
+            <button
+              type="button"
+              onClick={() => setShowConfirmation((current) => !current)}
+              aria-label={showConfirmation ? "Hide confirmed password" : "Show confirmed password"}
+              aria-pressed={showConfirmation}
+              className="absolute top-1/2 right-3 z-20 -translate-y-1/2 text-[#5B6678] transition hover:text-[#16356F]"
+            >
+              {showConfirmation ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+            </button>
+          </div>
           <button
             type="submit"
             disabled={submitting || password.length < 8 || password !== confirmation}

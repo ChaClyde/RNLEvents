@@ -19,15 +19,17 @@ export type VehicleChargePanelHandle = {
 function startingLines(booking: VehicleBooking): ChargeLine[] {
   const stored = booking.charge_lines ?? [];
   const estimate =
-    vehicleChargeEstimate(
-      booking.destination,
-      booking.travel_date.slice(0, 10),
-      booking.expected_return_date.slice(0, 10),
-      booking.passenger_count,
-      booking.departure_time?.slice(0, 5),
-      booking.expected_return_time?.slice(0, 5),
-      booking.vehicle?.vehicle_name,
-    ) ?? [];
+    booking.charge_area === "custom"
+      ? []
+      : (vehicleChargeEstimate(
+          booking.destination,
+          booking.travel_date.slice(0, 10),
+          booking.expected_return_date.slice(0, 10),
+          booking.passenger_count,
+          booking.departure_time?.slice(0, 5),
+          booking.expected_return_time?.slice(0, 5),
+          booking.vehicle?.vehicle_name,
+        ) ?? []);
   const ids = new Set(stored.map((line) => line.id));
 
   return [
@@ -139,7 +141,9 @@ const VehicleChargePanel = forwardRef<
 
         {lines.length === 0 ? (
           <p className="text-sm text-gray-600 dark:text-gray-300">
-            No charge is recorded on this booking.
+            {booking.charge_area === "custom"
+              ? "This destination has no preset fare. Add the charge before confirming."
+              : "No charge is recorded on this booking."}
           </p>
         ) : (
           <div className="space-y-3">

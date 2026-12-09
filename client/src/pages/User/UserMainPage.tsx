@@ -49,10 +49,6 @@ const UserMainPage = () => {
 
   const [selectedUser, setSelectedUser] = useState<UserColumns | null>(null);
 
-  useEffect(() => {
-    document.title = "User Main Page";
-  }, []);
-
   // Load users
   const loadUsers = useCallback(async () => {
     setLoading(true);

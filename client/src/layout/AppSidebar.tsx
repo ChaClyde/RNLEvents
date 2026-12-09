@@ -83,6 +83,69 @@ const Tooltip = ({
   );
 };
 
+const CollapsedMenu = ({
+  label,
+  icon,
+  badge,
+  children,
+  open,
+  onToggle,
+  inactiveLink,
+  activeLink,
+  focusRing,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  badge?: number;
+  children: { id: string; path: string; text: string }[];
+  open: boolean;
+  onToggle: () => void;
+  inactiveLink: string;
+  activeLink: string;
+  focusRing: string;
+}) => (
+  <div className="space-y-0.5">
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-label={`${label} menu`}
+      title={label}
+      className={`relative flex w-full flex-col items-center justify-center gap-0.5 rounded-lg py-2 text-base transition-colors duration-150 ${focusRing} ${
+        open ? "bg-white/10 text-white" : inactiveLink
+      }`}
+    >
+      <span className="leading-none">{icon}</span>
+      <FiChevronDown
+        size={12}
+        aria-hidden
+        className={`shrink-0 transition-transform duration-300 ${open ? "rotate-180 text-white" : ""}`}
+      />
+      {badge !== undefined && badge > 0 && (
+        <span className="absolute right-2 top-1 h-2 w-2 rounded-full bg-[#FBDB1B]" />
+      )}
+    </button>
+
+    {open &&
+      children.map((child) => (
+        <Tooltip key={child.id} label={child.text}>
+          <NavLink
+            to={child.path}
+            end
+            aria-label={child.text}
+            className={({ isActive }) => `
+              relative flex w-full items-center justify-center rounded-lg py-2.5 text-base
+              transition-colors duration-150 ${focusRing}
+              ${isActive ? activeLink : inactiveLink}
+            `}
+          >
+            {navIcons[child.id]}
+          </NavLink>
+        </Tooltip>
+      ))}
+  </div>
+);
+
 const navIcons: Record<string, React.ReactNode> = {
   dashboard: <FiHome />,
   calendar: <FiCalendar />,
@@ -120,6 +183,7 @@ const AppSidebar = () => {
   const { user } = useAuth();
 
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
+  const [flyoutId, setFlyoutId] = useState<string | null>(null);
 
   const toggleMenu = (menu: string) =>
     setOpenMenus((prev) => ({ ...prev, [menu]: !prev[menu] }));
@@ -152,6 +216,10 @@ const AppSidebar = () => {
     () => getVisibleSidebarItems(user, pendingApprovals),
     [user, pendingApprovals],
   );
+
+  useEffect(() => {
+    if (isOpen) setFlyoutId(null);
+  }, [isOpen]);
 
   const displayName = user?.full_name || [user?.first_name, user?.last_name].filter(Boolean).join(" ") || "Signed in";
   const nameParts = displayName.split(/\s+/).filter(Boolean);
@@ -295,36 +363,19 @@ const AppSidebar = () => {
                     </div>
                   </>
                 ) : (
-                  /* Collapsed: the group icon, then each child icon as its own
-                     clickable link */
-                  <div className="space-y-0.5">
-                    <Tooltip label={item.text}>
-                      <div className="relative flex w-full cursor-default select-none items-center justify-center rounded-lg py-2 text-base text-[#B8C4D9]/50">
-                        {navIcons[item.id]}
-
-                        {item.badge !== undefined && item.badge > 0 && (
-                          <span className="absolute right-3 top-1 h-2 w-2 rounded-full bg-[#FBDB1B]" />
-                        )}
-                      </div>
-                    </Tooltip>
-
-                    {item.children.map((child) => (
-                      <Tooltip key={child.id} label={child.text}>
-                        <NavLink
-                          to={child.path}
-                          end
-                          aria-label={child.text}
-                          className={({ isActive }) => `
-                            relative flex items-center justify-center w-full py-2.5 rounded-lg text-base
-                            transition-colors duration-150 ${focusRing}
-                            ${isActive ? activeLink : inactiveLink}
-                          `}
-                        >
-                          {navIcons[child.id]}
-                        </NavLink>
-                      </Tooltip>
-                    ))}
-                  </div>
+                  <CollapsedMenu
+                    label={item.text}
+                    icon={navIcons[item.id]}
+                    badge={item.badge}
+                    children={item.children}
+                    open={flyoutId === item.id}
+                    onToggle={() =>
+                      setFlyoutId((current) => (current === item.id ? null : item.id))
+                    }
+                    inactiveLink={inactiveLink}
+                    activeLink={activeLink}
+                    focusRing={focusRing}
+                  />
                 ))}
             </div>
           ))}

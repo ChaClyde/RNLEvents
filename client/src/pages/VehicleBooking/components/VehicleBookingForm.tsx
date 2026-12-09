@@ -33,6 +33,7 @@ import {
   getToday,
   initialVehicleBookingForm,
   OUTSIDE_ROXAS_VEHICLE_ERROR,
+  SPECIFIC_DESTINATION,
   outsideRoxasDestination,
   validateVehicleBookingForm,
   vehicleAllowedOutsideRoxas,
@@ -628,7 +629,9 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
   const chargeEstimate = useMemo(
     () =>
-      vehicleChargeEstimate(
+      form.specific_destination
+        ? null
+        : vehicleChargeEstimate(
         form.destination,
         form.travel_date,
         form.expected_return_date,
@@ -639,6 +642,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
       ),
     [
       form.destination,
+      form.specific_destination,
       form.travel_date,
       form.expected_return_date,
       form.departure_time,
@@ -684,11 +688,37 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     });
   };
 
+  const chooseDestination = (value: string) => {
+    setForm((previous) => {
+      if (value === SPECIFIC_DESTINATION) {
+        const listed = vehicleDestinations.some((row) => row.name === previous.destination);
+        return {
+          ...previous,
+          specific_destination: true,
+          destination: listed ? "" : previous.destination,
+        };
+      }
+
+      return {
+        ...previous,
+        specific_destination: false,
+        destination: value,
+      };
+    });
+    setErrors((previous) => {
+      if (!previous.destination) return previous;
+      const next = { ...previous };
+      delete next.destination;
+      return next;
+    });
+  };
+
   // --------------------------------------
   // PICKER ITEMS
   // --------------------------------------
 
-  const outsideRoxas = outsideRoxasDestination(form.destination);
+  const outsideRoxas =
+    !form.specific_destination && outsideRoxasDestination(form.destination);
   const bookableVehicles = outsideRoxas
     ? vehicles.filter((vehicle) => vehicleAllowedOutsideRoxas(vehicle.vehicle_name))
     : vehicles;
@@ -994,6 +1024,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     }
     if (
       seated &&
+      !form.specific_destination &&
       outsideRoxasDestination(form.destination) &&
       !vehicleAllowedOutsideRoxas(seated.vehicle_name)
     ) {
@@ -1033,6 +1064,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
         email: form.email.trim(),
         tel_number: form.tel_number.trim(),
         destination: form.destination.trim(),
+        specific_destination: Boolean(form.specific_destination),
         destination_address: form.destination_address?.trim() || null,
         purpose: form.purpose.trim(),
         remarks: form.remarks?.trim() || null,
@@ -1156,12 +1188,16 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                 <Field
                   label="Destination *"
                   field="destination"
-                  error={errors.destination}
+                  error={form.specific_destination ? undefined : errors.destination}
                 >
                   <select
                     className={INPUT}
-                    value={form.destination}
-                    onChange={(e) => updateField("destination", e.target.value)}
+                    value={
+                      form.specific_destination
+                        ? SPECIFIC_DESTINATION
+                        : form.destination
+                    }
+                    onChange={(e) => chooseDestination(e.target.value)}
                     disabled={loading}
                   >
                     <option value="">Select a destination</option>
@@ -1183,8 +1219,32 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                           </option>
                         ))}
                     </optgroup>
+                    <option value={SPECIFIC_DESTINATION}>
+                      Specific destination
+                    </option>
                   </select>
                 </Field>
+
+                {form.specific_destination && (
+                  <Field
+                    label="Specific destination *"
+                    field="destination"
+                    error={errors.destination}
+                  >
+                    <input
+                      className={INPUT}
+                      value={form.destination}
+                      onChange={(e) => updateField("destination", e.target.value)}
+                      placeholder="Name the place you are going"
+                      maxLength={255}
+                      disabled={loading}
+                    />
+                    <p className="mt-2 text-xs text-[#8A97B8]">
+                      This place is not on the fare sheet, so no rate is
+                      applied. Vehicle Admin enters the charge during review.
+                    </p>
+                  </Field>
+                )}
 
                 <Field
                   label="Address"
@@ -1238,6 +1298,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                 )}
 
                 {form.destination &&
+                  !form.specific_destination &&
                   !chargeEstimate &&
                   vehicleDestinations.some((row) => row.name === form.destination) && (
                     <div className="rounded-2xl border border-[#C9D6EE] bg-[#F5F8FF] p-4 text-sm text-[#5B6678]">

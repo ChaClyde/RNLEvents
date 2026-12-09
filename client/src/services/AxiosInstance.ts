@@ -22,14 +22,12 @@ const configuredHost = (() => {
 
 const pageHost = typeof window === "undefined" ? "" : window.location.host;
 
-// On the deployed site the API lives on another host. Call /api and
-// /sanctum on this site so the CSRF cookie stays first-party. The host
-// proxies those paths to Laravel.
+// Keep API calls on the same host as the page so the CSRF cookie can be
+// stored and sent. Vite proxies those paths locally, and Vercel proxies
+// them in production.
 const backendOrigin =
-  import.meta.env.PROD &&
-  configuredHost !== "" &&
-  pageHost !== "" &&
-  configuredHost !== pageHost
+  import.meta.env.DEV ||
+  (configuredHost !== "" && pageHost !== "" && configuredHost !== pageHost)
     ? ""
     : configuredBackend;
 

@@ -202,6 +202,7 @@ export const initialVehicleBookingForm: VehicleBookingFormData = {
   office_id: undefined,
 
   destination: "",
+  specific_destination: false,
   destination_address: "",
   purpose: "",
   remarks: "",
@@ -227,6 +228,9 @@ export const mapBookingToForm = (
   office_id: booking.office_id ?? undefined,
 
   destination: booking.destination ?? "",
+  specific_destination:
+    booking.charge_area === "custom" ||
+    !vehicleDestinations.some((row) => row.name === (booking.destination ?? "")),
   destination_address: booking.destination_address ?? "",
   purpose: booking.purpose ?? "",
   remarks: booking.remarks ?? "",
@@ -286,7 +290,9 @@ export const validateVehicleBookingForm = (
   }
 
   if (!form.destination.trim()) {
-    errors.destination = "Destination is required.";
+    errors.destination = form.specific_destination
+      ? "Enter the specific destination."
+      : "Destination is required.";
   }
 
   if ((form.destination_address ?? "").trim().length > 255) {
@@ -713,6 +719,8 @@ export const outsideSeats = (vehicleName?: string | null): number | null => {
 
 export const vehicleAllowedOutsideRoxas = (vehicleName?: string | null): boolean =>
   outsideSeats(vehicleName) !== null;
+
+export const SPECIFIC_DESTINATION = "__specific__";
 
 export const outsideRoxasDestination = (destination: string): boolean => {
   const row = vehicleDestinations.find((item) => item.name === destination);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import AddRoleModal from "./components/AddRoleModal";
 import RoleList from "./components/RoleList";
 import ToastMessage from "../../components/ToastMessage/ToastMessage";
@@ -21,10 +21,6 @@ const RoleMainPage = () => {
 
   const closeEdit = useCallback(() => setEditingRole(null), []);
   const closeDelete = useCallback(() => setDeletingRole(null), []);
-
-  useEffect(() => {
-    document.title = "Role Main Page";
-  }, []);
 
   return (
     <>

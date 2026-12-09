@@ -182,7 +182,7 @@ const RoleList: React.FC<RoleListProps> = ({
     return roles.filter((role) => {
       const matchesSearch =
         !normalizedSearch ||
-        [String(role.role_id), role.name, role.slug, role.description ?? ""].some((value) =>
+        [role.name, role.slug, role.description ?? ""].some((value) =>
           value.toLowerCase().includes(normalizedSearch),
         );
 
@@ -259,10 +259,9 @@ const RoleList: React.FC<RoleListProps> = ({
 
     autoTable(doc, {
       startY: 69,
-      head: [["No.", "Role ID", "Role Name", "Slug", "Description", "Type", "Status", "Users"]],
+      head: [["No.", "Role Name", "Slug", "Description", "Type", "Status", "Users"]],
       body: filteredRoles.map((role, index) => [
         String(index + 1),
-        String(role.role_id),
         role.name,
         role.slug,
         role.description || "No description",
@@ -489,7 +488,6 @@ const RoleList: React.FC<RoleListProps> = ({
                 <thead style={{ backgroundImage: GRADIENT }}>
                   <tr className="text-xs font-bold uppercase tracking-wide text-white">
                     <th className="px-5 py-4">No.</th>
-                    <th className="px-5 py-4">Role ID</th>
                     <th className="px-5 py-4">Role</th>
                     <th className="px-5 py-4">Slug</th>
                     <th className="px-5 py-4">Description</th>
@@ -515,9 +513,6 @@ const RoleList: React.FC<RoleListProps> = ({
                         className="transition hover:bg-[#F5F8FF]"
                       >
                         <td className="px-5 py-4 text-[#5B6678]">{rowNumber}</td>
-                        <td className="px-5 py-4 font-semibold text-[#112138]">
-                          {role.role_id}
-                        </td>
 
                         {/* ROLE NAME */}
                         <td className="px-5 py-4">

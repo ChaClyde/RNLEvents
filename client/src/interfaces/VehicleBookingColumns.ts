@@ -196,6 +196,7 @@ export interface VehicleBookingFormData {
   office_id?: number;
 
   destination: string;
+  specific_destination?: boolean;
   destination_address?: string | null;
   purpose: string;
   remarks?: string | null;

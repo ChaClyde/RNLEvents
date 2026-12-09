@@ -5,6 +5,8 @@ import {
   FiArrowUpRight,
   FiCalendar,
   FiCheckSquare,
+  FiEye,
+  FiEyeOff,
   FiLogIn,
   FiMapPin,
 } from "react-icons/fi";
@@ -37,6 +39,7 @@ const LoginPage = () => {
   const { login, confirmTwoFactor } = useAuth();
   const [loginValue, setLoginValue] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
@@ -257,14 +260,26 @@ const LoginPage = () => {
               required
             />
 
-            <FloatingLabelInput
-              name="password"
-              label="Password"
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-            />
+            <div className="relative">
+              <FloatingLabelInput
+                name="password"
+                label="Password"
+                type={showPassword ? "text" : "password"}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                inputClassName="pr-11"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((current) => !current)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute top-1/2 right-3 z-20 -translate-y-1/2 text-[#5B6678] transition hover:text-[#16356F]"
+              >
+                {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+              </button>
+            </div>
 
             {challenge && (
               <div className="space-y-2">
