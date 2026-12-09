@@ -69,6 +69,7 @@ class VehicleBookingController extends Controller
 
         return [
             'destination' => ['required', 'string', 'max:255'],
+            'specific_destination' => ['sometimes', 'boolean'],
             'destination_address' => ['nullable', 'string', 'max:255'],
             'purpose' => ['required', 'string', 'max:200'],
             'remarks' => ['nullable', 'string'],
@@ -277,8 +278,26 @@ class VehicleBookingController extends Controller
             unset($data['office_id']);
         }
 
+        $specific = filter_var($validated['specific_destination'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        $destination = (string) ($data['destination'] ?? '');
+
+        $data['driver_meal_rate'] = null;
+        $data['meal_count'] = null;
+        $data['driver_meal_amount'] = null;
+        $this->assertPassengerCapacity($data);
+
+        if ($specific) {
+            $data['charge_area'] = 'custom';
+            $data['charge_lines'] = [];
+            $data['charge_total'] = 0;
+            $data['calculation_confirmed_at'] = null;
+            $data['calculation_confirmed_stage'] = null;
+
+            return $data;
+        }
+
         $quote = VehicleUseSchedule::mealQuote(
-            (string) ($data['destination'] ?? ''),
+            $destination,
             (string) ($data['travel_date'] ?? ''),
             (string) ($data['expected_return_date'] ?? ''),
             (string) ($data['departure_time'] ?? '08:00'),
@@ -286,14 +305,10 @@ class VehicleBookingController extends Controller
         );
 
         $data['charge_area'] = $quote['area'] ?? null;
-        $data['driver_meal_rate'] = null;
-        $data['meal_count'] = null;
-        $data['driver_meal_amount'] = null;
-        $this->assertPassengerCapacity($data);
         $vehicleName = !empty($data['vehicle_id'])
             ? Vehicle::whereKey($data['vehicle_id'])->value('vehicle_name')
             : null;
-        $this->assertOutsideRoxasVehicle((string) ($data['destination'] ?? ''), $vehicleName);
+        $this->assertOutsideRoxasVehicle($destination, $vehicleName);
         $lines = VehicleUseSchedule::chargeLines(
             (string) ($data['destination'] ?? ''),
             (string) ($data['travel_date'] ?? ''),
