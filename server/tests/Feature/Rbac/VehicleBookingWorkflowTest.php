@@ -106,6 +106,61 @@ class VehicleBookingWorkflowTest extends TestCase
         ];
     }
 
+    public function test_super_admin_can_record_september_through_december_history(): void
+    {
+        $this->asRole(Role::FACULTY_STAFF)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                'travel_date' => '2026-09-15',
+                'expected_return_date' => '2026-09-15',
+                'purpose' => 'Past faculty trip',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('departure_time');
+
+        $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                'emergency_bypass' => true,
+                'travel_date' => '2026-09-15',
+                'expected_return_date' => '2026-09-15',
+                'purpose' => 'September record',
+            ]))
+            ->assertCreated();
+
+        $this->asRole(Role::SUPER_ADMIN)
+            ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                'emergency_bypass' => true,
+                'travel_date' => '2026-08-31',
+                'expected_return_date' => '2026-08-31',
+                'purpose' => 'Before the window',
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors('travel_date');
+
+        $soon = now()->addDay()->toDateString();
+        if ($soon <= '2026-12-31') {
+            $this->asRole(Role::FACULTY_STAFF)
+                ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                    'travel_date' => $soon,
+                    'expected_return_date' => $soon,
+                    'purpose' => 'Next day faculty',
+                    'departure_time' => '11:00',
+                    'expected_return_time' => '12:00',
+                ]))
+                ->assertStatus(422);
+
+            $this->asRole(Role::SUPER_ADMIN)
+                ->postJson('/api/vehicle-bookings/storeVehicleBooking', $this->requestPayload([
+                    'emergency_bypass' => true,
+                    'travel_date' => $soon,
+                    'expected_return_date' => $soon,
+                    'purpose' => 'Next day record',
+                    'departure_time' => '11:00',
+                    'expected_return_time' => '12:00',
+                ]))
+                ->assertCreated();
+        }
+    }
+
     public function test_student_republic_is_denied_vehicle_booking_access(): void
     {
         $booking = $this->makeBooking($this->users[Role::FACULTY_STAFF]);

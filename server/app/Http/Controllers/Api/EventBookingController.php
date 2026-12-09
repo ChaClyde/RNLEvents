@@ -758,12 +758,13 @@ class EventBookingController extends Controller
     private function scheduleRules(): array
     {
         $policy = app(AdvanceBookingPolicy::class);
+        $historyBypass = $this->historyBypass();
 
         return [
             // range = every day, weekly = selected weekdays, custom = hand-picked dates
             'schedule_type' => ['required', Rule::in(['range', 'weekly', 'custom'])],
 
-            'date_start' => ['required_unless:schedule_type,custom', 'nullable', 'date', $policy->rule()],
+            'date_start' => ['required_unless:schedule_type,custom', 'nullable', 'date', $policy->rule($historyBypass)],
             'date_end' => ['required_unless:schedule_type,custom', 'nullable', 'date', 'after_or_equal:date_start'],
 
             // weekly: 0 = Sunday ... 6 = Saturday
@@ -781,7 +782,7 @@ class EventBookingController extends Controller
                 'min:1',
                 'max:' . BookingScheduleBuilder::MAX_OCCURRENCES,
             ],
-            'dates.*.date' => ['required', 'date', $policy->rule()],
+            'dates.*.date' => ['required', 'date', $policy->rule($historyBypass)],
             'dates.*.time_start' => ['nullable', 'date_format:H:i'],
             'dates.*.time_end' => ['nullable', 'date_format:H:i'],
 
@@ -913,6 +914,14 @@ class EventBookingController extends Controller
         }
 
         return $validated;
+    }
+
+    private function historyBypass(): bool
+    {
+        $actor = request()->user();
+        $actor?->loadMissing('role');
+
+        return $actor?->role?->slug === Role::SUPER_ADMIN;
     }
 
     private function canAssignAnyOffice(User $actor): bool

@@ -66,6 +66,7 @@ class VehicleBookingController extends Controller
     private function rules(): array
     {
         $policy = app(AdvanceBookingPolicy::class);
+        $historyBypass = $this->historyBypass();
 
         return [
             'destination' => ['required', 'string', 'max:255'],
@@ -74,7 +75,7 @@ class VehicleBookingController extends Controller
             'purpose' => ['required', 'string', 'max:200'],
             'remarks' => ['nullable', 'string'],
 
-            'travel_date' => ['required', 'date', $policy->rule()],
+            'travel_date' => ['required', 'date', $policy->rule($historyBypass)],
             'expected_return_date' => ['required', 'date', 'after_or_equal:travel_date'],
             'departure_time' => ['required', 'date_format:H:i'],
             'expected_return_time' => ['required', 'date_format:H:i'],
@@ -128,7 +129,12 @@ class VehicleBookingController extends Controller
         $end = Carbon::parse($validated['expected_return_date'] . ' ' . $validated['expected_return_time']);
 
         // Requires 'timezone' => 'Asia/Manila' in config/app.php
-        if ($start->isPast()) {
+        $day = substr((string) $validated['travel_date'], 0, 10);
+        $recordingHistory = $this->historyBypass()
+            && $day >= AdvanceBookingPolicy::HISTORY_START
+            && $day <= AdvanceBookingPolicy::HISTORY_END;
+
+        if ($start->isPast() && !$recordingHistory) {
             throw ValidationException::withMessages([
                 'departure_time' => [
                     'The departure date and time cannot be in the past.',
@@ -239,6 +245,14 @@ class VehicleBookingController extends Controller
     | Office Access
     |--------------------------------------------------------------------------
     */
+
+    private function historyBypass(): bool
+    {
+        $actor = request()->user();
+        $actor?->loadMissing('role');
+
+        return $actor?->role?->slug === Role::SUPER_ADMIN;
+    }
 
     private function canAssignAnyOffice(User $actor): bool
     {
