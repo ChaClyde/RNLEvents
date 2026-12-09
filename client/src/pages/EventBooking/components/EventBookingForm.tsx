@@ -110,6 +110,7 @@ interface EventBookingFormProps {
 
   venues: VenueColumns[];
   offices: OfficeColumns[];
+  emergency?: boolean;
 
   // Provided when editing
   booking?: EventBookingColumns | null;
@@ -296,6 +297,7 @@ const EventBookingForm = ({
   submittingLabel,
   venues,
   offices,
+  emergency = false,
   booking = null,
   onClose,
   onView,
@@ -305,6 +307,8 @@ const EventBookingForm = ({
 }: EventBookingFormProps) => {
   const { user } = useAuth();
   const { can } = usePermissions();
+  const chooseOffice =
+    emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
   const canDesignateUniversityWide = can(
     Permission.EVENT_BOOKINGS_DESIGNATE_UNIVERSITY_WIDE,
   );
@@ -713,7 +717,9 @@ const EventBookingForm = ({
     }
 
     if (!formData.office_id) {
-      newErrors.office_id = "Your account has no office assigned.";
+      newErrors.office_id = chooseOffice
+        ? "Select a requesting office."
+        : "Your account has no office assigned.";
     }
 
     if (!formData.email.trim()) {
@@ -1251,17 +1257,42 @@ const EventBookingForm = ({
                 </div>
 
                 <div data-field="office_id">
-                  <label className={LABEL}>Requesting Office</label>
+                  <label className={LABEL}>
+                    Requesting Office
+                    {chooseOffice && <span className="text-[#B91C1C]"> *</span>}
+                  </label>
 
-                  <input
-                    type="text"
-                    value={recognizedOffice}
-                    readOnly
-                    className={`${INPUT} bg-[#F5F8FF]`}
-                  />
+                  {chooseOffice ? (
+                    <select
+                      value={formData.office_id}
+                      onChange={(e) => handleChange("office_id", e.target.value)}
+                      className={INPUT}
+                      disabled={isSubmitting}
+                    >
+                      <option value="">Select an office</option>
+                      {offices
+                        .filter((office) => !office.is_deleted)
+                        .map((office) => (
+                          <option key={office.office_id} value={office.office_id}>
+                            {office.office_code
+                              ? `${office.office_name} (${office.office_code})`
+                              : office.office_name}
+                          </option>
+                        ))}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      value={recognizedOffice}
+                      readOnly
+                      className={`${INPUT} bg-[#F5F8FF]`}
+                    />
+                  )}
 
                   <p className="mt-1.5 text-xs text-[#8A97B8]">
-                    Taken from the office on your account.
+                    {chooseOffice
+                      ? "Choose the office this emergency request is for."
+                      : "Taken from the office on your account."}
                   </p>
 
                   <ErrorMessage message={errors.office_id} />

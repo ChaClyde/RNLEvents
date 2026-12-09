@@ -44,6 +44,7 @@ import {
 } from "../../../interfaces/VehicleBookingHelpers";
 import { HISTORY_START } from "../../../interfaces/EventBookingSchedule";
 import { useAuth } from "../../../contexts/AuthContext";
+import { RoleSlug } from "../../../permissions";
 
 import AvailabilityService, {
   type AvailabilityResponse,
@@ -565,6 +566,7 @@ interface VehicleBookingFormProps {
   submitLabel?: string;
   submittingLabel?: string;
   requireLetter?: boolean;
+  emergency?: boolean;
   bookingId?: number;
   existingLetter?: {
     attachment_id: number;
@@ -596,12 +598,15 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
   submitLabel = "Submit Request",
   submittingLabel = "Saving...",
   requireLetter = false,
+  emergency = false,
   bookingId,
   existingLetter = null,
   onSubmit,
   onCancel,
 }) => {
   const { user } = useAuth();
+  const chooseOffice =
+    emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
   const today = getToday();
   const earliestTravel = HISTORY_START;
   const [form, setForm] = useState<VehicleBookingFormData>({
@@ -1018,6 +1023,9 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     if (loading) return;
 
     const validationErrors = validateVehicleBookingForm(form);
+    if (chooseOffice && !form.office_id) {
+      validationErrors.office_id = "Select a requesting office.";
+    }
     const seated = vehicles.find((item) => item.vehicle_id === form.vehicle_id);
     if (seated?.capacity && Number(form.passenger_count) > seated.capacity) {
       validationErrors.passenger_count = `This vehicle seats ${seated.capacity} passengers. Enter ${seated.capacity} or fewer.`;
@@ -1604,17 +1612,51 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                   />
                 </Field>
 
-                {user?.office_id && (
-                  <Field label="Requesting Office">
-                    <input
-                      className={`${INPUT} bg-[#F5F8FF]`}
-                      value={requestorOffice}
-                      readOnly
-                    />
+                {chooseOffice ? (
+                  <Field
+                    label="Requesting Office *"
+                    field="office_id"
+                    error={errors.office_id}
+                  >
+                    <select
+                      className={INPUT}
+                      value={form.office_id ?? ""}
+                      onChange={(e) =>
+                        updateField(
+                          "office_id",
+                          e.target.value ? Number(e.target.value) : undefined,
+                        )
+                      }
+                      disabled={loading}
+                    >
+                      <option value="">Select an office</option>
+                      {offices
+                        .filter((office) => !office.is_deleted)
+                        .map((office) => (
+                          <option key={office.office_id} value={office.office_id}>
+                            {office.office_code
+                              ? `${office.office_name} (${office.office_code})`
+                              : office.office_name}
+                          </option>
+                        ))}
+                    </select>
                     <p className="mt-1.5 text-xs text-[#8A97B8]">
-                      Taken from the office on your account.
+                      Choose the office this emergency request is for.
                     </p>
                   </Field>
+                ) : (
+                  user?.office_id && (
+                    <Field label="Requesting Office">
+                      <input
+                        className={`${INPUT} bg-[#F5F8FF]`}
+                        value={requestorOffice}
+                        readOnly
+                      />
+                      <p className="mt-1.5 text-xs text-[#8A97B8]">
+                        Taken from the office on your account.
+                      </p>
+                    </Field>
+                  )
                 )}
               </div>
             </Section>

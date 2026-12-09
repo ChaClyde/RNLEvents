@@ -46,6 +46,7 @@ const EventBookingAdd = ({
       submittingLabel="Submitting..."
       venues={venues}
       offices={offices}
+      emergency={emergency}
       onClose={onClose}
       onSubmit={onSubmit}
       isSubmitting={isSubmitting}

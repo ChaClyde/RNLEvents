@@ -120,6 +120,7 @@ const VehicleBookingAdd: React.FC<VehicleBookingAddProps> = ({
       submitLabel="Submit Booking Request"
       submittingLabel="Submitting..."
       requireLetter
+      emergency={emergency}
       onSubmit={handleSubmit}
       onCancel={onClose}
     />
