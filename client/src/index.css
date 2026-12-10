@@ -507,3 +507,19 @@ html.dark tbody tr:hover,
 html.dark tbody tr.hover\:bg-\[\#F5F8FF\]:hover {
   background-color: var(--table-row-hover);
 }
+
+@media (max-width: 639px) {
+  body {
+    overflow-x: clip;
+  }
+
+  main .rounded-\[28px\] {
+    padding: 1.15rem 1rem;
+    border-radius: 1.25rem;
+  }
+
+  main h1.text-\[32px\] {
+    font-size: 1.55rem;
+    line-height: 1.2;
+  }
+}

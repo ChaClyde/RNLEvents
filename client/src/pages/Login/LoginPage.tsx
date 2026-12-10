@@ -121,7 +121,7 @@ const LoginPage = () => {
       />
 
       {/* HEADER */}
-      <header className="relative z-20 flex items-center justify-between px-8 pt-7 sm:px-14">
+      <header className="relative z-20 flex items-center justify-between px-4 pt-6 sm:px-14">
         <div className="flex flex-1 items-center gap-5">
           <div className="flex items-center gap-3">
             <img
@@ -165,7 +165,7 @@ const LoginPage = () => {
       </header>
 
       {/* MAIN */}
-      <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-12 px-8 py-8 sm:px-14 lg:grid-cols-[1.15fr_0.85fr]">
+      <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-8 px-4 py-8 sm:px-14 lg:grid-cols-[1.15fr_0.85fr]">
         {/* Left: headline + booked events */}
         <section>
           <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">

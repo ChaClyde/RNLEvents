@@ -35,7 +35,7 @@ const problem = (error: unknown, fallback: string) => {
 };
 
 export default function SettingsPage() {
-  const { isOpen, setSidebarOpen } = useSidebar();
+  const { isDesktopOpen, setSidebarOpen } = useSidebar();
   const [section, setSection] = useState<(typeof sections)[number]>("Account & Security");
   const [account, setAccount] = useState<AccountSecurity | null>(null);
   const [sessions, setSessions] = useState<LoginSession[]>([]);
@@ -294,12 +294,13 @@ export default function SettingsPage() {
           <div>
             <h2 className="font-semibold text-[#002583]">Sidebar</h2>
             <div className="mt-2 flex gap-2">
-              <button type="button" onClick={() => setSidebarOpen(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${isOpen ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
+              <button type="button" onClick={() => setSidebarOpen(true)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${isDesktopOpen ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
                 Expanded
               </button>
-              <button type="button" onClick={() => setSidebarOpen(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${!isOpen ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
+              <button type="button" onClick={() => setSidebarOpen(false)} className={`rounded-lg px-4 py-2 text-sm font-semibold ${!isDesktopOpen ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
                 Collapsed
               </button>
+              <p className="mt-2 text-sm text-[#5B6678] sm:hidden">On a phone, open the menu with the button at the top left. This choice applies on a wider screen.</p>
             </div>
           </div>
           <div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { MessageSquare, Minus, Send, Sparkles, Users, X } from "lucide-react";
 import { Permission } from "../permissions";
@@ -128,7 +128,10 @@ const ChatWindow = ({
   };
 
   return (
-    <section className="flex h-[26rem] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-t-2xl bg-white shadow-[0_8px_30px_rgba(11,47,134,0.28)]">
+    <section
+      className="flex h-[min(26rem,calc(100dvh-8rem))] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-t-2xl shadow-[0_8px_30px_rgba(11,47,134,0.28)]"
+      style={{ backgroundColor: "var(--surface)", color: "var(--text)" }}
+    >
       <header className="flex items-center gap-2 bg-[#0B2F86] px-3 py-2 text-white">
         <Face chat={chat} />
         <p className="min-w-0 flex-1 truncate text-sm font-semibold">{chat.title}</p>
@@ -139,7 +142,7 @@ const ChatWindow = ({
           <X className="h-4 w-4" />
         </button>
       </header>
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[#F4F7FB] px-3 py-3">
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-3" style={{ backgroundColor: "var(--bg)" }}>
         {messages.length === 0 ? (
           <p className="text-sm text-[#5B6678]">
             {chat.kind === "assistant" ? "Choose a question below, or type your own." : "No messages yet."}
@@ -149,8 +152,9 @@ const ChatWindow = ({
             <div key={message.message_id} className={`flex ${message.mine ? "justify-end" : "justify-start"}`}>
               <p
                 className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${
-                  message.mine ? "bg-[#0B2F86] text-white" : "bg-white text-[#112138] shadow-sm"
+                  message.mine ? "bg-[#0B2F86] text-white" : "shadow-sm"
                 }`}
+                style={message.mine ? undefined : { backgroundColor: "var(--surface-2)", color: "var(--text)" }}
               >
                 {message.body}
               </p>
@@ -159,14 +163,15 @@ const ChatWindow = ({
         )}
       </div>
       {chat.kind === "assistant" ? (
-        <div className="flex gap-2 overflow-x-auto border-t border-[#E5E8EF] bg-white px-2 py-2">
+        <div className="flex gap-2 overflow-x-auto border-t px-2 py-2" style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}>
           {GUIDE_QUESTIONS.map((question) => (
             <button
               key={question}
               type="button"
               disabled={sending}
               onClick={() => void send(question)}
-              className="shrink-0 rounded-full bg-[#F4F7FB] px-3 py-1 text-left text-[11px] font-semibold text-[#123A8C] disabled:opacity-50"
+              className="shrink-0 rounded-full px-3 py-1 text-left text-[11px] font-semibold disabled:opacity-50"
+              style={{ backgroundColor: "var(--surface-2)", color: "var(--primary)" }}
             >
               {question}
             </button>
@@ -174,7 +179,8 @@ const ChatWindow = ({
         </div>
       ) : null}
       <form
-        className="flex items-center gap-2 border-t border-[#E5E8EF] bg-white p-2"
+        className="flex items-center gap-2 border-t p-2"
+        style={{ borderColor: "var(--border)", backgroundColor: "var(--surface)" }}
         onSubmit={(event) => {
           event.preventDefault();
           void send();
@@ -202,6 +208,7 @@ const ChatWindow = ({
 const MessengerDock = () => {
   const { can } = usePermissions();
   const location = useLocation();
+  const dockRef = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [box, setBox] = useState<"active" | "archived">("active");
   const [conversations, setConversations] = useState<MessengerConversation[]>([]);
@@ -216,6 +223,19 @@ const MessengerDock = () => {
     setUnread(active.data.data.reduce((sum, item) => sum + item.unread_count, 0));
     setConversations(box === "archived" ? archived.data.data : active.data.data);
   }, [box]);
+
+  useEffect(() => {
+    if (!open && !chats.some((chat) => !chat.minimized)) return;
+
+    const closeOnOutside = (event: MouseEvent) => {
+      if (dockRef.current?.contains(event.target as Node)) return;
+      setOpen(false);
+      setChats((current) => current.filter((chat) => chat.minimized));
+    };
+
+    document.addEventListener("mousedown", closeOnOutside);
+    return () => document.removeEventListener("mousedown", closeOnOutside);
+  }, [open, chats]);
 
   useEffect(() => {
     if (!can(Permission.MESSENGER_VIEW) || location.pathname === "/messenger") return;
@@ -279,7 +299,7 @@ const MessengerDock = () => {
   };
 
   return (
-    <div className="fixed bottom-0 right-4 z-40 flex items-end gap-3">
+    <div ref={dockRef} className="fixed bottom-0 right-3 z-40 flex max-w-[calc(100vw-1.5rem)] items-end justify-end gap-2 sm:right-4 sm:gap-3">
       {chats.map((chat) =>
         chat.minimized ? (
           <div key={chat.key} className="relative mb-4">
@@ -323,22 +343,26 @@ const MessengerDock = () => {
 
       <div className="relative mb-4">
         {open ? (
-          <section className="absolute bottom-16 right-0 flex h-[28rem] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl bg-white shadow-[0_8px_30px_rgba(11,47,134,0.28)]">
+          <section
+            className="absolute bottom-16 right-0 flex h-[min(24rem,calc(100dvh-8.5rem))] w-72 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl shadow-[0_8px_30px_rgba(11,47,134,0.28)]"
+            style={{ backgroundColor: "var(--surface)", color: "var(--text)" }}
+          >
             <div className="flex items-center justify-between bg-[#0B2F86] px-4 py-3 text-white">
               <p className="font-semibold">Chats</p>
               <button type="button" onClick={() => setOpen(false)} aria-label="Close chats">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex gap-2 border-b border-[#E5E8EF] px-3 py-2">
+            <div className="flex gap-2 border-b px-3 py-2" style={{ borderColor: "var(--border)" }}>
               {(["active", "archived"] as const).map((tab) => (
                 <button
                   key={tab}
                   type="button"
                   onClick={() => setBox(tab)}
                   className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                    box === tab ? "bg-[#0B2F86] text-white" : "bg-[#F4F7FB] text-[#123A8C]"
+                    box === tab ? "bg-[#0B2F86] text-white" : ""
                   }`}
+                  style={box === tab ? undefined : { backgroundColor: "var(--surface-2)", color: "var(--text)" }}
                 >
                   {tab === "active" ? "Active" : "Archived"}
                 </button>
@@ -349,7 +373,8 @@ const MessengerDock = () => {
                 <button
                   type="button"
                   onClick={openGuide}
-                  className="flex w-full items-center gap-3 border-b border-[#E5E8EF] px-3 py-3 text-left hover:bg-[#F4F7FB]"
+                  className="flex w-full items-center gap-3 border-b px-3 py-3 text-left hover:bg-[var(--surface-hover)]"
+                  style={{ borderColor: "var(--border)" }}
                 >
                   <Face chat={{ kind: "assistant", title: "FilSched Guide", photoUrl: null }} />
                   <span className="min-w-0">
@@ -365,7 +390,8 @@ const MessengerDock = () => {
                     key={item.conversation_id}
                     type="button"
                     onClick={() => openConversation(item)}
-                    className="flex w-full items-center gap-3 border-b border-[#E5E8EF] px-3 py-3 text-left hover:bg-[#F4F7FB]"
+                    className="flex w-full items-center gap-3 border-b px-3 py-3 text-left hover:bg-[var(--surface-hover)]"
+                    style={{ borderColor: "var(--border)" }}
                   >
                     <Face
                       chat={{

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { useSidebar } from "../contexts/SidebarContext";
 import { ROLE_LABELS, useAuth } from "../contexts/AuthContext";
 import { getVisibleSidebarItems, RoleSlug } from "../permissions";
@@ -179,7 +179,8 @@ const navIcons: Record<string, React.ReactNode> = {
 };
 
 const AppSidebar = () => {
-  const { isOpen, toggleSidebar } = useSidebar();
+  const { isOpen, isMobile, toggleSidebar, closeMobileSidebar } = useSidebar();
+  const { pathname } = useLocation();
   const { user } = useAuth();
 
   const [openMenus, setOpenMenus] = useState<Record<string, boolean>>({});
@@ -221,6 +222,10 @@ const AppSidebar = () => {
     if (isOpen) setFlyoutId(null);
   }, [isOpen]);
 
+  useEffect(() => {
+    if (isMobile) closeMobileSidebar();
+  }, [pathname, isMobile, closeMobileSidebar]);
+
   const displayName = user?.full_name || [user?.first_name, user?.last_name].filter(Boolean).join(" ") || "Signed in";
   const nameParts = displayName.split(/\s+/).filter(Boolean);
   const initials = (nameParts.length > 1
@@ -257,7 +262,7 @@ const AppSidebar = () => {
       <aside
         id="top-bar-sidebar"
         className={`
-          fixed top-20 bottom-0 left-0 z-40 shadow-lg
+          fixed top-16 bottom-0 left-0 z-40 shadow-lg sm:top-20
           bg-linear-to-b from-[#112138] to-[#1A3560]
           border-r border-white/10
           flex flex-col

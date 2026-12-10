@@ -600,8 +600,8 @@ const ScheduleCalendarPage = () => {
                   onClick={() => setSelectedDate(key)}
                   className={`min-h-24 rounded-xl border p-2 text-left text-xs transition-colors ${
                     selectedDate === key
-                      ? "border-[#2E5A99] bg-[#E3EBFF]"
-                      : "border-[#E5E8EF] hover:border-[#2E5A99] hover:bg-[#F4F7FD]"
+                      ? "border-[#3781fc] bg-[var(--info-bg)]"
+                      : "border-[var(--border)] hover:border-[#3781fc] hover:bg-[var(--surface-hover)]"
                   } ${outsideMonth ? "opacity-40" : ""}`}
                 >
                   <div className="flex items-center justify-between">

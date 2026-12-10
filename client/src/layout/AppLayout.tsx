@@ -48,7 +48,7 @@ const LayoutContent = () => {
         overlays the page, so there is no margin.
       */}
       <main
-        className={`relative min-h-screen bg-transparent px-4 pb-6 pt-26 transition-[margin] duration-300 sm:px-6 ${
+        className={`relative min-h-screen overflow-x-clip bg-transparent px-3 pb-8 pt-20 transition-[margin] duration-300 sm:px-6 sm:pt-26 ${
           isOpen ? "sm:ml-64" : "sm:ml-17"
         }`}
       >

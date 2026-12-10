@@ -163,37 +163,37 @@ const AppHeader = () => {
       )}
 
       {/* Height (h-20 = 80px) matches the sidebar offset */}
-      <nav className="fixed top-0 z-50 h-20 w-full bg-[#0B2F86] shadow-md">
-        <div className="flex h-full items-center justify-between px-4 lg:px-6">
+      <nav className="fixed top-0 z-50 h-16 w-full bg-[#0B2F86] shadow-md sm:h-20">
+        <div className="flex h-full items-center justify-between gap-2 px-2 sm:px-4 lg:px-6">
           {/* Left: sidebar toggle + logo (the logo is not a link) */}
-          <div className="flex items-center gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-4">
             <button
               type="button"
               onClick={toggleSidebar}
               aria-controls="top-bar-sidebar"
               aria-expanded={isSidebarOpen}
-              aria-label={isSidebarOpen ? "Collapse sidebar" : "Expand sidebar"}
-              className="rounded-lg border border-transparent bg-transparent p-2 text-white transition hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
+              aria-label={isSidebarOpen ? "Close menu" : "Open menu"}
+              className="shrink-0 rounded-lg border border-transparent bg-transparent p-2 text-white transition hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
             >
-              <FiMenu size={28} strokeWidth={2.5} />
+              <FiMenu size={26} strokeWidth={2.5} />
             </button>
 
-            <div className="flex items-center gap-3">
+            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
               <img
                 src={logo}
                 alt="FilSched logo"
-                className="h-[4.25rem] w-[4.25rem] select-none rounded-2xl object-contain"
+                className="h-10 w-10 shrink-0 select-none rounded-xl object-contain sm:h-[4.25rem] sm:w-[4.25rem] sm:rounded-2xl"
                 draggable={false}
               />
 
-              <span className="select-none bg-linear-to-r from-white via-[#F6E7A2] to-[#F5C400] bg-clip-text font-['Barlow_Condensed',ui-sans-serif,sans-serif] text-[2.15rem] font-extrabold uppercase italic leading-none tracking-[0.04em] text-transparent">
+              <span className="min-w-0 truncate bg-linear-to-r from-white via-[#F6E7A2] to-[#F5C400] bg-clip-text font-['Barlow_Condensed',ui-sans-serif,sans-serif] text-[1.65rem] font-extrabold uppercase italic leading-none tracking-[0.04em] text-transparent sm:text-[2.15rem]">
                 FilSched
               </span>
             </div>
           </div>
 
           {/* Right: bell + profile menu */}
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-3">
             <button
               type="button"
               onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
@@ -221,7 +221,7 @@ const AppHeader = () => {
                 )}
               </button>
               {noticesOpen && (
-                <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-xl border border-[#E5E8EF] bg-white text-left shadow-lg">
+                <div className="absolute right-0 top-full z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-xl border border-[#E5E8EF] bg-white text-left shadow-lg">
                   <div className="flex items-center justify-between border-b border-[#E5E8EF] px-4 py-3">
                     <p className="text-sm font-semibold text-[#002583]">
                       Notifications
