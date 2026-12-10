@@ -1,10 +1,10 @@
 import {
-  useEffect,
   useMemo,
   useState,
   type FC,
   type ReactNode,
 } from "react";
+import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import {
   Ban,
   CalendarCheck,
@@ -46,17 +46,12 @@ interface EventBookingListProps {
   onRefresh?: () => void;
 }
 
-const ITEMS_PER_PAGE = 10;
-
 // Palette taken from the top header / dashboard banner
 const GRADIENT =
   "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
 
 const FIELD =
   "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
-
-const PAGE_BUTTON =
-  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
 
 const ROW_BUTTON =
   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
@@ -77,9 +72,6 @@ const EventBookingList: FC<EventBookingListProps> = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [filterOffice, setFilterOffice] = useState("");
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
 
   // ==========================================
   // SEARCH AND FILTER
@@ -139,35 +131,9 @@ const EventBookingList: FC<EventBookingListProps> = ({
     setSearchTerm("");
     setStatusFilter("all");
     setFilterOffice("");
-    setCurrentPage(1);
   };
 
-  // ==========================================
-  // PAGINATION
-  // ==========================================
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredBookings.length / ITEMS_PER_PAGE),
-  );
-
-  const paginatedBookings = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-
-    return filteredBookings.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredBookings, currentPage]);
-
-  // Reset pagination whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, filterOffice]);
-
-  // Keep current page valid when the number of results changes
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const list = useLazyList(filteredBookings);
 
   // ==========================================
   // STATISTICS
@@ -489,7 +455,7 @@ const EventBookingList: FC<EventBookingListProps> = ({
                 </thead>
 
                 <tbody className="divide-y divide-[#E5E8EF]">
-                  {paginatedBookings.map((booking, index) => {
+                  {list.visible.map((booking, index) => {
                     const schedule = getScheduleSummary(booking);
                     const editable = isRequesterEditable(booking);
 
@@ -500,7 +466,7 @@ const EventBookingList: FC<EventBookingListProps> = ({
                       >
                         {/* NUMBER */}
                         <td className="px-5 py-4 text-center tabular-nums text-[#5B6678]">
-                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                          {index + 1}
                         </td>
 
                         {/* EVENT (purpose + booking number) */}
@@ -607,41 +573,13 @@ const EventBookingList: FC<EventBookingListProps> = ({
               </table>
             </div>
 
-            {/* PAGINATION */}
-            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-sm text-[#5B6678]">
-                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
-                {Math.min(
-                  currentPage * ITEMS_PER_PAGE,
-                  filteredBookings.length,
-                )}{" "}
-                of {filteredBookings.length} bookings
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Previous
-                </button>
-
-                <span className="text-sm text-[#5B6678]">
-                  Page {currentPage} of {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+                        <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="bookings"
+              sentinelRef={list.sentinelRef}
+            />
           </>
         )}
       </section>

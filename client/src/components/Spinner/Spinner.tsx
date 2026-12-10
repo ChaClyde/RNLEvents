@@ -4,7 +4,7 @@ interface SpinnerProps {
   size?: "xs" | "sm" | "md" | "lg";
 }
 
-const Spinner: FC<SpinnerProps> = ({ size }) => {
+const Spinner: FC<SpinnerProps> = ({ size = "md" }) => {
   return (
     <>
       <div role="status">

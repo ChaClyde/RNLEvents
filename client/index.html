@@ -4,8 +4,9 @@
     <meta charset="UTF-8" />
     <script>
       try {
-        document.documentElement.classList.remove("dark");
-        localStorage.removeItem("filsched-theme");
+        if (localStorage.getItem("filsched-theme") === "dark") {
+          document.documentElement.classList.add("dark");
+        }
       } catch (error) {}
     </script>
     <link rel="icon" type="image/jpeg" href="/filsched-tab.jpg?v=4" />

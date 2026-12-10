@@ -50,23 +50,32 @@ const getMeta = (key = "", label = ""): { icon: IconType; edge: string } => {
 
 const StatCard = ({ label, value, cardKey }: StatCardProps) => {
   const { icon: Icon, edge } = getMeta(cardKey, label);
+  const amount = Number(value);
+  const shown = Number.isFinite(amount) ? amount.toLocaleString() : "0";
 
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] py-4 pl-5 pr-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border)]"
+      style={{ borderLeftColor: edge, backgroundColor: "var(--surface)" }}
     >
       <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
+        <p
+          className="text-[11px] font-bold uppercase leading-snug tracking-wide"
+          style={{ color: "var(--text-2)" }}
+        >
           {label}
         </p>
-        <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums text-[#1B3A80]">
-          {value.toLocaleString()}
+        <p
+          className="mt-1 text-4xl font-extrabold leading-none tabular-nums"
+          style={{ color: "var(--heading)" }}
+        >
+          {shown}
         </p>
       </div>
 
       <span
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+        style={{ backgroundColor: "var(--info-bg)", color: "var(--primary)" }}
       >
         <Icon size={18} aria-hidden="true" />
       </span>

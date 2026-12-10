@@ -9,6 +9,7 @@ import SettingsService, {
 import {
   DASHBOARD_PERIOD_KEY,
   readDashboardPeriod,
+  useTheme,
   type DashboardPeriodPreference,
 } from "./preferences";
 
@@ -47,6 +48,7 @@ export default function SettingsPage() {
   });
   const [disablePassword, setDisablePassword] = useState("");
   const [period, setPeriod] = useState<DashboardPeriodPreference>(readDashboardPeriod);
+  const [theme, setTheme] = useTheme();
   const [about, setAbout] = useState<"help" | "privacy" | "terms" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -277,6 +279,18 @@ export default function SettingsPage() {
 
       {section === "Appearance" && (
         <section className="space-y-4 rounded-2xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+          <div>
+            <h2 className="font-semibold text-[#002583]">Color mode</h2>
+            <p className="mt-1 text-sm text-[#5B6678]">Light uses the pale blue page. Dark uses the deep navy page. The same blue and gold colors stay in both.</p>
+            <div className="mt-2 flex gap-2">
+              <button type="button" onClick={() => setTheme("light")} className={`rounded-lg px-4 py-2 text-sm font-semibold ${theme === "light" ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
+                Light
+              </button>
+              <button type="button" onClick={() => setTheme("dark")} className={`rounded-lg px-4 py-2 text-sm font-semibold ${theme === "dark" ? "bg-[#002583] text-white" : "border border-[#D5DBE6]"}`}>
+                Dark
+              </button>
+            </div>
+          </div>
           <div>
             <h2 className="font-semibold text-[#002583]">Sidebar</h2>
             <div className="mt-2 flex gap-2">

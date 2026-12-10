@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import type { ReactNode } from "react";
 import { isAxiosError } from "axios";
 import {
@@ -33,16 +34,11 @@ interface OfficeListProps {
   onDelete: (office: OfficeColumns) => void;
 }
 
-const ITEMS_PER_PAGE = 10;
-
 // Palette taken from the top header / dashboard banner
 const GRADIENT = "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
 
 const FIELD =
   "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
-
-const PAGE_BUTTON =
-  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
 
 const ROW_BUTTON =
   "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
@@ -61,8 +57,6 @@ const OfficeList: React.FC<OfficeListProps> = ({
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | OfficeStatus>("all");
   const [typeFilter, setTypeFilter] = useState("all");
-
-  const [currentPage, setCurrentPage] = useState(1);
 
   // Tracks which office is currently being activated/deactivated.
   const [updatingOfficeId, setUpdatingOfficeId] = useState<number | null>(null);
@@ -205,30 +199,7 @@ const OfficeList: React.FC<OfficeListProps> = ({
     });
   }, [offices, searchTerm, statusFilter, typeFilter]);
 
-  // ==========================================
-  // PAGINATION
-  // ==========================================
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredOffices.length / ITEMS_PER_PAGE),
-  );
-
-  const paginatedOffices = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-
-    return filteredOffices.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredOffices, currentPage]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter, typeFilter]);
-
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const list = useLazyList(filteredOffices);
 
   // ==========================================
   // STATISTICS
@@ -521,9 +492,9 @@ const OfficeList: React.FC<OfficeListProps> = ({
                 </thead>
 
                 <tbody className="divide-y divide-[#E5E8EF]">
-                  {paginatedOffices.map((office, index) => {
+                  {list.visible.map((office, index) => {
                     const isUpdating = updatingOfficeId === office.office_id;
-                    const rowNumber = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
+                    const rowNumber = index + 1;
 
                     const isActive = office.status === "active";
 
@@ -644,38 +615,13 @@ const OfficeList: React.FC<OfficeListProps> = ({
               </table>
             </div>
 
-            {/* PAGINATION */}
-            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-sm text-[#5B6678]">
-                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
-                {Math.min(currentPage * ITEMS_PER_PAGE, filteredOffices.length)}{" "}
-                of {filteredOffices.length} offices
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Previous
-                </button>
-
-                <span className="text-sm text-[#5B6678]">
-                  Page {currentPage} of {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+                        <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="offices"
+              sentinelRef={list.sentinelRef}
+            />
           </>
         )}
       </section>

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { isAxiosError } from "axios";
 import { Permission, RoleSlug } from "../../permissions";
 import { useAuth } from "../../contexts/AuthContext";
 import { usePermissions } from "../../hooks/usePermissions";
+import { LazyLoadSpinner, useLoadMoreSentinel } from "../../components/LazyList/useLazyList";
 import BookingHistoryService, {
   type BookingHistoryRow,
   type BookingHistorySummary,
@@ -91,7 +92,9 @@ const BookingHistoryPage = () => {
     total: 0,
   });
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const loadingMoreRef = useRef(false);
   const [viewError, setViewError] = useState("");
   const [openingId, setOpeningId] = useState<number | null>(null);
   const [eventBooking, setEventBooking] = useState<EventBookingColumns | null>(null);
@@ -103,7 +106,9 @@ const BookingHistoryPage = () => {
       return;
     }
 
-    setLoading(true);
+    const appending = page > 1;
+    if (appending) setLoadingMore(true);
+    else setLoading(true);
     setError("");
 
     try {
@@ -112,9 +117,11 @@ const BookingHistoryPage = () => {
         status,
         search: appliedSearch,
         page,
-        per_page: 10,
+        per_page: 15,
       });
-      setRows(response.data.data);
+      setRows((current) =>
+        appending ? [...current, ...response.data.data] : response.data.data,
+      );
       setSummary(response.data.summary);
       setMeta(response.data.meta);
     } catch (err) {
@@ -125,12 +132,32 @@ const BookingHistoryPage = () => {
       }
     } finally {
       setLoading(false);
+      setLoadingMore(false);
+      loadingMoreRef.current = false;
     }
   }, [appliedSearch, can, module, page, status]);
 
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
+
+  // Auto-search: apply the typed text shortly after the user stops typing
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = search.trim();
+      if (next === appliedSearch) return;
+      setAppliedSearch(next);
+      setPage(1);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [search, appliedSearch]);
+
+  const canLoadMore = !loading && !loadingMore && page < meta.last_page;
+  const sentinelRef = useLoadMoreSentinel(canLoadMore, () => {
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setPage((current) => current + 1);
+  });
 
   useEffect(() => {
     if (module === "events" && !access.events && access.vehicles) {
@@ -176,6 +203,7 @@ const BookingHistoryPage = () => {
 
   return (
     <div className="space-y-6">
+      {/* Header card */}
       <header
         className="rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
         style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
@@ -189,52 +217,59 @@ const BookingHistoryPage = () => {
         <p className="mt-1 text-lg leading-tight text-white">{historyCopy(access)}</p>
       </header>
 
+      {/* Stat cards */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {access.events && (
           <>
-            <SummaryCard label="Approved events" value={summary.events_approved} />
-            <SummaryCard label="Rejected events" value={summary.events_rejected} />
+            <SummaryCard label="Approved events" value={summary.events_approved} tone="approved" />
+            <SummaryCard label="Rejected events" value={summary.events_rejected} tone="rejected" />
           </>
         )}
         {access.vehicles && (
           <>
-            <SummaryCard label="Approved trips" value={summary.vehicles_approved} />
-            <SummaryCard label="Rejected trips" value={summary.vehicles_rejected} />
+            <SummaryCard label="Approved trips" value={summary.vehicles_approved} tone="approved" />
+            <SummaryCard label="Rejected trips" value={summary.vehicles_rejected} tone="rejected" />
           </>
         )}
       </div>
 
-      <section className="rounded-2xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
+      {/* Tabs + filter bar */}
+      <section className="rounded-3xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.08)] ring-1 ring-[#E5E8EF]">
         {access.events && access.vehicles ? (
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              ["events", "Event bookings"],
-              ["vehicles", "Vehicle bookings"],
-            ] as const
-          )
-            .filter(([value]) => access[value])
-            .map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => {
-                setModule(value);
-                setPage(1);
-              }}
-              className={`rounded-full px-4 py-2 text-sm font-semibold ${
-                module === value
-                  ? "bg-[#002583] text-white"
-                  : "border border-[#E5E8EF] bg-white text-[#1B3A80]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+          <div className="flex flex-wrap gap-2 rounded-2xl bg-[#F3F5FA] p-1.5">
+            {(
+              [
+                ["events", "Event bookings"],
+                ["vehicles", "Vehicle bookings"],
+              ] as const
+            )
+              .filter(([value]) => access[value])
+              .map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => {
+                    setModule(value);
+                    setPage(1);
+                  }}
+                  className={`flex-1 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
+                    module === value
+                      ? "text-white shadow-md"
+                      : "text-[#1B3A80] hover:bg-white"
+                  }`}
+                  style={
+                    module === value
+                      ? { backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }
+                      : undefined
+                  }
+                >
+                  {label}
+                </button>
+              ))}
+          </div>
         ) : null}
         <div className={`grid gap-3 md:grid-cols-3 ${access.events && access.vehicles ? "mt-4" : ""}`}>
-          <label className="text-sm font-semibold text-[#1B3A80]">
+          <label className="text-xs font-bold uppercase tracking-wide text-[#1B3A80]">
             Status
             <select
               value={status}
@@ -242,14 +277,14 @@ const BookingHistoryPage = () => {
                 setStatus(event.target.value as "" | "approved" | "rejected");
                 setPage(1);
               }}
-              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2 text-[#1B3A80] outline-none focus:ring-2 focus:ring-[#FFB800]"
+              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-[#1B3A80] outline-none focus:border-[#2a5298] focus:ring-2 focus:ring-[#FFB800]"
             >
               <option value="">Approved and rejected</option>
               <option value="approved">Approved</option>
               <option value="rejected">Rejected</option>
             </select>
           </label>
-          <label className="text-sm font-semibold text-[#1B3A80] md:col-span-2">
+          <label className="text-xs font-bold uppercase tracking-wide text-[#1B3A80] md:col-span-2">
             Search
             <input
               type="search"
@@ -260,20 +295,10 @@ const BookingHistoryPage = () => {
                   ? "Purpose, requester, office, or venue"
                   : "Purpose, requester, destination, vehicle, or driver"
               }
-              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2 text-[#1B3A80] outline-none focus:ring-2 focus:ring-[#FFB800]"
+              className="mt-1 w-full rounded-xl border border-[#E5E8EF] bg-white px-3 py-2.5 text-sm font-normal normal-case tracking-normal text-[#1B3A80] outline-none focus:border-[#2a5298] focus:ring-2 focus:ring-[#FFB800]"
             />
           </label>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setAppliedSearch(search.trim());
-            setPage(1);
-          }}
-          className="mt-4 rounded-xl bg-[#FFB800] px-4 py-2 text-sm font-bold text-[#112138]"
-        >
-          Search
-        </button>
       </section>
 
       {error ? (
@@ -287,46 +312,55 @@ const BookingHistoryPage = () => {
         </p>
       ) : null}
 
-      <section className="rounded-2xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
-        <h2 className="text-base font-semibold text-[#002583]">
-          {module === "events" ? "Event booking history" : "Vehicle booking history"}
-        </h2>
+      {/* Table card */}
+      <section className="overflow-hidden rounded-3xl bg-white shadow-[0_6px_16px_rgba(0,37,131,0.10)] ring-1 ring-[#E5E8EF]">
+        <div className="flex items-center justify-between px-6 py-4">
+          <h2 className="text-base font-bold text-[#002583]">
+            {module === "events" ? "Event booking history" : "Vehicle booking history"}
+          </h2>
+          <span className="rounded-full bg-[#F3F5FA] px-3 py-1 text-xs font-bold text-[#1B3A80]">
+            {meta.total} {meta.total === 1 ? "record" : "records"}
+          </span>
+        </div>
         {loading ? (
-          <p className="mt-6 text-sm text-slate-500">Loading booking history...</p>
+          <p className="px-6 pb-8 pt-2 text-sm text-slate-500">Loading booking history...</p>
         ) : rows.length === 0 ? (
-          <p className="mt-6 text-sm text-slate-500">
+          <p className="px-6 pb-8 pt-2 text-sm text-slate-500">
             No approved or rejected bookings match this history.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
-              <thead className="text-slate-500 dark:text-slate-400">
+              <thead
+                className="text-xs font-bold uppercase tracking-wider text-white"
+                style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+              >
                 <tr>
-                  <th className="px-3 py-2">Purpose</th>
-                  <th className="px-3 py-2">Requester</th>
-                  <th className="px-3 py-2">Office</th>
-                  <th className="px-3 py-2">
+                  <th className="px-5 py-4">Purpose</th>
+                  <th className="px-5 py-4">Requester</th>
+                  <th className="px-5 py-4">Office</th>
+                  <th className="px-5 py-4">
                     {module === "events" ? "Venue" : "Destination"}
                   </th>
                   {module === "vehicles" ? (
                     <>
-                      <th className="px-3 py-2">Vehicle</th>
-                      <th className="px-3 py-2">Driver</th>
+                      <th className="px-5 py-4">Vehicle</th>
+                      <th className="px-5 py-4">Driver</th>
                     </>
                   ) : null}
-                  <th className="px-3 py-2">Schedule</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-3 py-2">Recorded</th>
-                  <th className="px-3 py-2" />
+                  <th className="px-5 py-4">Schedule</th>
+                  <th className="px-5 py-4 text-center">Status</th>
+                  <th className="px-5 py-4">Recorded</th>
+                  <th className="px-5 py-4 text-center">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((row) => (
                   <tr
                     key={`${row.module}-${row.id}`}
-                    className="border-t border-slate-100 dark:border-slate-800"
+                    className="transition hover:bg-[#F3F7FF]"
                   >
-                    <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">
+                    <td className="px-5 py-4 font-bold text-[#1B3A80] dark:text-slate-100">
                       {row.purpose}
                       {row.remarks ? (
                         <p className="mt-1 text-xs font-normal text-slate-500">
@@ -334,32 +368,51 @@ const BookingHistoryPage = () => {
                         </p>
                       ) : null}
                     </td>
-                    <td className="px-3 py-2">{row.requested_by}</td>
-                    <td className="px-3 py-2">{row.office ?? "—"}</td>
-                    <td className="px-3 py-2">{row.place ?? "—"}</td>
+                    <td className="px-5 py-4 text-slate-700">{row.requested_by}</td>
+                    <td className="px-5 py-4 text-slate-700">{row.office ?? "—"}</td>
+                    <td className="px-5 py-4 text-slate-700">{row.place ?? "—"}</td>
                     {module === "vehicles" ? (
                       <>
-                        <td className="px-3 py-2">{row.vehicle ?? "—"}</td>
-                        <td className="px-3 py-2">{row.driver ?? "—"}</td>
+                        <td className="px-5 py-4 text-slate-700">{row.vehicle ?? "—"}</td>
+                        <td className="px-5 py-4 text-slate-700">{row.driver ?? "—"}</td>
                       </>
                     ) : null}
-                    <td className="px-3 py-2">
+                    <td className="px-5 py-4 text-slate-700">
                       {row.date_start ?? "—"}
                       {row.date_end && row.date_end !== row.date_start
                         ? ` to ${row.date_end}`
                         : ""}
                     </td>
-                    <td className="px-3 py-2 capitalize">{row.status}</td>
-                    <td className="px-3 py-2">{row.updated_at ?? "—"}</td>
-                    <td className="px-3 py-2 text-right">
-                      <button
-                        type="button"
-                        disabled={openingId === row.id}
-                        onClick={() => void openBooking(row)}
-                        className="text-sm font-semibold text-[#1E3A5F] disabled:opacity-50"
+                    <td className="px-5 py-4 text-center">
+                      <span
+                        className={`inline-block rounded-full px-3 py-1 text-xs font-bold capitalize ${
+                          row.status === "approved"
+                            ? "bg-green-100 text-green-700"
+                            : row.status === "rejected"
+                              ? "bg-red-100 text-red-600"
+                              : "bg-slate-100 text-slate-600"
+                        }`}
                       >
-                        {openingId === row.id ? "Opening..." : "View"}
-                      </button>
+                        {row.status}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-slate-700">{row.updated_at ?? "—"}</td>
+                    <td className="px-5 py-4">
+                      <div className="flex justify-center">
+                        <button
+                          type="button"
+                          title="View booking"
+                          disabled={openingId === row.id}
+                          onClick={() => void openBooking(row)}
+                          className="flex h-9 min-w-9 items-center justify-center rounded-lg bg-green-100 px-2 text-green-600 transition hover:bg-green-200 disabled:opacity-50"
+                        >
+                          {openingId === row.id ? (
+                            <span className="text-xs font-semibold">Opening...</span>
+                          ) : (
+                            <EyeIcon />
+                          )}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -367,28 +420,13 @@ const BookingHistoryPage = () => {
             </table>
           </div>
         )}
-        <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
-          <span>
-            Page {meta.current_page} of {meta.last_page} · {meta.total} records
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={meta.current_page <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              className="rounded-lg border border-[#1E3A5F]/20 px-3 py-1 disabled:opacity-40"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={meta.current_page >= meta.last_page}
-              onClick={() => setPage((current) => current + 1)}
-              className="rounded-lg border border-[#1E3A5F]/20 px-3 py-1 disabled:opacity-40"
-            >
-              Next
-            </button>
-          </div>
+        <div className="border-t border-slate-100 px-6 py-4 text-sm text-slate-500">
+          <p>
+            Showing {rows.length} of {meta.total} records
+          </p>
+          {canLoadMore || loadingMore ? (
+            <LazyLoadSpinner sentinelRef={sentinelRef} />
+          ) : null}
         </div>
       </section>
 
@@ -416,11 +454,69 @@ const BookingHistoryPage = () => {
   );
 };
 
-const SummaryCard = ({ label, value }: { label: string; value: number }) => (
-  <section className="rounded-[20px] border-l-[7px] border-l-[var(--stat-1)] bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)]">
-    <p className="text-[11px] font-bold uppercase tracking-wide text-[#4A5568]">{label}</p>
-    <p className="mt-2 text-4xl font-extrabold leading-none text-[#1B3A80]">{value}</p>
-  </section>
+/* ---------- small presentational pieces ---------- */
+
+const SummaryCard = ({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: number;
+  tone: "approved" | "rejected";
+}) => {
+  const approved = tone === "approved";
+  return (
+    <section
+      className={`flex items-center justify-between rounded-[20px] border-l-[7px] bg-white p-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)] ${
+        approved ? "border-l-green-500" : "border-l-red-500"
+      }`}
+    >
+      <div>
+        <p className="text-[11px] font-bold uppercase tracking-wide text-[#4A5568]">{label}</p>
+        <p className="mt-2 text-4xl font-extrabold leading-none text-[#1B3A80]">{value}</p>
+      </div>
+      <div
+        className={`flex h-12 w-12 items-center justify-center rounded-xl ${
+          approved ? "bg-green-100 text-green-600" : "bg-red-100 text-red-500"
+        }`}
+      >
+        {approved ? <CheckIcon /> : <CrossIcon />}
+      </div>
+    </section>
+  );
+};
+
+const iconProps = {
+  width: 20,
+  height: 20,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+};
+
+const CheckIcon = () => (
+  <svg {...iconProps}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m8 12 3 3 5-6" />
+  </svg>
+);
+
+const CrossIcon = () => (
+  <svg {...iconProps}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="m9 9 6 6M15 9l-6 6" />
+  </svg>
+);
+
+const EyeIcon = () => (
+  <svg {...iconProps} width={16} height={16}>
+    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+    <circle cx="12" cy="12" r="3" />
+  </svg>
 );
 
 export default BookingHistoryPage;

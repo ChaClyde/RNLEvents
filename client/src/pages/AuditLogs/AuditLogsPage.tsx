@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { isAxiosError } from "axios";
 import { FiEdit2, FiLogIn, FiLogOut, FiPlus, FiTrash2 } from "react-icons/fi";
 import { Permission } from "../../permissions";
 import { usePermissions } from "../../hooks/usePermissions";
+import { LazyLoadSpinner, useLoadMoreSentinel } from "../../components/LazyList/useLazyList";
 import AuditLogService, {
   type AuditCounts,
   type AuditLogDetail,
@@ -78,14 +79,18 @@ export default function AuditLogsPage() {
   const [meta, setMeta] = useState({ current_page: 1, last_page: 1, per_page: 15, total: 0 });
   const [detail, setDetail] = useState<AuditLogDetail | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const loadingMoreRef = useRef(false);
 
   const load = useCallback(async () => {
     if (!can(Permission.AUDIT_LOGS_VIEW)) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    const appending = page > 1;
+    if (appending) setLoadingMore(true);
+    else setLoading(true);
     setError("");
     try {
       const response = await AuditLogService.index({
@@ -95,7 +100,9 @@ export default function AuditLogsPage() {
         page,
         per_page: 15,
       });
-      setRows(response.data.data);
+      setRows((current) =>
+        appending ? [...current, ...response.data.data] : response.data.data,
+      );
       setCounts(response.data.counts);
       setMeta(response.data.meta);
     } catch (err) {
@@ -106,12 +113,21 @@ export default function AuditLogsPage() {
       );
     } finally {
       setLoading(false);
+      setLoadingMore(false);
+      loadingMoreRef.current = false;
     }
   }, [action, appliedSearch, can, module, page]);
 
   useEffect(() => {
     void load();
   }, [load]);
+
+  const canLoadMore = !loading && !loadingMore && page < meta.last_page;
+  const sentinelRef = useLoadMoreSentinel(canLoadMore, () => {
+    if (loadingMoreRef.current) return;
+    loadingMoreRef.current = true;
+    setPage((current) => current + 1);
+  });
 
   if (!can(Permission.AUDIT_LOGS_VIEW)) {
     return (
@@ -191,7 +207,7 @@ export default function AuditLogsPage() {
                 <tr><td className="px-3 py-6 text-slate-500" colSpan={9}>No activity has been recorded yet.</td></tr>
               ) : rows.map((row, index) => (
                 <tr key={row.audit_log_id} className="border-t border-slate-100">
-                  <td className="px-3 py-3 text-slate-500">{(meta.current_page - 1) * meta.per_page + index + 1}</td>
+                  <td className="px-3 py-3 text-slate-500">{index + 1}</td>
                   <td className="px-3 py-3 whitespace-nowrap text-slate-700">{stamp(row.created_at)}</td>
                   <td className="px-3 py-3">
                     <div className="flex items-center gap-3">
@@ -238,12 +254,11 @@ export default function AuditLogsPage() {
             </tbody>
           </table>
         </div>
-        <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
-          <span>Page {meta.current_page} of {meta.last_page} · {meta.total} records</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 1} className="rounded-lg border border-[#1E3A5F]/20 px-3 py-1 disabled:opacity-40" onClick={() => setPage((current) => current - 1)}>Previous</button>
-            <button type="button" disabled={page >= meta.last_page} className="rounded-lg border border-[#1E3A5F]/20 px-3 py-1 disabled:opacity-40" onClick={() => setPage((current) => current + 1)}>Next</button>
-          </div>
+        <div className="mt-4 text-sm text-slate-500">
+          <p>Showing {rows.length} of {meta.total} records</p>
+          {canLoadMore || loadingMore ? (
+            <LazyLoadSpinner sentinelRef={sentinelRef} />
+          ) : null}
         </div>
       </section>
 

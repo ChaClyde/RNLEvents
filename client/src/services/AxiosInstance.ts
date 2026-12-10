@@ -1,4 +1,5 @@
 import axios from "axios";
+import { releasePageFetch, trackPageFetch } from "./fetchActivity";
 
 const configuredBackend = (() => {
   const value = String(import.meta.env.VITE_BACKEND_URL ?? "")
@@ -69,12 +70,18 @@ AxiosInstance.interceptors.request.use((config) => {
     config.headers["Content-Type"] = "application/json";
   }
 
+  trackPageFetch(config);
+
   return config;
 });
 
 AxiosInstance.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    releasePageFetch(response.config);
+    return response;
+  },
   (error) => {
+    releasePageFetch(error.config);
     const status = error.response?.status;
     const url = String(error.config?.url ?? "");
 

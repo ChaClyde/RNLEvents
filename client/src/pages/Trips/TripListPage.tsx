@@ -6,6 +6,7 @@ import {
   type FC,
   type ReactNode,
 } from "react";
+import { LazyListFooter, useLazyList } from "../../components/LazyList/useLazyList";
 import {
   CheckCircle2,
   Download,
@@ -25,17 +26,12 @@ import type { VehicleBooking } from "../../interfaces/VehicleBookingColumns";
 import { getVehicleBookingErrorMessage } from "../../interfaces/VehicleBookingHelpers";
 import VehicleBookingView from "../VehicleBooking/components/VehicleBookingView";
 
-const ITEMS_PER_PAGE = 10;
-
 // Palette shared with the Vehicle List, Venue List and User List
 const GRADIENT =
   "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
 
 const FIELD =
   "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
-
-const PAGE_BUTTON =
-  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
 
 const ICON_BUTTON =
   "inline-flex h-8 w-9 items-center justify-center rounded-lg border transition disabled:cursor-not-allowed disabled:opacity-40";
@@ -48,9 +44,6 @@ export default function TripListPage() {
 
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
 
   // ==========================================
   // LOAD TRIPS
@@ -96,35 +89,9 @@ export default function TripListPage() {
 
   const handleClearFilters = () => {
     setSearchTerm("");
-    setCurrentPage(1);
   };
 
-  // ==========================================
-  // PAGINATION
-  // ==========================================
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredTrips.length / ITEMS_PER_PAGE),
-  );
-
-  const paginatedTrips = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-
-    return filteredTrips.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredTrips, currentPage]);
-
-  // Reset pagination whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm]);
-
-  // Keep current page valid when the list shrinks
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const list = useLazyList(filteredTrips);
 
   // ==========================================
   // STATISTICS
@@ -364,14 +331,14 @@ export default function TripListPage() {
                 </thead>
 
                 <tbody className="divide-y divide-[#E5E8EF]">
-                  {paginatedTrips.map((trip, index) => (
+                  {list.visible.map((trip, index) => (
                     <tr
                       key={trip.vehicle_booking_id}
                       className="transition hover:bg-[#F5F8FF]"
                     >
                       {/* NUMBER */}
                       <td className="px-5 py-5 text-center tabular-nums text-[#5B6678]">
-                        {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                        {index + 1}
                       </td>
 
                       {/* PURPOSE */}
@@ -437,38 +404,13 @@ export default function TripListPage() {
               </table>
             </div>
 
-            {/* PAGINATION */}
-            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-sm text-[#5B6678]">
-                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
-                {Math.min(currentPage * ITEMS_PER_PAGE, filteredTrips.length)}{" "}
-                of {filteredTrips.length} trips
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Previous
-                </button>
-
-                <span className="text-sm text-[#5B6678]">
-                  Page {currentPage} of {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+                        <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="trips"
+              sentinelRef={list.sentinelRef}
+            />
           </>
         )}
       </section>

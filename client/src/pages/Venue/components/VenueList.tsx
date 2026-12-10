@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
+import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import {
   Building2,
   CircleCheck,
@@ -33,16 +34,11 @@ interface VenueListProps {
   onRefresh?: () => void;
 }
 
-const ITEMS_PER_PAGE = 10;
-
 // Palette shared with the User List
 const GRADIENT = "linear-gradient(90deg, var(--header-from) 0%, var(--header-to) 100%)";
 
 const FIELD =
   "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
-
-const PAGE_BUTTON =
-  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
 
 const ROW_BUTTON =
   "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-40";
@@ -108,9 +104,6 @@ const VenueList: FC<VenueListProps> = ({
   // Filters
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
-
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
 
   const [overtimeLabels, setOvertimeLabels] = useState<Record<number, string>>(
     {},
@@ -178,35 +171,9 @@ const VenueList: FC<VenueListProps> = ({
   const handleClearFilters = () => {
     setSearchTerm("");
     setStatusFilter("");
-    setCurrentPage(1);
   };
 
-  // ==========================================
-  // PAGINATION
-  // ==========================================
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredVenues.length / ITEMS_PER_PAGE),
-  );
-
-  const paginatedVenues = useMemo(() => {
-    const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
-
-    return filteredVenues.slice(startIndex, startIndex + ITEMS_PER_PAGE);
-  }, [filteredVenues, currentPage]);
-
-  // Reset pagination whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [searchTerm, statusFilter]);
-
-  // Keep current page valid when the number of results changes
-  useEffect(() => {
-    if (currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
+  const list = useLazyList(filteredVenues);
 
   // ==========================================
   // STATISTICS
@@ -517,7 +484,7 @@ const VenueList: FC<VenueListProps> = ({
                 </thead>
 
                 <tbody className="divide-y divide-[#E5E8EF]">
-                  {paginatedVenues.map((venue, index) => {
+                  {list.visible.map((venue, index) => {
                     const available = isAvailable(venue.status);
 
                     return (
@@ -527,7 +494,7 @@ const VenueList: FC<VenueListProps> = ({
                       >
                         {/* NUMBER */}
                         <td className="px-5 py-4 text-center tabular-nums text-[#5B6678]">
-                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                          {index + 1}
                         </td>
 
                         {/* IMAGE */}
@@ -654,38 +621,13 @@ const VenueList: FC<VenueListProps> = ({
               </table>
             </div>
 
-            {/* PAGINATION */}
-            <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
-              <p className="text-sm text-[#5B6678]">
-                Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{" "}
-                {Math.min(currentPage * ITEMS_PER_PAGE, filteredVenues.length)}{" "}
-                of {filteredVenues.length} venues
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage <= 1}
-                  onClick={() => setCurrentPage((page) => page - 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Previous
-                </button>
-
-                <span className="text-sm text-[#5B6678]">
-                  Page {currentPage} of {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((page) => page + 1)}
-                  className={PAGE_BUTTON}
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+                        <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="venues"
+              sentinelRef={list.sentinelRef}
+            />
           </>
         )}
       </section>

@@ -1,4 +1,5 @@
 import { useMemo, useState, type FC, type ReactNode } from "react";
+import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import { Link } from "react-router-dom";
 import {
   CalendarClock,
@@ -38,16 +39,11 @@ interface VehicleMaintenanceListProps {
   onRefresh?: () => void;
 }
 
-const ITEMS_PER_PAGE = 10;
-
 // Palette taken from the top header / dashboard banner
 const GRADIENT = "linear-gradient(90deg, #112138 0%, #2E5A99 100%)";
 
 const FIELD =
   "rounded-full border border-[#C9D6EE] bg-white px-4 py-2.5 text-sm text-[#112138] outline-none transition placeholder:text-[#8A97B8] focus:border-[#2E5A99] focus:ring-2 focus:ring-[#2E5A99]/25";
-
-const PAGE_BUTTON =
-  "rounded-lg border border-[#C9D6EE] bg-white px-3 py-2 text-sm font-medium text-[#1B3A80] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-40";
 
 const actionClass =
   "inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-semibold transition disabled:opacity-40";
@@ -68,8 +64,6 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
   const [phaseFilter, setPhaseFilter] = useState<"all" | MaintenancePhase>(
     "all",
   );
-  const [currentPage, setCurrentPage] = useState(1);
-
   const filteredRecords = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
 
@@ -94,18 +88,7 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
   const countOf = (phase: MaintenancePhase) =>
     records.filter((record) => record.phase === phase).length;
 
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredRecords.length / ITEMS_PER_PAGE),
-  );
-  const page = Math.min(currentPage, totalPages);
-
-  const paginatedRecords = filteredRecords.slice(
-    (page - 1) * ITEMS_PER_PAGE,
-    page * ITEMS_PER_PAGE,
-  );
-
-  const resetPage = () => setCurrentPage(1);
+  const list = useLazyList(filteredRecords);
 
   return (
     <div className="space-y-6">
@@ -186,20 +169,14 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
             placeholder="Search reason, notes, vehicle or plate..."
             aria-label="Search maintenance"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              resetPage();
-            }}
+            onChange={(e) => setSearchQuery(e.target.value)}
             className={`w-full pl-11 ${FIELD}`}
           />
         </div>
 
         <select
           value={vehicleFilter}
-          onChange={(e) => {
-            setVehicleFilter(e.target.value);
-            resetPage();
-          }}
+          onChange={(e) => setVehicleFilter(e.target.value)}
           aria-label="Filter by vehicle"
           className={FIELD}
         >
@@ -213,10 +190,9 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
 
         <select
           value={phaseFilter}
-          onChange={(e) => {
-            setPhaseFilter(e.target.value as "all" | MaintenancePhase);
-            resetPage();
-          }}
+          onChange={(e) =>
+            setPhaseFilter(e.target.value as "all" | MaintenancePhase)
+          }
           aria-label="Filter by status"
           className={FIELD}
         >
@@ -269,7 +245,7 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
                 </thead>
 
                 <tbody className="divide-y divide-[#E5E8EF]">
-                  {paginatedRecords.map((record) => {
+                  {list.visible.map((record) => {
                     const busy = busyId === record.maintenance_id;
                     const isScheduled = record.status === "scheduled";
 
@@ -384,42 +360,13 @@ const VehicleMaintenanceList: FC<VehicleMaintenanceListProps> = ({
               </table>
             </div>
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex flex-col justify-between gap-3 border-t border-[#E5E8EF] px-5 py-4 sm:flex-row sm:items-center">
-                <p className="text-sm text-[#5B6678]">
-                  Showing {(page - 1) * ITEMS_PER_PAGE + 1}–
-                  {Math.min(page * ITEMS_PER_PAGE, filteredRecords.length)} of{" "}
-                  {filteredRecords.length} records
-                </p>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setCurrentPage(Math.max(page - 1, 1))}
-                    disabled={page === 1}
-                    className={PAGE_BUTTON}
-                  >
-                    Previous
-                  </button>
-
-                  <span className="px-2 text-sm text-[#5B6678]">
-                    Page {page} of {totalPages}
-                  </span>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setCurrentPage(Math.min(page + 1, totalPages))
-                    }
-                    disabled={page === totalPages}
-                    className={PAGE_BUTTON}
-                  >
-                    Next
-                  </button>
-                </div>
-              </div>
-            )}
+            <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="records"
+              sentinelRef={list.sentinelRef}
+            />
           </>
         )}
       </section>

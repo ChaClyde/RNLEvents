@@ -7,42 +7,48 @@ interface DashboardSectionProps {
 }
 
 interface StatusStyle {
-  bar: string; // left edge of the row
-  row: string; // row tint
-  pill: string; // status pill
+  bar: string;
+  row: string;
+  pill: string;
+  ink: string;
 }
 
 const getStatusStyle = (status?: string | null): StatusStyle => {
   switch (status) {
     case "approved":
       return {
-        bar: "#15803D",
-        row: "bg-[#F3FAF5]",
-        pill: "bg-[#DCFCE7] text-[#15803D]",
+        bar: "var(--status-approved-ink)",
+        row: "var(--status-approved-bg)",
+        pill: "var(--status-approved-pill)",
+        ink: "var(--status-approved-ink)",
       };
     case "rejected":
       return {
-        bar: "#B91C1C",
-        row: "bg-[#FEF6F6]",
-        pill: "bg-[#FEE2E2] text-[#B91C1C]",
+        bar: "var(--status-rejected-ink)",
+        row: "var(--status-rejected-bg)",
+        pill: "var(--status-rejected-pill)",
+        ink: "var(--status-rejected-ink)",
       };
     case "cancelled":
       return {
-        bar: "#8A97B8",
-        row: "bg-[#F6F7FA]",
-        pill: "bg-[#E5E8EF] text-[#5B6678]",
+        bar: "var(--status-cancelled-ink)",
+        row: "var(--status-cancelled-bg)",
+        pill: "var(--status-cancelled-pill)",
+        ink: "var(--status-cancelled-ink)",
       };
     case "pending":
       return {
-        bar: "#FFB800",
-        row: "bg-[#FFFBEB]",
-        pill: "bg-[#FFF1C2] text-[#7A5600]",
+        bar: "var(--status-pending-ink)",
+        row: "var(--status-pending-bg)",
+        pill: "var(--status-pending-pill)",
+        ink: "var(--status-pending-ink)",
       };
     default:
       return {
-        bar: "#002583",
-        row: "bg-[#F5F8FF]",
-        pill: "bg-[#E3EBFF] text-[#1F4FC0]",
+        bar: "var(--status-default-ink)",
+        row: "var(--status-default-bg)",
+        pill: "var(--status-default-pill)",
+        ink: "var(--status-default-ink)",
       };
   }
 };
@@ -83,7 +89,8 @@ const DashboardSection = ({ section }: DashboardSectionProps) => {
             return (
               <li
                 key={`${item.type}-${item.id}-${item.title}`}
-                className={`relative overflow-hidden rounded-xl py-3 pl-5 pr-4 ${style.row}`}
+                className="relative overflow-hidden rounded-xl py-3 pl-5 pr-4"
+                style={{ backgroundColor: style.row }}
               >
                 <span
                   aria-hidden="true"
@@ -93,16 +100,19 @@ const DashboardSection = ({ section }: DashboardSectionProps) => {
 
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#002583]">
+                    <p className="truncate text-sm font-semibold" style={{ color: style.ink }}>
                       {item.title ?? "Untitled"}
                     </p>
                     {item.detail && (
-                      <p className="mt-0.5 text-sm text-[#5B6678]">
+                      <p className="mt-0.5 text-sm" style={{ color: style.ink }}>
                         {item.detail}
                       </p>
                     )}
                     {when && (
-                      <p className="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-[#5B6678]">
+                      <p
+                        className="mt-1.5 flex items-center gap-1.5 text-xs font-medium"
+                        style={{ color: style.ink }}
+                      >
                         <FiClock size={12} aria-hidden="true" />
                         {when}
                       </p>
@@ -111,7 +121,8 @@ const DashboardSection = ({ section }: DashboardSectionProps) => {
 
                   {item.status && (
                     <span
-                      className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${style.pill}`}
+                      className="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold"
+                      style={{ backgroundColor: style.pill, color: style.ink }}
                     >
                       {sentenceCase(item.status)}
                     </span>

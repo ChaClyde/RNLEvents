@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { FiLogOut, FiMenu, FiUser } from "react-icons/fi";
+import { FiLogOut, FiMenu, FiMoon, FiSun, FiUser } from "react-icons/fi";
 import { FaBell } from "react-icons/fa";
 
 import { useHeader } from "../contexts/HeaderContext";
@@ -11,6 +11,7 @@ import NotificationService, {
   type AppNotification,
 } from "../services/NotificationService";
 import { profilePhotoSrc } from "../services/AxiosInstance";
+import { useTheme } from "../pages/Settings/preferences";
 
 // The logo must live inside the client app so Vite can bundle it:
 // client/src/assets/fs.png
@@ -74,6 +75,7 @@ const AppHeader = () => {
   const { isOpen: isSidebarOpen, toggleSidebar } = useSidebar();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [theme, setTheme] = useTheme();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -192,6 +194,14 @@ const AppHeader = () => {
 
           {/* Right: bell + profile menu */}
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              className="rounded-full p-2 text-white transition hover:bg-white/15 focus:outline-none focus:ring-4 focus:ring-[#FFB800]/50"
+            >
+              {theme === "dark" ? <FiSun size={20} /> : <FiMoon size={20} />}
+            </button>
             <div className="relative" ref={noticesRef}>
               <button
                 type="button"

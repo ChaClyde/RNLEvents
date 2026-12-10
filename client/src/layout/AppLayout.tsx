@@ -1,13 +1,40 @@
-import { Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import AppHeader from "./AppHeader";
 import AppSidebar from "./AppSidebar";
 import MessengerDock from "./MessengerDock";
+import Spinner from "../components/Spinner/Spinner";
 import { SidebarProvider, useSidebar } from "../contexts/SidebarContext";
 import { HeaderProvider } from "../contexts/HeaderContext";
 import { ToastProvider } from "../contexts/ToastContext";
+import {
+  isPageFetching,
+  subscribePageFetch,
+} from "../services/fetchActivity";
 
 const LayoutContent = () => {
   const { isOpen } = useSidebar();
+  const { pathname } = useLocation();
+  const [visible, setVisible] = useState(true);
+
+  useEffect(() => {
+    let settled = false;
+    setVisible(true);
+
+    const hide = () => {
+      if (settled || isPageFetching()) return;
+      settled = true;
+      setVisible(false);
+    };
+
+    const stop = subscribePageFetch(hide);
+    const giveUp = window.setTimeout(hide, 400);
+
+    return () => {
+      stop();
+      window.clearTimeout(giveUp);
+    };
+  }, [pathname]);
 
   return (
     <>
@@ -21,13 +48,18 @@ const LayoutContent = () => {
         overlays the page, so there is no margin.
       */}
       <main
-        className={`min-h-screen bg-transparent px-4 pb-6 pt-26 transition-[margin] duration-300 sm:px-6 ${
+        className={`relative min-h-screen bg-transparent px-4 pb-6 pt-26 transition-[margin] duration-300 sm:px-6 ${
           isOpen ? "sm:ml-64" : "sm:ml-17"
         }`}
       >
         <div className="mx-auto w-full max-w-[1600px]">
           <Outlet />
         </div>
+        {visible ? (
+          <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#eef6fd]/85 dark:bg-[#050d28]/85">
+            <Spinner size="lg" />
+          </div>
+        ) : null}
         <MessengerDock />
       </main>
     </>

@@ -9,6 +9,7 @@ import {
   FiUsers,
 } from "react-icons/fi";
 
+import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import type { RoleColumns } from "../../../interfaces/RoleColumns";
 import RoleService from "../../../services/RoleService";
 
@@ -18,9 +19,6 @@ const RoleTrash = () => {
   const [loading, setLoading] = useState(true);
   const [processingId, setProcessingId] = useState<number | null>(null);
   const [error, setError] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-
-  const itemsPerPage = 10;
 
   const handleLoadTrash = useCallback(async () => {
     try {
@@ -57,12 +55,7 @@ const RoleTrash = () => {
     );
   }, [roles, search]);
 
-  const totalPages = Math.ceil(filteredRoles.length / itemsPerPage);
-
-  const paginatedRoles = filteredRoles.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
-  );
+  const list = useLazyList(filteredRoles);
 
   const handleRestore = async (role: RoleColumns) => {
     const confirmed = window.confirm(
@@ -117,16 +110,6 @@ const RoleTrash = () => {
       setProcessingId(null);
     }
   };
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [search]);
-
-  useEffect(() => {
-    if (totalPages > 0 && currentPage > totalPages) {
-      setCurrentPage(totalPages);
-    }
-  }, [currentPage, totalPages]);
 
   return (
     <div className="space-y-5">
@@ -186,7 +169,7 @@ const RoleTrash = () => {
               Loading deleted roles...
             </p>
           </div>
-        ) : paginatedRoles.length === 0 ? (
+        ) : list.visible.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-4 py-16 text-center">
             <div className="mb-3 rounded-full bg-gray-100 p-5 dark:bg-gray-800">
               <FiTrash2 size={30} className="text-gray-400" />
@@ -218,7 +201,7 @@ const RoleTrash = () => {
                 </thead>
 
                 <tbody className="divide-y divide-gray-100 dark:divide-gray-800">
-                  {paginatedRoles.map((role) => (
+                  {list.visible.map((role) => (
                     <tr
                       key={role.role_id}
                       className="transition hover:bg-gray-50 dark:hover:bg-gray-800/50"
@@ -298,38 +281,14 @@ const RoleTrash = () => {
               </table>
             </div>
 
-            {/* Pagination */}
-            <div className="flex flex-col gap-3 border-t border-gray-100 px-5 py-4 sm:flex-row sm:items-center sm:justify-between dark:border-gray-800">
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Showing {(currentPage - 1) * itemsPerPage + 1} to{" "}
-                {Math.min(currentPage * itemsPerPage, filteredRoles.length)} of{" "}
-                {filteredRoles.length} roles
-              </p>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={currentPage === 1}
-                  onClick={() => setCurrentPage((prev) => prev - 1)}
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                >
-                  Previous
-                </button>
-
-                <span className="px-2 text-sm text-gray-600 dark:text-gray-300">
-                  {currentPage} / {Math.max(totalPages, 1)}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentPage >= totalPages}
-                  onClick={() => setCurrentPage((prev) => prev + 1)}
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-gray-700 dark:text-gray-300 dark:hover:bg-gray-800"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
+            <LazyListFooter
+              shown={list.shown}
+              total={list.total}
+              hasMore={list.hasMore}
+              noun="roles"
+              sentinelRef={list.sentinelRef}
+              className="border-t border-gray-100 px-5 py-4 dark:border-gray-800"
+            />
           </>
         )}
       </div>
