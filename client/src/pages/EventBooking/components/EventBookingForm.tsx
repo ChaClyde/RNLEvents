@@ -50,6 +50,7 @@ import {
   buildOccurrences,
   buildSchedulePayload,
   bookingWindowError,
+  gymScheduleError,
   maintenanceBookingError,
   validateSchedule,
   type ScheduleState,
@@ -391,6 +392,8 @@ const EventBookingForm = ({
   );
   const [scheduleNote, setScheduleNote] = useState("");
   const [calendarOpen, setCalendarOpen] = useState(false);
+  const [gymPolicyOpen, setGymPolicyOpen] = useState(false);
+  const gymPrompted = useRef(false);
   const [attachmentFile, setAttachmentFile] = useState<File | null>(null);
   const [attachmentPreviewUrl, setAttachmentPreviewUrl] = useState("");
   const [removeExistingAttachment, setRemoveExistingAttachment] =
@@ -427,6 +430,19 @@ const EventBookingForm = ({
   );
   const gymBooking = isFcuGym(selectedVenue?.venue);
 
+  useEffect(() => {
+    if (!gymBooking) {
+      gymPrompted.current = false;
+      setGymPolicyOpen(false);
+      return;
+    }
+
+    if (!gymPrompted.current) {
+      gymPrompted.current = true;
+      setGymPolicyOpen(true);
+    }
+  }, [gymBooking]);
+
   // --------------------------------------
   // SCHEDULE (derived)
   // --------------------------------------
@@ -441,8 +457,10 @@ const EventBookingForm = ({
   const scheduleErrors = useMemo(() => {
     const next = validateSchedule(schedule, occurrences, today, historyBypass, bookingLimits);
     const windowError = bookingWindowError(occurrences, gymBooking);
+    const gymError = gymBooking && !universityWide ? gymScheduleError(occurrences) : "";
 
-    if (windowError) next.time_start = windowError;
+    if (gymError) next.time_start = gymError;
+    else if (windowError) next.time_start = windowError;
 
     const closed = maintenanceBookingError(
       selectedVenue?.maintenance,
@@ -452,7 +470,7 @@ const EventBookingForm = ({
     if (closed) next.venue_id = closed;
 
     return next;
-  }, [schedule, occurrences, today, historyBypass, bookingLimits, gymBooking, selectedVenue]);
+  }, [schedule, occurrences, today, historyBypass, bookingLimits, gymBooking, universityWide, selectedVenue]);
 
   const scheduleReady = Object.keys(scheduleErrors).length === 0;
 
@@ -782,12 +800,6 @@ const EventBookingForm = ({
       } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requester.email)) {
         newErrors.email = "The email address on this account is not valid.";
       }
-
-      if (!requester.tel_number) {
-        newErrors.tel_number = picksRequester
-          ? "The selected user has no contact number. Add one on their account before booking."
-          : "Add a contact number in My Profile. It is placed on this booking automatically.";
-      }
     }
 
     if (gymBooking && !responsibilitiesAcknowledged) {
@@ -997,11 +1009,17 @@ const EventBookingForm = ({
               {selectedVenue && <VenueDetailsCard venue={selectedVenue} />}
               {gymBooking && (
                 <div className={`mt-3 space-y-3 ${NOTICE_BOX}`}>
-                  <p className="font-semibold">FCU Gym schedule</p>
-                  <p>Monday, Tuesday, Thursday, and Friday: 6:00 AM–8:00 AM and 4:00 PM–6:00 PM.</p>
-                  <p>Wednesday and Saturday: 6:00 AM–6:00 PM.</p>
-                  <p>Sunday is not part of the permitted Gym schedule.</p>
-                  <p>Use is first come, first served. A whole-semester or whole-summer reservation is strongly discouraged.</p>
+                  <p className="font-semibold">FCU Gym policy</p>
+                  <p>
+                    This venue can be booked only during the posted Gym hours. Other times, including Sunday, are blocked.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setGymPolicyOpen(true)}
+                    className="font-semibold text-[#1B3A80] underline"
+                  >
+                    Read the FCU Gym policy
+                  </button>
                   <label className="block">
                     Reservation length
                     <select
@@ -1180,7 +1198,7 @@ const EventBookingForm = ({
                 ]}
                 timeHint={
                   gymBooking
-                    ? undefined
+                    ? "FCU Gym: Mon, Tue, Thu, Fri 6:00–8:00 AM and 4:00–6:00 PM. Wed and Sat 6:00 AM–6:00 PM. Sunday is closed."
                     : "Bookings are allowed only from 7:00 AM to 10:00 PM."
                 }
                 today={today}
@@ -1316,7 +1334,7 @@ const EventBookingForm = ({
                     })}
                 </select>
                 <p className="mt-1.5 text-xs text-[#8A97B8]">
-                  The selected account supplies the name, email, contact number, and office on this request.
+                  The selected account supplies the name, email, and office. A contact number is included when the account has one.
                 </p>
                 {selectedRequesterId && formData.requested_by ? (
                   <dl className="mt-4 grid grid-cols-1 gap-2 rounded-2xl bg-[#F5F8FF] p-4 text-sm sm:grid-cols-2">
@@ -1346,7 +1364,6 @@ const EventBookingForm = ({
                   message={
                     errors.requested_by ||
                     errors.email ||
-                    errors.tel_number ||
                     errors.office_id
                   }
                 />
@@ -1535,6 +1552,64 @@ const EventBookingForm = ({
           </div>
         </form>
       </div>
+
+      {gymPolicyOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#040A22]/60 p-4"
+          role="presentation"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="gym-policy-title"
+            className="max-h-[88vh] w-full max-w-lg overflow-auto rounded-2xl bg-white p-6 text-[#112138] shadow-xl"
+          >
+            <p className="text-xs font-extrabold uppercase tracking-wide text-[#FFB800]">FilSched</p>
+            <h2 id="gym-policy-title" className="mt-1 text-xl font-bold">
+              FCU Gym booking policy
+            </h2>
+            <p className="mt-2 text-sm text-[#5B6678]">
+              This policy applies only to event bookings for the FCU Gym. The Gym may be used only during the hours below, except for a University-wide activity.
+            </p>
+            <div className="mt-4 space-y-3 text-sm">
+              <div>
+                <p className="font-semibold">1. Permitted hours</p>
+                <p className="mt-1">Monday, Tuesday, Thursday, and Friday: 6:00 AM–8:00 AM and 4:00 PM–6:00 PM.</p>
+                <p>Wednesday and Saturday: 6:00 AM–6:00 PM.</p>
+                <p>Sunday is not part of the permitted Gym schedule. A booking outside these hours cannot be submitted.</p>
+              </div>
+              <p>
+                2. Booking is first come, first served. A whole-semester or whole-summer reservation is strongly discouraged.
+              </p>
+              <p>
+                3. The organization or department using the Gym is responsible for cleanliness and for protecting the facilities and equipment, including chairs and fans.
+              </p>
+              <p>
+                4. Damage caused by negligence is charged by the University to the organization, department, or group holding the activity.
+              </p>
+            </div>
+            <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className={BTN_SECONDARY}
+                onClick={() => setGymPolicyOpen(false)}
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                className={BTN_PRIMARY}
+                onClick={() => {
+                  setResponsibilitiesAcknowledged(true);
+                  setGymPolicyOpen(false);
+                }}
+              >
+                I understand and agree
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* VENUE CALENDAR POP-UP */}
       {calendarOpen && selectedVenue && (

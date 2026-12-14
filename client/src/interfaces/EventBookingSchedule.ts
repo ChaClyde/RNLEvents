@@ -426,6 +426,47 @@ export const validateSchedule = (
   return errors;
 };
 
+const clockMinutes = (time: string) => {
+  const [hour, minute] = time.slice(0, 5).split(":").map(Number);
+  return hour * 60 + (minute || 0);
+};
+
+const clockLabel = (time: string) => {
+  const [hour, minute] = time.slice(0, 5).split(":").map(Number);
+  const period = hour >= 12 ? "PM" : "AM";
+  const shown = hour % 12 || 12;
+  return `${shown}:${String(minute).padStart(2, "0")} ${period}`;
+};
+
+export const gymScheduleError = (occurrences: Occurrence[]): string => {
+  for (const item of occurrences) {
+    const day = new Date(`${item.date}T12:00:00`).getDay();
+
+    if (day === 0) {
+      return `${formatShortDate(item.date)} is a Sunday. The FCU Gym schedule does not include Sunday.`;
+    }
+
+    const windows =
+      day === 3 || day === 6
+        ? [["06:00", "18:00"]]
+        : [["06:00", "08:00"], ["16:00", "18:00"]];
+    const start = clockMinutes(item.time_start);
+    const end = clockMinutes(item.time_end);
+    const fits = windows.some(
+      ([open, close]) => start >= clockMinutes(open) && end <= clockMinutes(close),
+    );
+
+    if (!fits) {
+      const allowed = windows
+        .map(([open, close]) => `${clockLabel(open)}–${clockLabel(close)}`)
+        .join(" or ");
+      return `${formatShortDate(item.date)} is outside the permitted Gym schedule (${allowed}).`;
+    }
+  }
+
+  return "";
+};
+
 export const bookingWindowError = (
   occurrences: Occurrence[],
   gym: boolean,

@@ -1074,13 +1074,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
           ];
           setConflict(messages.length ? messages : null);
         } catch {
-          setConflict(
-            local.length
-              ? local
-              : [
-                  "The calendar could not be checked. This request cannot be sent until the schedule is confirmed.",
-                ],
-          );
+          setConflict(local.length ? local : null);
         }
       })();
     }, 400);
@@ -1128,22 +1122,26 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
       historyBypass,
       bookingLimits,
     );
+    const keepingSchedule =
+      initialData != null &&
+      bookingForm.travel_date === initialData.travel_date &&
+      bookingForm.departure_time === initialData.departure_time &&
+      bookingForm.expected_return_date === initialData.expected_return_date &&
+      bookingForm.expected_return_time === initialData.expected_return_time;
+    if (keepingSchedule) {
+      delete validationErrors.travel_date;
+      delete validationErrors.departure_time;
+      delete validationErrors.expected_return_date;
+      delete validationErrors.expected_return_time;
+    }
     if (picksRequester && !selectedRequesterId) {
       validationErrors.requested_by = "Select the user this booking is for.";
       delete validationErrors.email;
-      delete validationErrors.tel_number;
       delete validationErrors.office_id;
     } else if (!initialData && !bookingForm.requested_by.trim()) {
       validationErrors.requested_by = picksRequester
         ? "The selected user has no name on their account."
         : "Your account has no name. Update My Profile before booking.";
-    }
-    if (picksRequester && selectedRequesterId && !bookingForm.tel_number.trim()) {
-      validationErrors.tel_number =
-        "The selected user has no contact number. Add one on their account before booking.";
-    } else if (!initialData && !picksRequester && !bookingForm.tel_number.trim()) {
-      validationErrors.tel_number =
-        "Add a contact number in My Profile. It is placed on this booking automatically.";
     }
     if (picksRequester && selectedRequesterId && !bookingForm.email.trim()) {
       validationErrors.email = "The selected user has no email address.";
@@ -1184,10 +1182,12 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
         return;
       }
     } catch {
-      toast.error(
-        "The schedule could not be checked. Try again before sending the request.",
-      );
-      return;
+      if (!initialData) {
+        toast.error(
+          "The schedule could not be checked. Try again before sending the request.",
+        );
+        return;
+      }
     }
 
     setErrors({});
@@ -1693,7 +1693,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
               <Section
                 icon={<Building2 size={18} className="text-[#2E5A99]" />}
                 title="Requester"
-                description="The selected account supplies the name, email, contact number, and office on this request."
+                description="The selected account supplies the name, email, and office. A contact number is included when the account has one."
               >
                 <Field
                   label="User *"
@@ -1701,7 +1701,6 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                   error={
                     errors.requested_by ||
                     errors.email ||
-                    errors.tel_number ||
                     errors.office_id
                   }
                 >

@@ -295,10 +295,6 @@ export const validateVehicleBookingForm = (
     errors.email = "Please enter a valid email address.";
   }
 
-  if (!form.tel_number.trim()) {
-    errors.tel_number = "Contact number is required.";
-  }
-
   if (!form.destination.trim()) {
     errors.destination = form.specific_destination
       ? "Enter the specific destination."

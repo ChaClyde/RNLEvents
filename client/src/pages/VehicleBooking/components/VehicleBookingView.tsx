@@ -929,7 +929,7 @@ const VehicleBookingView: React.FC<VehicleBookingViewProps> = ({
                 <p className={labelClass}>Contact Number</p>
                 <p className={`${valueClass} flex items-center gap-2`}>
                   <Phone size={14} className="shrink-0 text-[#0095D9]" />
-                  {booking.tel_number}
+                  {booking.tel_number || "—"}
                 </p>
               </div>
             </div>
