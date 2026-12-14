@@ -5,7 +5,7 @@ const titles: Record<string, string> = {
   "/audit-logs": "Audit Logs",
   "/announcements": "Announcements",
   "/settings": "System Settings",
-  "/vehicle-bookings": "Vehicle Booking List",
+  "/vehicle-bookings": "Trip Booking List",
   "/approvals/venues": "Venue Approvals",
   "/approvals/vehicles": "Vehicle Approvals",
 };

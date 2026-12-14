@@ -214,42 +214,164 @@ const RoleList: React.FC<RoleListProps> = ({
   // EXPORT PDF
   // ==========================================
 
-  const handleExportPDF = () => {
-    const doc = new jsPDF();
+  const handleExportPDF = async () => {
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 12;
+    const navy: [number, number, number] = [18, 58, 140];
+    const gold: [number, number, number] = [255, 184, 0];
+    const ink: [number, number, number] = [30, 41, 59];
+    const muted: [number, number, number] = [100, 116, 139];
 
-    doc.setFontSize(16);
-    doc.text("Role Management Report", 14, 18);
+    const loadImage = async (src: string) => {
+      const response = await fetch(src);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    };
 
-    doc.setFontSize(10);
-    doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 26);
-    doc.text(`Total Roles: ${totalRoles}`, 14, 33);
-    doc.text(`Active Roles: ${activeRoles}`, 14, 40);
-    doc.text(`Inactive Roles: ${inactiveRoles}`, 14, 47);
-    doc.text(`System Roles: ${systemRoles}`, 14, 54);
-    doc.text(`Custom Roles: ${customRoles}`, 14, 61);
+    const [seal, mark] = await Promise.all([
+      loadImage("/fcu-seal.png"),
+      loadImage("/filsched-logo.png"),
+    ]);
+
+    if (seal) doc.addImage(seal, "PNG", margin, 10, 18, 18);
+    if (mark) doc.addImage(mark, "PNG", margin + 22, 12, 18, 14);
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(18);
+    const wordX = margin + 44;
+    doc.setTextColor(...navy);
+    doc.text("FILS", wordX, 21);
+    doc.setTextColor(...gold);
+    doc.text("CHED", wordX + doc.getTextWidth("FILS"), 21);
+
+    doc.setTextColor(...navy);
+    doc.setFontSize(20);
+    doc.text("Role Management Report", margin, 40);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    const generated = new Date().toLocaleString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    });
+    doc.text(`Generated: ${generated}`, margin, 46);
+
+    const cards: [string, number][] = [
+      ["Total Roles", totalRoles],
+      ["Active Roles", activeRoles],
+      ["Inactive Roles", inactiveRoles],
+      ["System Roles", systemRoles],
+      ["Custom Roles", customRoles],
+    ];
+    const gap = 3;
+    const boxWidth = (pageWidth - margin * 2 - gap * (cards.length - 1)) / cards.length;
+    const boxTop = 52;
+    const boxHeight = 20;
+
+    cards.forEach(([label, value], index) => {
+      const x = margin + index * (boxWidth + gap);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(x, boxTop, boxWidth, boxHeight, 2, 2);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7.5);
+      doc.setTextColor(...muted);
+      const labelWidth = doc.getTextWidth(label);
+      doc.text(label, x + (boxWidth - labelWidth) / 2, boxTop + 7);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.setTextColor(...navy);
+      const valueText = String(value);
+      const valueWidth = doc.getTextWidth(valueText);
+      doc.text(valueText, x + (boxWidth - valueWidth) / 2, boxTop + 15);
+    });
 
     autoTable(doc, {
-      startY: 69,
-      head: [["No.", "Role Name", "Slug", "Description", "Type", "Status", "Users"]],
-      body: filteredRoles.map((role, index) => [
-        String(index + 1),
+      startY: boxTop + boxHeight + 6,
+      margin: { left: margin, right: margin },
+      head: [["Role Name", "Slug", "Description", "Type", "Status", "Users"]],
+      body: filteredRoles.map((role) => [
         role.name,
         role.slug,
         role.description || "No description",
         role.is_system_role ? "System" : "Custom",
-        role.status.toUpperCase(),
+        role.status === "active" ? "Active" : "Inactive",
         String(role.users_count ?? 0),
       ]),
       styles: {
         fontSize: 8,
-        cellPadding: 3,
+        cellPadding: 2.4,
+        textColor: ink,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15,
+        valign: "middle",
       },
       headStyles: {
-        fontStyle: "bold",
-        fillColor: [46, 90, 153], // header blue #2E5A99
+        fillColor: navy,
         textColor: [255, 255, 255],
+        fontStyle: "bold",
+        fontSize: 8.5,
+      },
+      columnStyles: {
+        0: { cellWidth: 32 },
+        1: { cellWidth: 32, halign: "center", fontStyle: "bold" },
+        3: { cellWidth: 18, halign: "center" },
+        4: { cellWidth: 24, halign: "left", cellPadding: { left: 6, right: 2, top: 2.4, bottom: 2.4 } },
+        5: { cellWidth: 16, halign: "center" },
+      },
+      didParseCell: (data) => {
+        if (data.section !== "body") return;
+        if (data.column.index === 1) {
+          data.cell.styles.fillColor = [232, 241, 255];
+          data.cell.styles.textColor = navy;
+        }
+        if (data.column.index === 4) {
+          const active = data.cell.raw === "Active";
+          data.cell.styles.textColor = active ? [22, 163, 74] : [100, 116, 139];
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+      didDrawCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 4) return;
+        const active = data.cell.raw === "Active";
+        doc.setFillColor(active ? 34 : 148, active ? 197 : 163, active ? 94 : 184);
+        doc.circle(data.cell.x + 3.2, data.cell.y + data.cell.height / 2, 1.15, "F");
       },
     });
+
+    const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 80;
+    let notesY = finalY + 12;
+    if (notesY > 275) {
+      doc.addPage();
+      notesY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(...navy);
+    doc.text("NOTES:", margin, notesY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...ink);
+    doc.text("Add notes here.", margin, notesY + 6);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.4);
+    doc.line(margin, notesY + 12, margin + 70, notesY + 12);
 
     doc.save("role-management-report.pdf");
   };
@@ -264,7 +386,7 @@ const RoleList: React.FC<RoleListProps> = ({
       <header
         className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
         style={{
-          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+          backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
         }}
       >
         <div>
@@ -415,7 +537,7 @@ const RoleList: React.FC<RoleListProps> = ({
         <div className="flex items-center gap-2 lg:ml-auto">
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => void handleExportPDF()}
             disabled={filteredRoles.length === 0}
             className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -627,8 +749,8 @@ interface StatCardProps {
 const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -639,7 +761,7 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

@@ -33,7 +33,7 @@ interface ViewEventFormModalProps {
 }
 
 // Palette shared with the User and Venue modals
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD_BASE =
   "rounded-2xl border border-[#C9D6EE] bg-white shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -116,9 +116,9 @@ const formatStage = (stage?: string | null): string => {
     case "event_admin":
       return "Event Admin";
     case "event_approval":
-      return "Admin Approvals";
+      return "Budget Approvals";
     case "vp_finance":
-      return "VP Finance";
+      return "Financial Approval";
     case "super_admin":
       return "Super Admin";
     default:

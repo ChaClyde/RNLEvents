@@ -183,7 +183,7 @@ const VehicleBookingList: React.FC<VehicleBookingListProps> = ({
     doc.setFontSize(16);
     doc.setFont("helvetica", "bold");
     doc.setTextColor(17, 33, 56);
-    doc.text("Vehicle Booking Report", 148.5, 15, {
+    doc.text("Trip Booking List", 148.5, 15, {
       align: "center",
     });
 
@@ -626,8 +626,8 @@ interface StatCardProps {
 const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -638,7 +638,7 @@ const StatCard: React.FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

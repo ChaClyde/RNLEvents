@@ -176,7 +176,7 @@ const STAGE_OPTIONS = [
   { value: "", label: "All stages" },
   { value: "office_head", label: "Unit Head" },
   { value: "vehicle_admin", label: "Vehicle Admin" },
-  { value: "vehicle_approval", label: "Admin Approvals" },
+  { value: "vehicle_approval", label: "Budget Approvals" },
   { value: "oic_budget", label: "OIC, Accounting/Budgeting" },
   { value: "super_admin", label: "Super Admin" },
 ];

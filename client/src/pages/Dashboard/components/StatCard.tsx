@@ -55,8 +55,8 @@ const StatCard = ({ label, value, cardKey }: StatCardProps) => {
 
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] py-4 pl-5 pr-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border)]"
-      style={{ borderLeftColor: edge, backgroundColor: "var(--surface)" }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] py-4 pl-5 pr-5 shadow-[0_6px_10px_rgba(0,0,0,0.22)] ring-1 ring-[var(--border)]"
+      style={{ borderLeftColor: edge, backgroundColor: "var(--surface)", "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p
@@ -73,10 +73,7 @@ const StatCard = ({ label, value, cardKey }: StatCardProps) => {
         </p>
       </div>
 
-      <span
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
-        style={{ backgroundColor: "var(--info-bg)", color: "var(--primary)" }}
-      >
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--info-bg)] text-[var(--primary)]">
         <Icon size={18} aria-hidden="true" />
       </span>
     </article>

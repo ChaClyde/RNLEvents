@@ -7,8 +7,8 @@ import type {
 export const EVENT_STAGES: { key: ApprovalStageKey; label: string }[] = [
   { key: "office_head", label: "Office Head / Dean / Advisers" },
   { key: "event_admin", label: "Event Admin" },
-  { key: "event_approval", label: "Admin Approvals" },
-  { key: "vp_finance", label: "VP Finance" },
+  { key: "event_approval", label: "Budget Approvals" },
+  { key: "vp_finance", label: "Financial Approval" },
   { key: "super_admin", label: "Super Admin" },
 ];
 

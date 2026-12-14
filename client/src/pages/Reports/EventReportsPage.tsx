@@ -1366,7 +1366,7 @@ const EventReportsPage = () => {
                 <option value="">All stages</option>
                 <option value="office_head">Office Head / Dean</option>
                 <option value="event_admin">Event Admin</option>
-                <option value="event_approval">Admin Approvals</option>
+                <option value="event_approval">Budget Approvals</option>
                 <option value="vp_finance">VP-Finance</option>
                 <option value="super_admin">Super Admin</option>
               </select>

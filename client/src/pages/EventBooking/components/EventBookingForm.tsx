@@ -7,8 +7,10 @@ import {
   type ReactNode,
 } from "react";
 import { toast } from "sonner";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import {
   AlertCircle,
+  Building2,
   CalendarDays,
   CheckCircle2,
   Clock,
@@ -20,7 +22,6 @@ import {
   Save,
   Trash2,
   Upload,
-  User as UserIcon,
   Users,
   X,
 } from "lucide-react";
@@ -35,6 +36,8 @@ import type {
 } from "../../../interfaces/EventBookingColumns";
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
 import type { OfficeColumns } from "../../../interfaces/OfficeColumns";
+import type { UserColumns } from "../../../interfaces/UserColumns";
+import UserService from "../../../services/UserService";
 import {
   describeFeeLine,
   formatPeso,
@@ -58,6 +61,7 @@ import { Link } from "react-router-dom";
 import { Permission, RoleSlug } from "../../../permissions";
 import { usePermissions } from "../../../hooks/usePermissions";
 import { useAuth } from "../../../contexts/AuthContext";
+import { useBookingLimits } from "../../../hooks/useBookingLimits";
 import VenueSelect, {
   VenueDetailsCard,
 } from "../../Venue/components/VenueSelect";
@@ -177,7 +181,7 @@ const isScheduleErrorKey = (key: string) =>
 // ============================================================
 
 const GRADIENT =
-  "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+  "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -244,21 +248,12 @@ const revealMistakes = (validationErrors: Record<string, string>) => {
     ([key, message]) => message && !FIELD_ORDER.includes(key),
   );
   const entries = [...ranked, ...extras];
-  const first = entries[0];
-  if (!first) return;
+  if (entries.length === 0) return;
 
-  toast.error(
-    entries.length === 1
-      ? first[1]
-      : `The form still needs ${entries.length} items. Start with: ${first[1]}`,
-  );
-
-  const target = SCROLL_TARGET[first[0]] ?? first[0];
-  window.setTimeout(() => {
-    document
-      .querySelector(`[data-field="${target}"]`)
-      ?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, 50);
+  const firstField = entries[0][0];
+  guideFormMistakes(Object.fromEntries(entries), {
+    scrollTo: SCROLL_TARGET[firstField] ?? firstField,
+  });
 };
 
 // Inline validation message
@@ -296,7 +291,7 @@ const EventBookingForm = ({
   submitLabel,
   submittingLabel,
   venues,
-  offices,
+  offices: _offices,
   emergency = false,
   booking = null,
   onClose,
@@ -309,7 +304,11 @@ const EventBookingForm = ({
   const { can } = usePermissions();
   const chooseOffice =
     emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const picksRequester = !booking && user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const [requesterDirectory, setRequesterDirectory] = useState<UserColumns[]>([]);
+  const [selectedRequesterId, setSelectedRequesterId] = useState("");
   const historyBypass = user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const bookingLimits = useBookingLimits();
   const canDesignateUniversityWide = can(
     Permission.EVENT_BOOKINGS_DESIGNATE_UNIVERSITY_WIDE,
   );
@@ -326,7 +325,27 @@ const EventBookingForm = ({
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    if (booking || !user?.office_id) return;
+    if (!picksRequester) return;
+    let cancelled = false;
+
+    UserService.loadUsers({ account_status: "Active" })
+      .then((response) => {
+        const rows = response.data?.users ?? response.data?.data ?? [];
+        if (!cancelled) {
+          setRequesterDirectory(Array.isArray(rows) ? rows : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRequesterDirectory([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [picksRequester]);
+
+  useEffect(() => {
+    if (booking || !user?.office_id || picksRequester) return;
 
     setFormData((previous) => ({
       ...previous,
@@ -399,25 +418,6 @@ const EventBookingForm = ({
     [venueOptions, booking?.venue_id],
   );
 
-  const recognizedOffice = useMemo(() => {
-    const officeId = booking?.office_id ?? user?.office_id;
-    const fromList = offices.find((office) => office.office_id === officeId);
-
-    if (fromList) {
-      return fromList.office_code
-        ? `${fromList.office_name} (${fromList.office_code})`
-        : fromList.office_name;
-    }
-
-    if (user?.office && user.office.office_id === officeId) {
-      return user.office.office_code
-        ? `${user.office.office_name} (${user.office.office_code})`
-        : user.office.office_name;
-    }
-
-    return "No office is assigned to your account";
-  }, [booking?.office_id, offices, user]);
-
   const selectedVenue = useMemo(
     () =>
       venueOptions.find(
@@ -439,7 +439,7 @@ const EventBookingForm = ({
   );
 
   const scheduleErrors = useMemo(() => {
-    const next = validateSchedule(schedule, occurrences, today, historyBypass);
+    const next = validateSchedule(schedule, occurrences, today, historyBypass, bookingLimits);
     const windowError = bookingWindowError(occurrences, gymBooking);
 
     if (windowError) next.time_start = windowError;
@@ -452,7 +452,7 @@ const EventBookingForm = ({
     if (closed) next.venue_id = closed;
 
     return next;
-  }, [schedule, occurrences, today, historyBypass, gymBooking, selectedVenue]);
+  }, [schedule, occurrences, today, historyBypass, bookingLimits, gymBooking, selectedVenue]);
 
   const scheduleReady = Object.keys(scheduleErrors).length === 0;
 
@@ -670,6 +670,51 @@ const EventBookingForm = ({
   // VALIDATION
   // --------------------------------------
 
+  const applyRequester = (person: UserColumns) => {
+    const requestedBy =
+      person.full_name?.trim() ||
+      [person.first_name, person.middle_name, person.last_name, person.suffix_name]
+        .filter((part) => part && part.trim())
+        .join(" ");
+
+    setSelectedRequesterId(String(person.user_id));
+    setFormData((previous) => ({
+      ...previous,
+      requested_by: requestedBy,
+      email: person.email ?? "",
+      tel_number: person.contact_number ?? "",
+      office_id: person.office_id ? String(person.office_id) : "",
+    }));
+  };
+
+  const requesterFromAccount = () => {
+    if (booking || picksRequester) {
+      return {
+        requested_by: formData.requested_by.trim(),
+        email: formData.email.trim(),
+        tel_number: formData.tel_number.trim(),
+        office_id: booking && !picksRequester
+          ? chooseOffice
+            ? formData.office_id
+            : String(booking.office_id)
+          : formData.office_id,
+      };
+    }
+
+    const requestedBy =
+      user?.full_name?.trim() ||
+      [user?.first_name, user?.middle_name, user?.last_name, user?.suffix_name]
+        .filter((part) => part && part.trim())
+        .join(" ");
+
+    return {
+      requested_by: requestedBy,
+      email: user?.email?.trim() ?? "",
+      tel_number: (user?.contact_number ?? "").trim(),
+      office_id: chooseOffice ? formData.office_id : String(user?.office_id ?? ""),
+    };
+  };
+
   const collectMistakes = (): Record<string, string> => {
     const newErrors: Record<string, string> = { ...scheduleErrors };
 
@@ -713,24 +758,36 @@ const EventBookingForm = ({
       newErrors.resources = "Please fix the highlighted resources.";
     }
 
-    if (!formData.requested_by.trim()) {
-      newErrors.requested_by = "Requestor name is required.";
-    }
+    const requester = requesterFromAccount();
 
-    if (!formData.office_id) {
-      newErrors.office_id = chooseOffice
-        ? "Select a requesting office."
-        : "Your account has no office assigned.";
-    }
+    if (picksRequester && !selectedRequesterId) {
+      newErrors.requested_by = "Select the user this booking is for.";
+    } else {
+      if (!requester.requested_by) {
+        newErrors.requested_by = picksRequester
+          ? "The selected user has no name on their account."
+          : "Your account has no name. Update My Profile before booking.";
+      }
 
-    if (!formData.email.trim()) {
-      newErrors.email = "Email address is required.";
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      newErrors.email = "Please enter a valid email address.";
-    }
+      if (!requester.office_id) {
+        newErrors.office_id = picksRequester
+          ? "The selected user has no office on their account."
+          : "Your account has no office assigned.";
+      }
 
-    if (!formData.tel_number.trim()) {
-      newErrors.tel_number = "Contact number is required.";
+      if (!requester.email) {
+        newErrors.email = picksRequester
+          ? "The selected user has no email address."
+          : "Your account has no email address.";
+      } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requester.email)) {
+        newErrors.email = "The email address on this account is not valid.";
+      }
+
+      if (!requester.tel_number) {
+        newErrors.tel_number = picksRequester
+          ? "The selected user has no contact number. Add one on their account before booking."
+          : "Add a contact number in My Profile. It is placed on this booking automatically.";
+      }
     }
 
     if (gymBooking && !responsibilitiesAcknowledged) {
@@ -738,14 +795,7 @@ const EventBookingForm = ({
         "Acknowledge the Gym responsibilities before submitting.";
     }
 
-    const letterMissing =
-      !booking &&
-      !attachmentFile &&
-      (!existingAttachment || removeExistingAttachment);
-    if (letterMissing) {
-      newErrors.letter =
-        "Attach the letter of request. Use a PDF, JPG, or PNG no larger than 5 MB.";
-    } else if (attachmentError) {
+    if (attachmentError) {
       newErrors.letter = attachmentError;
     }
 
@@ -788,6 +838,7 @@ const EventBookingForm = ({
       return;
     }
 
+    const requester = requesterFromAccount();
     const payload: EventBookingFormData = {
       ...schedulePayload,
 
@@ -807,11 +858,11 @@ const EventBookingForm = ({
         notes: null,
       })),
 
-      requested_by: formData.requested_by.trim(),
-      office_id: Number(formData.office_id),
+      requested_by: requester.requested_by,
+      office_id: Number(requester.office_id),
 
-      email: formData.email.trim(),
-      tel_number: formData.tel_number.trim(),
+      email: requester.email,
+      tel_number: requester.tel_number,
       university_wide_activity: gymBooking && universityWide,
       reservation_span: gymBooking ? reservationSpan : "standard",
       gym_responsibilities_acknowledged:
@@ -915,11 +966,7 @@ const EventBookingForm = ({
             )}
 
             {/* VALIDATION SUMMARY */}
-            {hasErrors && !serverError && (
-              <div role="alert" className={ALERT_BOX}>
-                Please fix the highlighted fields below and try again.
-              </div>
-            )}
+            {hasErrors && !serverError && <FormMistakeSummary errors={errors} />}
 
             {/* VENUE */}
             <section className={CARD} data-field="venue_id">
@@ -1138,6 +1185,7 @@ const EventBookingForm = ({
                 }
                 today={today}
                 historyBypass={historyBypass}
+                limits={bookingLimits}
                 disabled={isSubmitting}
               />
 
@@ -1230,113 +1278,80 @@ const EventBookingForm = ({
               <ErrorMessage message={errors.resources} />
             </section>
 
-            {/* REQUESTOR */}
-            <section className={CARD}>
-              <SectionTitle
-                icon={<UserIcon size={18} className="text-[#2E5A99]" />}
-                title="Requestor Information"
-              />
-
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div data-field="requested_by">
-                  <label className={LABEL}>
-                    Requested By <span className="text-[#B91C1C]">*</span>
-                  </label>
-
-                  <input
-                    type="text"
-                    value={formData.requested_by}
-                    onChange={(e) =>
-                      handleChange("requested_by", e.target.value)
-                    }
-                    placeholder="Full name"
-                    maxLength={150}
-                    className={INPUT}
-                    disabled={isSubmitting}
-                  />
-
-                  <ErrorMessage message={errors.requested_by} />
-                </div>
-
-                <div data-field="office_id">
-                  <label className={LABEL}>
-                    Requesting Office
-                    {chooseOffice && <span className="text-[#B91C1C]"> *</span>}
-                  </label>
-
-                  {chooseOffice ? (
-                    <select
-                      value={formData.office_id}
-                      onChange={(e) => handleChange("office_id", e.target.value)}
-                      className={INPUT}
-                      disabled={isSubmitting}
-                    >
-                      <option value="">Select an office</option>
-                      {offices
-                        .filter((office) => !office.is_deleted)
-                        .map((office) => (
-                          <option key={office.office_id} value={office.office_id}>
-                            {office.office_code
-                              ? `${office.office_name} (${office.office_code})`
-                              : office.office_name}
-                          </option>
-                        ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="text"
-                      value={recognizedOffice}
-                      readOnly
-                      className={`${INPUT} bg-[#F5F8FF]`}
-                    />
-                  )}
-
-                  <p className="mt-1.5 text-xs text-[#8A97B8]">
-                    {chooseOffice
-                      ? "Choose the office this emergency request is for."
-                      : "Taken from the office on your account."}
-                  </p>
-
-                  <ErrorMessage message={errors.office_id} />
-                </div>
-
-                <div data-field="email">
-                  <label className={LABEL}>
-                    Email Address <span className="text-[#B91C1C]">*</span>
-                  </label>
-
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => handleChange("email", e.target.value)}
-                    placeholder="example@filamer.edu.ph"
-                    maxLength={150}
-                    className={INPUT}
-                    disabled={isSubmitting}
-                  />
-
-                  <ErrorMessage message={errors.email} />
-                </div>
-
-                <div data-field="tel_number">
-                  <label className={LABEL}>
-                    Contact Number <span className="text-[#B91C1C]">*</span>
-                  </label>
-
-                  <input
-                    type="tel"
-                    value={formData.tel_number}
-                    onChange={(e) => handleChange("tel_number", e.target.value)}
-                    placeholder="09XXXXXXXXX"
-                    maxLength={30}
-                    className={INPUT}
-                    disabled={isSubmitting}
-                  />
-
-                  <ErrorMessage message={errors.tel_number} />
-                </div>
-              </div>
-            </section>
+            {picksRequester && (
+              <section className={CARD} data-field="requested_by">
+                <SectionTitle
+                  icon={<Building2 size={18} className="text-[#2E5A99]" />}
+                  title="Requester"
+                />
+                <label className={LABEL} htmlFor="event-requester-user">
+                  User <span className="text-[#B91C1C]">*</span>
+                </label>
+                <select
+                  id="event-requester-user"
+                  value={selectedRequesterId}
+                  onChange={(event) => {
+                    const person = requesterDirectory.find(
+                      (item) => String(item.user_id) === event.target.value,
+                    );
+                    if (person) applyRequester(person);
+                    else setSelectedRequesterId("");
+                  }}
+                  className={INPUT}
+                  disabled={isSubmitting}
+                >
+                  <option value="">Select a user</option>
+                  {requesterDirectory
+                    .filter((person) => !person.is_deleted)
+                    .map((person) => {
+                      const name =
+                        person.full_name?.trim() ||
+                        [person.first_name, person.last_name].filter(Boolean).join(" ");
+                      const office = person.office?.office_name;
+                      return (
+                        <option key={person.user_id} value={person.user_id}>
+                          {office ? `${name} · ${office}` : name}
+                        </option>
+                      );
+                    })}
+                </select>
+                <p className="mt-1.5 text-xs text-[#8A97B8]">
+                  The selected account supplies the name, email, contact number, and office on this request.
+                </p>
+                {selectedRequesterId && formData.requested_by ? (
+                  <dl className="mt-4 grid grid-cols-1 gap-2 rounded-2xl bg-[#F5F8FF] p-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[#5B6678]">Name</dt>
+                      <dd className="font-semibold text-[#112138]">{formData.requested_by}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Email</dt>
+                      <dd className="font-semibold text-[#112138]">{formData.email || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Contact number</dt>
+                      <dd className="font-semibold text-[#112138]">{formData.tel_number || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Office</dt>
+                      <dd className="font-semibold text-[#112138]">
+                        {requesterDirectory.find(
+                          (person) => String(person.user_id) === selectedRequesterId,
+                        )?.office?.office_name || "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+                <ErrorMessage
+                  message={
+                    errors.requested_by ||
+                    errors.email ||
+                    errors.tel_number ||
+                    errors.office_id
+                  }
+                />
+              </section>
+            )}
 
             {/* LETTER OF REQUEST */}
             <section className={CARD} data-field="letter">
@@ -1346,8 +1361,8 @@ const EventBookingForm = ({
               />
 
               <p className="mb-3 text-sm text-[#5B6678]">
-                Attach a PDF, JPG, or PNG up to 5 MB. You can replace or remove
-                it before submitting this request.
+                Optional. Attach a PDF, JPG, or PNG up to 5 MB. You can replace
+                or remove it before submitting this request.
               </p>
 
               {existingAttachment && !removeExistingAttachment && !attachmentFile ? (

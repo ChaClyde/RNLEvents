@@ -2,6 +2,7 @@ import { useEffect, useState, type FC, type FormEvent } from "react";
 import { Loader2, UserRound } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import DriverService from "../../../services/DriverService";
 import type { DriverFieldErrors } from "../../../interfaces/DriverColumns";
 import {
@@ -21,7 +22,7 @@ interface AddDriverFormModalProps {
 }
 
 // Palette shared with the Add Vehicle and Add Venue modals
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const BTN_PRIMARY =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-[#FFB800] px-5 py-2.5 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-60";
@@ -70,6 +71,7 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
 
     if (Object.keys(validation).length > 0) {
       setErrors(validation);
+      guideFormMistakes(validation);
       return;
     }
 
@@ -90,6 +92,7 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
 
       if (status === 422) {
         setErrors(fieldErrors);
+        guideFormMistakes(fieldErrors);
       } else {
         setServerError(message);
       }
@@ -97,8 +100,6 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
       setLoadingStore(false);
     }
   };
-
-  const hasErrors = Object.values(errors).some(Boolean);
 
   return (
     <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
@@ -132,14 +133,7 @@ const AddDriverFormModal: FC<AddDriverFormModalProps> = ({
         </div>
 
         {/* Validation summary */}
-        {hasErrors && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
-          >
-            Please fix the highlighted fields below and try again.
-          </div>
-        )}
+        <FormMistakeSummary errors={errors} />
 
         <DriverFormError message={serverError} />
 

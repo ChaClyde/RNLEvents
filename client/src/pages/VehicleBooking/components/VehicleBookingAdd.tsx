@@ -61,21 +61,18 @@ const VehicleBookingAdd: React.FC<VehicleBookingAddProps> = ({
     letter: File | null,
   ) => {
     try {
-      if (!letter) {
-        toast.error("Attach the letter of request before submitting.");
-        return;
-      }
-
       setLoading(true);
       setServerErrors({});
 
       const response = await VehicleBookingService.create(
         emergency ? { ...data, emergency_bypass: true } : data,
       );
-      await VehicleBookingService.uploadLetter(
-        response.data.vehicle_booking_id,
-        letter,
-      );
+      if (letter) {
+        await VehicleBookingService.uploadLetter(
+          response.data.vehicle_booking_id,
+          letter,
+        );
+      }
 
       toast.success(
         emergency
@@ -119,7 +116,6 @@ const VehicleBookingAdd: React.FC<VehicleBookingAddProps> = ({
       loading={loading}
       submitLabel="Submit Booking Request"
       submittingLabel="Submitting..."
-      requireLetter
       emergency={emergency}
       onSubmit={handleSubmit}
       onCancel={onClose}

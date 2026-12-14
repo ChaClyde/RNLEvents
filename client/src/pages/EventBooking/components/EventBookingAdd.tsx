@@ -39,7 +39,7 @@ const EventBookingAdd = ({
       notice={{
         title: emergency ? "Emergency booking" : "Booking Request Notice",
         text: emergency
-          ? "This request skips Office Head, Dean, and Adviser. It goes to Event Admin, then Admin Approvals, VP Finance, and Super Admin."
+          ? "This request skips Office Head, Dean, and Adviser. It goes to Event Admin, then Budget Approvals, Financial Approval, and Super Admin."
           : "Submitting this form does not automatically confirm your reservation. Your request will undergo the university's approval process.",
       }}
       submitLabel="Submit Booking"

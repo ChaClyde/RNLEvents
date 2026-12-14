@@ -5,10 +5,10 @@ import { usePermissions } from "../../hooks/usePermissions";
 import { bannerClass, cardClass } from "./reportStyles";
 
 const moduleCardClass =
-  "group rounded-[20px] border-l-[7px] bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition hover:-translate-y-0.5";
+  "stat-card group rounded-[20px] border-l-[7px] bg-white p-6 shadow-[0_6px_10px_rgba(0,0,0,0.22)] transition hover:-translate-y-0.5";
 
 const iconWrapClass =
-  "flex h-10 w-10 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]";
+  "stat-icon flex h-10 w-10 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]";
 
 const ReportsHubPage = () => {
   const { canAny } = usePermissions();
@@ -40,6 +40,7 @@ const ReportsHubPage = () => {
           <Link
             to="/reports/events"
             className={`${moduleCardClass} border-l-[var(--stat-4)]`}
+            style={{ "--stat-edge": "var(--stat-4)" } as React.CSSProperties}
           >
             <div className={iconWrapClass}>
               <BarChart3 className="h-6 w-6" />
@@ -56,6 +57,7 @@ const ReportsHubPage = () => {
           <Link
             to="/reports/vehicles"
             className={`${moduleCardClass} border-l-[var(--stat-5)]`}
+            style={{ "--stat-edge": "var(--stat-5)" } as React.CSSProperties}
           >
             <div className={iconWrapClass}>
               <Car className="h-6 w-6" />
@@ -72,6 +74,7 @@ const ReportsHubPage = () => {
           <Link
             to="/reports/drivers"
             className={`${moduleCardClass} border-l-[var(--stat-2)]`}
+            style={{ "--stat-edge": "var(--stat-2)" } as React.CSSProperties}
           >
             <div className={iconWrapClass}>
               <UserRound className="h-6 w-6" />
@@ -88,6 +91,7 @@ const ReportsHubPage = () => {
           <Link
             to="/reports/vehicle-usage"
             className={`${moduleCardClass} border-l-[var(--stat-6)]`}
+            style={{ "--stat-edge": "var(--stat-6)" } as React.CSSProperties}
           >
             <div className={iconWrapClass}>
               <Gauge className="h-6 w-6" />

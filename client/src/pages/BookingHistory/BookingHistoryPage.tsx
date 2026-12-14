@@ -206,7 +206,7 @@ const BookingHistoryPage = () => {
       {/* Header card */}
       <header
         className="rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
-        style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+        style={{ backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }}
       >
         <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
           FilSched
@@ -236,7 +236,7 @@ const BookingHistoryPage = () => {
       {/* Tabs + filter bar */}
       <section className="rounded-3xl bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.08)] ring-1 ring-[#E5E8EF]">
         {access.events && access.vehicles ? (
-          <div className="flex flex-wrap gap-2 rounded-2xl bg-[#F3F5FA] p-1.5">
+          <div className="history-tabs flex flex-wrap gap-2 rounded-2xl bg-[#E8EEF8] p-1.5">
             {(
               [
                 ["events", "Event bookings"],
@@ -255,11 +255,11 @@ const BookingHistoryPage = () => {
                   className={`flex-1 rounded-xl px-5 py-2.5 text-sm font-bold transition ${
                     module === value
                       ? "text-white shadow-md"
-                      : "text-[#1B3A80] hover:bg-white"
+                      : "history-tab-idle text-[#1B3A80] hover:bg-white"
                   }`}
                   style={
                     module === value
-                      ? { backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }
+                      ? { backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }
                       : undefined
                   }
                 >
@@ -318,7 +318,7 @@ const BookingHistoryPage = () => {
           <h2 className="text-base font-bold text-[#002583]">
             {module === "events" ? "Event booking history" : "Vehicle booking history"}
           </h2>
-          <span className="rounded-full bg-[#F3F5FA] px-3 py-1 text-xs font-bold text-[#1B3A80]">
+          <span className="history-count rounded-full bg-[#F3F5FA] px-3 py-1 text-xs font-bold text-[#1B3A80]">
             {meta.total} {meta.total === 1 ? "record" : "records"}
           </span>
         </div>
@@ -333,7 +333,7 @@ const BookingHistoryPage = () => {
             <table className="min-w-full text-left text-sm">
               <thead
                 className="text-xs font-bold uppercase tracking-wider text-white"
-                style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+                style={{ backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }}
               >
                 <tr>
                   <th className="px-5 py-4">Purpose</th>

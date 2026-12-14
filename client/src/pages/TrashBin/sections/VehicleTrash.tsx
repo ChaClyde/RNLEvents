@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { FiRefreshCw, FiRotateCcw, FiSearch, FiTrash2, FiTruck } from "react-icons/fi";
+import { FiTruck, FiUser, FiUsers } from "react-icons/fi";
 
 import type { VehicleColumns } from "../../../interfaces/VehicleColumns";
 import { parseVehicleError } from "../../../interfaces/VehicleHelpers";
 import VehicleService from "../../../services/VehicleService";
+import PermanentDeleteModal from "../components/PermanentDeleteModal";
+import TrashCard, { TrashCardGrid, type TrashMeta } from "../components/TrashCard";
+import TrashSectionHeader from "../components/TrashSectionHeader";
+import { TrashEmpty, TrashError, TrashLoading, TrashNotice } from "../components/TrashStates";
 
 const VehicleTrash = () => {
   const [vehicles, setVehicles] = useState<VehicleColumns[]>([]);
@@ -11,7 +15,8 @@ const VehicleTrash = () => {
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [restoringId, setRestoringId] = useState<number | null>(null);
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [vehicleToDelete, setVehicleToDelete] = useState<VehicleColumns | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState("");
 
   const loadTrash = useCallback(async () => {
@@ -47,10 +52,9 @@ const VehicleTrash = () => {
     try {
       setRestoringId(vehicle.vehicle_id);
       setNotice("");
+      setError("");
       await VehicleService.restoreVehicle(vehicle.vehicle_id);
-      setVehicles((current) =>
-        current.filter((item) => item.vehicle_id !== vehicle.vehicle_id),
-      );
+      setVehicles((current) => current.filter((item) => item.vehicle_id !== vehicle.vehicle_id));
       setNotice(`"${vehicle.vehicle_name}" restored.`);
     } catch (err) {
       setError(parseVehicleError(err, "The vehicle could not be restored.").message);
@@ -59,121 +63,84 @@ const VehicleTrash = () => {
     }
   };
 
-  const forceDelete = async (vehicle: VehicleColumns) => {
-    const confirmed = window.confirm(
-      `Permanently delete "${vehicle.vehicle_name}"? This cannot be undone.`,
-    );
-    if (!confirmed) return;
+  const forceDelete = async () => {
+    if (!vehicleToDelete) return;
+    const vehicle = vehicleToDelete;
 
     try {
-      setDeletingId(vehicle.vehicle_id);
+      setDeleting(true);
       setNotice("");
       setError("");
       await VehicleService.forceDeleteVehicle(vehicle.vehicle_id);
-      setVehicles((current) =>
-        current.filter((item) => item.vehicle_id !== vehicle.vehicle_id),
-      );
+      setVehicles((current) => current.filter((item) => item.vehicle_id !== vehicle.vehicle_id));
       setNotice(`"${vehicle.vehicle_name}" permanently deleted.`);
     } catch (err) {
-      setError(
-        parseVehicleError(err, "The vehicle could not be permanently deleted.").message,
-      );
+      setError(parseVehicleError(err, "The vehicle could not be permanently deleted.").message);
     } finally {
-      setDeletingId(null);
+      setDeleting(false);
+      setVehicleToDelete(null);
     }
+  };
+
+  const metaFor = (vehicle: VehicleColumns): TrashMeta[] => {
+    const items: TrashMeta[] = [
+      { icon: <FiTruck />, text: vehicle.vehicle_type || "Vehicle" },
+      { icon: <FiUsers />, text: `${vehicle.capacity} seats` },
+    ];
+    if (vehicle.person_in_charge) items.push({ icon: <FiUser />, text: vehicle.person_in_charge });
+    return items;
   };
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-[#002583]">Trashed Vehicles</h2>
-          <p className="text-sm text-gray-500">
-            Restore a vehicle or permanently delete it from the fleet.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadTrash()}
-          disabled={loading}
-          className="flex items-center gap-2 rounded-xl border border-gray-200 px-4 py-2 text-sm transition hover:bg-gray-100 disabled:opacity-50"
-        >
-          <FiRefreshCw className={loading ? "animate-spin" : ""} />
-          Refresh
-        </button>
-      </div>
+      <TrashSectionHeader
+        icon={<FiTruck />}
+        title="Trashed Vehicles"
+        description="Restore a vehicle or permanently delete it from the fleet."
+        count={filtered.length}
+        noun="vehicle"
+        loading={loading}
+        onRefresh={() => void loadTrash()}
+        search={search}
+        onSearch={setSearch}
+        placeholder="Search trashed vehicles..."
+      />
 
-      <div className="relative">
-        <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-        <input
-          type="text"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search trashed vehicles..."
-          className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#2E5A99]"
-        />
-      </div>
-
-      {notice ? (
-        <p className="rounded-xl border border-[#B7E8C6] bg-[#DCFCE7] px-4 py-3 text-sm text-[#15803D]">
-          {notice}
-        </p>
-      ) : null}
-      {error ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-600">
-          {error}
-        </p>
-      ) : null}
+      {notice && <TrashNotice message={notice} onDismiss={() => setNotice("")} />}
+      {error && <TrashError message={error} />}
 
       {loading ? (
-        <p className="py-12 text-center text-sm text-gray-500">Loading trashed vehicles...</p>
+        <TrashLoading label="Loading trashed vehicles..." />
       ) : filtered.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-gray-300 px-5 py-16 text-center">
-          <FiTruck className="mx-auto mb-3 text-4xl text-gray-400" />
-          <h3 className="font-semibold text-gray-700">No trashed vehicles</h3>
-          <p className="mt-1 text-sm text-gray-500">
-            {search ? "No vehicles match your search." : "Deleted vehicles will appear here."}
-          </p>
-        </div>
+        <TrashEmpty
+          icon={<FiTruck />}
+          title="No trashed vehicles"
+          description={search ? "No vehicles match your search." : "Deleted vehicles will appear here."}
+        />
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <TrashCardGrid>
           {filtered.map((vehicle) => (
-            <article
+            <TrashCard
               key={vehicle.vehicle_id}
-              className="space-y-4 rounded-2xl border border-gray-200 bg-white p-5"
-            >
-              <div>
-                <h3 className="font-bold text-[#002583]">{vehicle.vehicle_name}</h3>
-                <p className="mt-1 text-sm text-gray-500">{vehicle.plate_number}</p>
-              </div>
-              <p className="text-sm text-gray-600">
-                {vehicle.vehicle_type || "Vehicle"} · {vehicle.capacity} seats
-                {vehicle.person_in_charge ? ` · ${vehicle.person_in_charge}` : ""}
-              </p>
-              <div className="grid grid-cols-2 gap-2 border-t border-gray-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => void restore(vehicle)}
-                  disabled={restoringId === vehicle.vehicle_id || deletingId === vehicle.vehicle_id}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-gray-200 px-3 py-2 text-sm font-medium hover:bg-gray-100 disabled:opacity-50"
-                >
-                  <FiRotateCcw size={15} />
-                  {restoringId === vehicle.vehicle_id ? "Restoring..." : "Restore"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void forceDelete(vehicle)}
-                  disabled={deletingId === vehicle.vehicle_id || restoringId === vehicle.vehicle_id}
-                  className="flex items-center justify-center gap-2 rounded-xl border border-red-200 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50"
-                >
-                  <FiTrash2 size={15} />
-                  {deletingId === vehicle.vehicle_id ? "Deleting..." : "Delete Permanently"}
-                </button>
-              </div>
-            </article>
+              title={vehicle.vehicle_name}
+              subtitle={vehicle.plate_number}
+              meta={metaFor(vehicle)}
+              restoring={restoringId === vehicle.vehicle_id}
+              disabled={restoringId !== null || deleting}
+              onRestore={() => void restore(vehicle)}
+              onDelete={() => setVehicleToDelete(vehicle)}
+            />
           ))}
-        </div>
+        </TrashCardGrid>
       )}
+
+      <PermanentDeleteModal
+        open={vehicleToDelete !== null}
+        itemName={vehicleToDelete?.vehicle_name ?? ""}
+        busy={deleting}
+        onCancel={() => setVehicleToDelete(null)}
+        onConfirm={() => void forceDelete()}
+      />
     </div>
   );
 };

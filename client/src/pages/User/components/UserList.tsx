@@ -80,17 +80,6 @@ const getLocalDate = (dateValue: string | null | undefined): string => {
   return `${year}-${month}-${day}`;
 };
 
-// Safely format a date for display
-const formatDate = (dateValue: string | null | undefined): string => {
-  if (!dateValue) return "-";
-
-  const date = new Date(dateValue);
-
-  if (Number.isNaN(date.getTime())) return "-";
-
-  return date.toLocaleDateString("en-PH");
-};
-
 const isActiveStatus = (status: string | null | undefined): boolean =>
   (status ?? "").toLowerCase() === "active";
 
@@ -208,83 +197,164 @@ const UserList: FC<UserListProps> = ({
   // EXPORT PDF
   // ==========================================
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (filteredUsers.length === 0) return;
 
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-    });
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const margin = 12;
+    const navy: [number, number, number] = [18, 48, 112];
+    const gold: [number, number, number] = [255, 184, 0];
+    const ink: [number, number, number] = [30, 41, 59];
+    const muted: [number, number, number] = [100, 116, 139];
 
-    doc.setFontSize(16);
+    const loadImage = async (src: string) => {
+      const response = await fetch(src);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    };
+
+    const [seal, mark] = await Promise.all([
+      loadImage("/fcu-seal.png"),
+      loadImage("/filsched-logo.png"),
+    ]);
+
+    if (seal) doc.addImage(seal, "PNG", margin, 8, 16, 16);
+    if (mark) doc.addImage(mark, "PNG", margin + 20, 9, 16, 13);
+
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(17, 33, 56);
-    doc.text("User Management Report", 148.5, 15, {
-      align: "center",
+    doc.setFontSize(16);
+    const wordX = margin + 40;
+    doc.setTextColor(...navy);
+    doc.text("FILS", wordX, 18);
+    doc.setTextColor(...gold);
+    doc.text("CHED", wordX + doc.getTextWidth("FILS"), 18);
+
+    doc.setTextColor(...navy);
+    doc.setFontSize(22);
+    doc.text("User Management Report", margin, 36);
+
+    const generated = new Date().toLocaleString("en-US", {
+      month: "2-digit",
+      day: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
     });
 
-    doc.setFontSize(9);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleString("en-PH")}`, 14, 23);
-    doc.text(`Total Records: ${filteredUsers.length}`, 14, 29);
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    const meta = `Generated on: ${generated}    |    Total Records: ${filteredUsers.length}`;
+    doc.text(meta, margin, 43);
+
+    const statusLabel = (user: UserColumns): string => {
+      if (!user.role && !isActiveStatus(user.account_status)) return "Pending approval";
+      if (isActiveStatus(user.account_status)) return "Active";
+      if ((user.account_status ?? "").toLowerCase() === "inactive") return "Inactive";
+      return user.account_status || "—";
+    };
+
+    const statusTone = (label: string): "green" | "blue" | "amber" => {
+      if (label === "Active") return "green";
+      if (label === "Inactive") return "blue";
+      return "amber";
+    };
+
+    const createdOn = (value: string | null | undefined): string => {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "—";
+      const month = String(date.getMonth() + 1).padStart(2, "0");
+      const day = String(date.getDate()).padStart(2, "0");
+      return `${month}/${day}/${date.getFullYear()}`;
+    };
 
     autoTable(doc, {
-      startY: 35,
-      head: [
-        [
-          "#",
-          "Full Name",
-          "Username",
-          "Role",
-          "Office",
-          "Email",
-          "Contact Number",
-          "Status",
-          "Date Created",
-        ],
-      ],
+      startY: 48,
+      margin: { left: margin, right: margin, bottom: 16 },
+      head: [["#", "Full Name", "Username", "Role", "Office", "Email", "Contact Number", "Status", "Date Created"]],
       body: filteredUsers.map((user, index) => [
-        index + 1,
+        String(index + 1),
         formatFullName(user),
-        user.username ?? "-",
-        user.role?.name ?? "-",
-        user.office?.office_name ?? "-",
-        user.email ?? "-",
-        user.contact_number ?? "-",
-        user.account_status ?? "-",
-        formatDate(user.created_at),
+        user.username ?? "—",
+        user.role?.name ?? "Awaiting role",
+        user.office?.office_name ?? "—",
+        user.email ?? "—",
+        user.contact_number || "—",
+        statusLabel(user),
+        createdOn(user.created_at),
       ]),
-      theme: "grid",
       styles: {
         fontSize: 8,
-        cellPadding: 3,
-        overflow: "linebreak",
+        cellPadding: 2.4,
+        textColor: ink,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15,
         valign: "middle",
+        overflow: "linebreak",
       },
       headStyles: {
-        fillColor: [46, 90, 153], // header blue #2E5A99
+        fillColor: navy,
         textColor: [255, 255, 255],
         fontStyle: "bold",
-        halign: "center",
-      },
-      alternateRowStyles: {
-        fillColor: [245, 248, 255],
+        fontSize: 8,
+        halign: "left",
       },
       columnStyles: {
-        0: { halign: "center", cellWidth: 10 },
-        7: { halign: "center" },
-        8: { halign: "center" },
+        0: { cellWidth: 10, halign: "center" },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 28 },
+        3: { cellWidth: 36 },
+        6: { cellWidth: 28 },
+        7: { cellWidth: 32, cellPadding: { left: 6, right: 2, top: 2.4, bottom: 2.4 } },
+        8: { cellWidth: 24, halign: "center" },
       },
-      margin: {
-        top: 35,
-        left: 14,
-        right: 14,
+      didParseCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 7) return;
+        const tone = statusTone(String(data.cell.raw));
+        data.cell.styles.textColor =
+          tone === "green" ? [22, 163, 74] : tone === "blue" ? [37, 99, 235] : [161, 98, 7];
+        data.cell.styles.fontStyle = "bold";
+      },
+      didDrawCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 7) return;
+        const tone = statusTone(String(data.cell.raw));
+        const color =
+          tone === "green" ? [34, 197, 94] : tone === "blue" ? [59, 130, 246] : [217, 164, 6];
+        doc.setFillColor(color[0], color[1], color[2]);
+        doc.circle(data.cell.x + 3.2, data.cell.y + data.cell.height / 2, 1.15, "F");
       },
     });
 
-    doc.save("filsched_user_list.pdf");
+    const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 60;
+    let footerY = finalY + 8;
+    if (footerY > 195) {
+      doc.addPage();
+      footerY = 16;
+    }
+
+    doc.setFillColor(...navy);
+    doc.circle(margin + 2.2, footerY - 1.1, 2.1, "F");
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8);
+    doc.setTextColor(255, 255, 255);
+    doc.text("i", margin + 1.7, footerY - 0.3);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...navy);
+    const count = filteredUsers.length;
+    doc.text(`Showing 1–${count} of ${count} records`, margin + 7, footerY);
+
+    doc.save("user-management-report.pdf");
   };
 
   // ==========================================
@@ -297,7 +367,7 @@ const UserList: FC<UserListProps> = ({
       <header
         className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
         style={{
-          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+          backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
         }}
       >
         <div>
@@ -455,7 +525,7 @@ const UserList: FC<UserListProps> = ({
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => void handleExportPDF()}
             disabled={filteredUsers.length === 0}
             className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -549,7 +619,7 @@ const UserList: FC<UserListProps> = ({
 
                         {/* ROLE */}
                         <td className="px-5 py-4 text-[#5B6678]">
-                          {user.role?.name ?? "-"}
+                          {user.role?.name ?? "Awaiting role"}
                         </td>
 
                         {/* OFFICE */}
@@ -571,7 +641,9 @@ const UserList: FC<UserListProps> = ({
                                 : "bg-[#FEE2E2] text-[#B91C1C]"
                             }`}
                           >
-                            {user.account_status ?? "-"}
+                            {!user.role && user.account_status !== "Active"
+                              ? "Pending approval"
+                              : user.account_status ?? "-"}
                           </span>
                         </td>
 
@@ -650,8 +722,8 @@ interface StatCardProps {
 const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -662,7 +734,7 @@ const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

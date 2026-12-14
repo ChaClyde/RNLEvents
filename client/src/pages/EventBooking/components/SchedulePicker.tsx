@@ -10,9 +10,13 @@ import {
 import TimeSelect from "./TimeSelect";
 import {
   HISTORY_START,
+  bookingWindowHint,
   formatShortDate,
+  furthestSelectableDate,
   to12h,
   WEEKDAY_SHORT,
+  DEFAULT_BOOKING_LIMITS,
+  type BookingLimits,
   type Occurrence,
   type ScheduleState,
 } from "../../../interfaces/EventBookingSchedule";
@@ -28,6 +32,7 @@ interface SchedulePickerProps {
   timeHint?: string;
   today: string;
   historyBypass?: boolean;
+  limits?: BookingLimits;
   disabled?: boolean;
 }
 
@@ -61,9 +66,11 @@ const SchedulePicker = ({
   timeHint,
   today,
   historyBypass = false,
+  limits = DEFAULT_BOOKING_LIMITS,
   disabled,
 }: SchedulePickerProps) => {
   const earliest = HISTORY_START;
+  const latest = furthestSelectableDate(today, historyBypass, limits);
   const [editingDate, setEditingDate] = useState<string | null>(null);
   const [newDate, setNewDate] = useState("");
 
@@ -169,6 +176,7 @@ const SchedulePicker = ({
             <input
               type="date"
               min={earliest}
+              max={latest}
               value={value.date_start}
               onChange={(e) =>
                 set({ date_start: e.target.value, excluded: [] })
@@ -178,9 +186,7 @@ const SchedulePicker = ({
             />
             <Err message={errors.date_start} />
             <p className="mt-1.5 text-xs text-gray-500 dark:text-gray-400">
-              {historyBypass
-                ? "As Super Admin you can enter records from September 1 through December 31, 2026, including dates that have already passed."
-                : "Past records can start on September 1, 2026. New bookings still need 2 days' notice."}
+              {bookingWindowHint(limits, historyBypass)}
             </p>
           </div>
 
@@ -191,6 +197,7 @@ const SchedulePicker = ({
             <input
               type="date"
               min={value.date_start || earliest}
+              max={latest}
               value={value.date_end}
               onChange={(e) => set({ date_end: e.target.value, excluded: [] })}
               disabled={disabled}
@@ -206,6 +213,7 @@ const SchedulePicker = ({
             <input
               type="date"
               min={earliest}
+              max={latest}
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
               disabled={disabled}

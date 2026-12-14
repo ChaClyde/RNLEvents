@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import VenueMaintenanceService from "../../../services/VenueMaintenanceService";
 import VenueService from "../../../services/VenueService";
 import type { VenueResource } from "../../../interfaces/VenueColumns";
@@ -75,7 +76,7 @@ const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 // Palette shared with the Add User modal
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -354,6 +355,7 @@ const AddVenueFormModal = ({
 
     if (Object.keys(clientErrors).length > 0) {
       setErrors(clientErrors);
+      guideFormMistakes(clientErrors);
       return;
     }
 
@@ -478,6 +480,7 @@ const AddVenueFormModal = ({
         });
 
         setErrors(formattedErrors);
+        guideFormMistakes(formattedErrors);
       } else {
         onNotify(
           error.response?.data?.message ??
@@ -491,8 +494,6 @@ const AddVenueFormModal = ({
   };
 
   if (!isOpen) return null;
-
-  const hasErrors = Object.keys(errors).length > 0;
 
   return (
     <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
@@ -525,14 +526,7 @@ const AddVenueFormModal = ({
         </div>
 
         {/* Validation summary */}
-        {hasErrors && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
-          >
-            Please fix the highlighted fields below and try again.
-          </div>
-        )}
+        <FormMistakeSummary errors={errors} />
 
         {/* Venue Image (large) */}
         <div className={CARD}>

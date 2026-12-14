@@ -35,8 +35,9 @@
   --stat-8: #dc2626;
   --header-from: #03195b;
   --header-to: #0b2cb1;
-  --hero-from: #0b2cb1;
-  --hero-to: #3781fc;
+  --hero-from: #2e5a99;
+  --hero-mid: #1e3e6e;
+  --hero-to: #112138;
   --chart-line: #1951fc;
   --chart-fill: rgba(25, 81, 252, 0.14);
   --chart-grid: #d5e8f8;
@@ -74,15 +75,16 @@ html.dark {
   --sidebar-active: rgba(55, 129, 252, 0.32);
   --header-from: #03195b;
   --header-to: #0b2cb1;
-  --hero-from: #0b2cb1;
-  --hero-to: #3781fc;
+  --hero-from: #2e5a99;
+  --hero-mid: #1e3e6e;
+  --hero-to: #112138;
   --text: #e8f3ff;
   --text-2: #b7cceb;
   --text-muted: #8aa4cc;
   --heading: #ffffff;
   --brand-yellow: #ffb800;
   --primary: #3781fc;
-  --primary-hover: #1951fc;
+  --primary-hover: #7eb6ff;
   --sky: #3781fc;
   --success: #3dce7a;
   --warning: #ffb800;
@@ -183,6 +185,32 @@ html.dark {
   --color-danger-soft: #fee2e2;
 }
 
+body,
+body * {
+  -webkit-user-select: none;
+  user-select: none;
+  caret-color: transparent;
+  cursor: default;
+}
+
+a,
+button,
+[role="button"],
+summary,
+label[for] {
+  cursor: pointer;
+}
+
+input,
+textarea,
+select,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
+  caret-color: auto;
+  cursor: text;
+}
+
 body {
   background-color: #e7f3fc;
   background-image:
@@ -195,10 +223,87 @@ body {
   color: var(--text);
 }
 
-html.dark body {
+html.dark,
+html.dark body,
+html.dark #root,
+html.dark main {
   background-color: var(--bg);
   background-image: none;
   color: var(--text);
+}
+
+html.dark .login-page {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+html.dark .login-page .login-base,
+html.dark .login-page .login-photo {
+  display: none;
+}
+
+html.dark .login-page .login-veil {
+  background-image: none;
+  background-color: transparent;
+}
+
+html.dark .login-page .bg-white,
+html.dark .login-page .bg-white\/95,
+html.dark .login-page .bg-white\/90,
+html.dark .login-page .bg-white\/80,
+html.dark .login-page .bg-white\/60 {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+html.dark .login-page form.bg-gradient-to-br {
+  background-image: none;
+  background-color: transparent;
+  box-shadow: none;
+}
+
+html.dark .login-page .bg-gradient-to-br.from-white {
+  background-image: none;
+  background-color: var(--surface-2);
+  color: var(--heading);
+}
+
+html.dark .login-page .text-\[\#123A8C\],
+html.dark .login-page .text-\[\#0C2F86\],
+html.dark .login-page .text-\[\#16356F\],
+html.dark .login-page .text-\[\#1B4F9C\],
+html.dark .login-page .text-\[\#002583\] {
+  color: var(--heading);
+}
+
+html.dark .login-page .text-\[\#5C6B80\],
+html.dark .login-page .text-\[\#7B8798\],
+html.dark .login-page .text-\[\#5B6678\],
+html.dark .login-page .text-\[\#3F4A5A\],
+html.dark .login-page .text-\[\#6B7280\] {
+  color: var(--text-2);
+}
+
+html.dark .login-page .ring-white,
+html.dark .login-page .ring-white\/70 {
+  --tw-ring-color: var(--border);
+}
+
+html.dark .login-page .bg-\[\#F3F6FB\],
+html.dark .login-page .bg-\[\#F4F7FB\],
+html.dark .login-page .bg-\[\#E3EBFF\],
+html.dark .login-page .bg-\[\#8EB4DE\] {
+  background-color: var(--surface-2);
+  color: var(--heading);
+}
+
+html.dark .login-page input,
+html.dark .login-page select,
+html.dark .login-page textarea {
+  background-image: none;
+  background-color: var(--input-bg);
+  color: var(--text);
+  border-color: var(--border);
 }
 
 html.dark .bg-page {
@@ -239,6 +344,93 @@ html.dark .hover\:bg-\[\#E5E8EF\]:hover,
 html.dark .hover\:bg-\[\#F1F4FA\]:hover,
 html.dark .dark\:hover\:bg-slate-800:hover {
   background-color: var(--surface-hover);
+}
+
+/* Buttons keep a clearly different hover in dark mode. */
+html.dark :is(button, a, label).hover\:bg-white:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#F3F5F9\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#F3F7FF\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#F1F4FA\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#F5F8FF\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#E5E8EF\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#E3EBFF\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#EDF0F5\]:hover,
+html.dark :is(button, a, label).hover\:bg-\[\#C8C8C8\]:hover {
+  background-color: #2f6fe0;
+  color: #ffffff;
+}
+
+html.dark :is(button, a).hover\:bg-\[\#D2DFFF\]:hover,
+html.dark :is(button, a).hover\:bg-\[\#D3E0FF\]:hover {
+  background-color: #5b96ff;
+  color: #ffffff;
+}
+
+html.dark :is(button, a).hover\:bg-\[\#C8F5D8\]:hover {
+  background-color: #14663a;
+  color: #d9ffe8;
+}
+
+html.dark :is(button, a).hover\:bg-\[\#FDCFCF\]:hover,
+html.dark :is(button, a).hover\:bg-red-50:hover {
+  background-color: #6b2430;
+  color: #ffd5d8;
+}
+
+html.dark :is(button, a).hover\:bg-\[\#FFE89A\]:hover,
+html.dark :is(button, a).hover\:bg-\[\#F7EC8C\]:hover {
+  background-color: #8a6a10;
+  color: #fff4cc;
+}
+
+html.dark .hover\:border-\[\#D5DBE6\]:hover {
+  border-color: #7eb6ff;
+}
+
+/* Light mode buttons get a visible hover too. */
+html:not(.dark) :is(button, a, label).hover\:bg-white:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#F3F5F9\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#F3F7FF\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#F1F4FA\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#F5F8FF\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#E5E8EF\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#EDF0F5\]:hover,
+html:not(.dark) :is(button, a, label).hover\:bg-\[\#C8C8C8\]:hover {
+  background-color: #cbe9fd;
+  color: #03195b;
+}
+
+html:not(.dark) :is(button, a).hover\:bg-\[\#E3EBFF\]:hover,
+html:not(.dark) :is(button, a).hover\:bg-\[\#D2DFFF\]:hover,
+html:not(.dark) :is(button, a).hover\:bg-\[\#D3E0FF\]:hover {
+  background-color: #9ecbf8;
+  color: #03195b;
+}
+
+html:not(.dark) :is(button, a).hover\:bg-\[\#C8F5D8\]:hover {
+  background-color: #86efac;
+  color: #14532d;
+}
+
+html:not(.dark) :is(button, a).hover\:bg-\[\#FDCFCF\]:hover,
+html:not(.dark) :is(button, a).hover\:bg-red-50:hover {
+  background-color: #fca5a5;
+  color: #7f1d1d;
+}
+
+html:not(.dark) :is(button, a).hover\:bg-\[\#FFE89A\]:hover,
+html:not(.dark) :is(button, a).hover\:bg-\[\#F7EC8C\]:hover {
+  background-color: #f5c400;
+  color: #03195b;
+}
+
+html:not(.dark) .hover\:border-\[\#D5DBE6\]:hover {
+  border-color: #1951fc;
+}
+
+html:not(.dark) button:not(:disabled):not([role="switch"]):hover:not([class*="hover:bg-"]):not([class*="hover:brightness"]) {
+  background-color: #cbe9fd;
+  color: #03195b;
 }
 
 .text-slate-900,
@@ -317,7 +509,7 @@ nav.fixed.top-0 {
 
 .bg-linear-to-r.from-\[\#2E5A99\].to-\[\#101F35\],
 .bg-linear-to-b.from-\[\#2E5A99\].to-\[\#101F35\] {
-  background-image: linear-gradient(90deg, var(--hero-from), var(--hero-to));
+  background-image: linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%);
 }
 
 .bg-\[\#002583\] {
@@ -338,6 +530,12 @@ nav.fixed.top-0 {
 
 .hover\:bg-\[\#E5A500\]:hover {
   background-color: color-mix(in srgb, var(--brand-yellow) 82%, #000);
+}
+
+html.dark .hover\:bg-\[\#E5A500\]:hover,
+html.dark .hover\:brightness-95:hover {
+  background-color: #ffd15a;
+  color: #03195b;
 }
 
 .bg-\[\#0095D9\] {
@@ -371,6 +569,60 @@ html.dark header button.bg-white,
 html.dark nav button.bg-white {
   background-color: #ffffff;
   color: var(--header-from);
+}
+
+html.dark .audit-record {
+  background-color: #16306e;
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+html.dark .audit-record dt,
+html.dark .audit-record .text-slate-500 {
+  color: #c5d4f5;
+}
+
+html.dark .audit-record dd,
+html.dark .audit-record .text-\[\#1E3A5F\] {
+  color: #ffffff;
+}
+
+html.dark .profile-value {
+  background-color: #16306e;
+  color: #ffffff;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
+}
+
+html.dark .profile-value.text-\[\#8A97B8\] {
+  color: #c5d4f5;
+}
+
+html.dark .history-count {
+  background-color: #16306e;
+  color: #ffffff;
+}
+
+html.dark .stat-card {
+  background-color: var(--surface);
+}
+
+html.dark .stat-card > .stat-icon {
+  background-color: color-mix(in srgb, var(--stat-edge, var(--primary)) 26%, #07122e);
+  color: var(--stat-edge, #ffffff);
+}
+
+html.dark .history-tabs {
+  background-color: #10245c;
+}
+
+html.dark .history-tab-idle {
+  background-color: transparent;
+  color: #ffffff;
+}
+
+html.dark .history-tab-idle:hover {
+  background-color: #16306e;
+  color: #ffffff;
 }
 
 html.dark input,

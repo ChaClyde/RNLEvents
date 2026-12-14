@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   FiChevronDown,
@@ -72,9 +72,6 @@ const itemColor = (item: CalendarItem) => {
 };
 
 // Figma "LIGHT MODE" palette
-const BLUE = "#2E5A99";
-const NAVY = "#112138";
-
 // White card with the stronger bottom shadow used in the Figma frames
 const cardClass =
   "rounded-2xl bg-white shadow-[0_4px_8px_rgba(17,33,56,0.28)] ring-1 ring-[#E5E8EF]";
@@ -104,8 +101,28 @@ const ScheduleCalendarPage = () => {
   const [googleConfigured, setGoogleConfigured] = useState(true);
   const [googleMessage, setGoogleMessage] = useState("");
   const [googleBusy, setGoogleBusy] = useState(false);
+  const calendarRef = useRef<HTMLDivElement>(null);
+  const [detailsMaxHeight, setDetailsMaxHeight] = useState<number | null>(null);
 
   const todayKey = toDateKey(new Date());
+
+  useEffect(() => {
+    const node = calendarRef.current;
+    if (!node) return;
+
+    const update = () => {
+      setDetailsMaxHeight(node.getBoundingClientRect().height);
+    };
+
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    window.addEventListener("resize", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   const range = useMemo(() => {
     if (view === "day") {
@@ -314,7 +331,7 @@ const ScheduleCalendarPage = () => {
       <header
         className="flex flex-col gap-4 rounded-3xl px-6 py-5 text-white shadow-[0_4px_8px_rgba(17,33,56,0.35)] lg:flex-row lg:items-start lg:justify-between"
         style={{
-          backgroundImage: `linear-gradient(135deg, ${BLUE} 0%, #1E3E6E 55%, ${NAVY} 100%)`,
+          backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
         }}
       >
         <div>
@@ -557,9 +574,9 @@ const ScheduleCalendarPage = () => {
         </p>
       )}
 
-      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[2fr_1fr]">
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[2fr_1fr]">
         {/* CALENDAR GRID */}
-        <div className={`${cardClass} overflow-hidden`}>
+        <div ref={calendarRef} className={`${cardClass} overflow-hidden`}>
           <div className="border-b border-[#E5E8EF] px-5 py-3.5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-[#2E5A99]">
               {view === "month"
@@ -660,14 +677,17 @@ const ScheduleCalendarPage = () => {
         </div>
 
         {/* DETAILS */}
-        <aside className={`${cardClass} overflow-hidden`}>
-          <div className="border-b border-[#E5E8EF] px-5 py-3.5">
+        <aside
+          className={`${cardClass} flex w-full flex-col overflow-hidden`}
+          style={detailsMaxHeight ? { height: detailsMaxHeight } : undefined}
+        >
+          <div className="shrink-0 border-b border-[#E5E8EF] px-5 py-3.5">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-[#2E5A99]">
               Details
             </h2>
           </div>
 
-          <div className="p-5">
+          <div className="min-h-0 flex-1 overflow-y-auto p-5">
             <p className="text-base font-bold text-[#112138]">
               {selectedLabel}
             </p>

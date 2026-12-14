@@ -17,7 +17,7 @@ import {
 import VenueService from "../../../services/VenueService";
 import type { VenueColumns } from "../../../interfaces/VenueColumns";
 
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -74,6 +74,42 @@ const VenueThumb = ({
   );
 };
 
+type RatePreview = {
+  pricing_basis: "hourly" | "daily";
+  hourly_rate: string | null;
+  daily_rate: string | null;
+  overtime_rate: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  is_active: boolean;
+};
+
+const peso = (value: number | string | null) =>
+  Number(value || 0).toLocaleString("en-PH", {
+    style: "currency",
+    currency: "PHP",
+    minimumFractionDigits: 2,
+  });
+
+const chargePreview = (rates: RatePreview[]): string => {
+  const today = new Date().toISOString().slice(0, 10);
+  const rate = rates
+    .filter((item) => {
+      if (!item.is_active || item.effective_from > today) return false;
+      return !item.effective_to || item.effective_to >= today;
+    })
+    .sort((left, right) => right.effective_from.localeCompare(left.effective_from))[0];
+
+  if (!rate) return "Charge: not yet configured";
+
+  const booking =
+    rate.pricing_basis === "hourly"
+      ? `${peso(rate.hourly_rate)} per hour`
+      : `${peso(rate.daily_rate)} per day`;
+
+  return `Charge: ${booking} · Overtime ${peso(rate.overtime_rate)} per hour`;
+};
+
 // ============================================================
 // VENUE DROPDOWN
 // ============================================================
@@ -98,7 +134,30 @@ const VenueSelect = ({
   error,
 }: VenueSelectProps) => {
   const [open, setOpen] = useState(false);
+  const [charges, setCharges] = useState<Record<number, string>>({});
   const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const ids = venues.map((venue) => venue.venue_id);
+
+    Promise.all(
+      ids.map(async (id) => {
+        try {
+          const response = await VenueService.loadRates(id);
+          return [id, chargePreview(response.data.data ?? [])] as const;
+        } catch {
+          return [id, "Charge: not available"] as const;
+        }
+      }),
+    ).then((rows) => {
+      if (!cancelled) setCharges(Object.fromEntries(rows));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [venues]);
 
   const selectedVenue =
     venues.find((venue) => String(venue.venue_id) === value) ?? null;
@@ -154,6 +213,9 @@ const VenueSelect = ({
               <span className={`block truncate text-xs ${MUTED}`}>
                 {selectedVenue.location} • Capacity{" "}
                 {selectedVenue.capacity.toLocaleString()}
+              </span>
+              <span className="block truncate text-xs font-medium text-[#1B3A80]">
+                {charges[selectedVenue.venue_id] ?? "Charge: loading"}
               </span>
             </span>
           </span>
@@ -232,6 +294,10 @@ const VenueSelect = ({
                       <Package size={12} className="text-[#2E5A99]" />
                       {resourceCount}{" "}
                       {resourceCount === 1 ? "resource" : "resources"}
+                    </span>
+
+                    <span className="font-medium text-[#1B3A80]">
+                      {charges[venue.venue_id] ?? "Charge: loading"}
                     </span>
                   </span>
                 </span>

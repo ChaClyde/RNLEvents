@@ -1,5 +1,5 @@
 export const bannerClass =
-  "rounded-[28px] bg-[linear-gradient(90deg,var(--hero-from),var(--hero-to))] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]";
+  "rounded-[28px] bg-[linear-gradient(135deg,var(--hero-from)_0%,var(--hero-mid)_55%,var(--hero-to)_100%)] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]";
 
 export const bannerPrintBtn =
   "inline-flex items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] disabled:opacity-70";

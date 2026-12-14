@@ -8,7 +8,10 @@ import {
   HISTORY_END,
   HISTORY_START,
   bookingDateError,
+  firstClosedDay,
   isAllowedBookingDate,
+  DEFAULT_BOOKING_LIMITS,
+  type BookingLimits,
 } from "./EventBookingSchedule";
 
 // One message per field, e.g. { vehicle_id: "This vehicle is already booked..." }
@@ -145,7 +148,7 @@ const STATUS_STYLES: Record<VehicleBookingStatus, string> = {
 const STAGE_LABELS: Record<VehicleApprovalStage, string> = {
   office_head: "Unit Head",
   vehicle_admin: "Vehicle Admin",
-  vehicle_approval: "Admin Approvals",
+  vehicle_approval: "Budget Approvals",
   oic_budget: "OIC, Accounting/Budgeting Office",
   super_admin: "Super Admin",
 };
@@ -277,6 +280,7 @@ export const isValidPassengerCount = (count: number): boolean =>
 export const validateVehicleBookingForm = (
   form: VehicleBookingFormData,
   historyBypass = false,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
 ): VehicleBookingFieldErrors => {
   const errors: VehicleBookingFieldErrors = {};
   const today = getToday();
@@ -311,8 +315,8 @@ export const validateVehicleBookingForm = (
 
   if (!form.travel_date) {
     errors.travel_date = "Travel date is required.";
-  } else if (!isAllowedBookingDate(form.travel_date, today, historyBypass)) {
-    errors.travel_date = bookingDateError(form.travel_date, today);
+  } else if (!isAllowedBookingDate(form.travel_date, today, historyBypass, limits)) {
+    errors.travel_date = bookingDateError(form.travel_date, today, limits);
   }
 
   if (!form.departure_time) {
@@ -324,6 +328,25 @@ export const validateVehicleBookingForm = (
   } else if (form.travel_date && form.expected_return_date < form.travel_date) {
     errors.expected_return_date =
       "Return date cannot be before the travel date.";
+  } else if (
+    !isAllowedBookingDate(form.expected_return_date, today, historyBypass, limits)
+  ) {
+    errors.expected_return_date = bookingDateError(
+      form.expected_return_date,
+      today,
+      limits,
+    );
+  } else if (form.travel_date && !errors.travel_date) {
+    const blocked = firstClosedDay(
+      form.travel_date,
+      form.expected_return_date,
+      today,
+      historyBypass,
+      limits,
+    );
+    if (blocked) {
+      errors.expected_return_date = bookingDateError(blocked, today, limits);
+    }
   }
 
   if (!form.expected_return_time) {
@@ -499,6 +522,14 @@ export type VehicleChargeLine = {
 
 const money = (amount: number) =>
   `₱${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+export const destinationChargeLabel = (row: VehicleDestination): string => {
+  if (!row.withinCapiz) return "₱7,000.00 for every seat";
+  if (row.basis === "per_person" && row.fare != null) {
+    return `${money(row.fare)} per person`;
+  }
+  return "No printed rate";
+};
 
 export const driverMealPlan = (
   travelDate: string,

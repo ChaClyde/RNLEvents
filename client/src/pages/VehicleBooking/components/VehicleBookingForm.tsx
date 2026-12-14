@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { toast } from "sonner";
+import { guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import {
   AlertCircle,
+  Building2,
   CalendarDays,
   Car,
   Check,
@@ -25,6 +27,9 @@ import type {
   VehicleBookingOffice,
   VehicleBookingVehicle,
 } from "../../../interfaces/VehicleBookingColumns";
+import type { UserColumns } from "../../../interfaces/UserColumns";
+import UserService from "../../../services/UserService";
+import { RoleSlug } from "../../../permissions";
 
 import {
   describeChargeLine,
@@ -37,14 +42,19 @@ import {
   outsideRoxasDestination,
   validateVehicleBookingForm,
   vehicleAllowedOutsideRoxas,
+  destinationChargeLabel,
   vehicleChargeEstimate,
   vehicleDestinations,
   vehicleSeatingNote,
   type VehicleBookingFieldErrors,
 } from "../../../interfaces/VehicleBookingHelpers";
-import { HISTORY_START } from "../../../interfaces/EventBookingSchedule";
+import {
+  HISTORY_START,
+  bookingWindowHint,
+  furthestSelectableDate,
+} from "../../../interfaces/EventBookingSchedule";
 import { useAuth } from "../../../contexts/AuthContext";
-import { RoleSlug } from "../../../permissions";
+import { useBookingLimits } from "../../../hooks/useBookingLimits";
 
 import AvailabilityService, {
   type AvailabilityResponse,
@@ -81,7 +91,7 @@ const describeTripConflict = (
 // ============================================================
 
 const GRADIENT =
-  "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+  "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -590,7 +600,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     text: "Submitting this form does not automatically confirm your reservation. Your request will undergo the university's approval process.",
   },
   initialData,
-  offices = [],
+  offices: _offices = [],
   vehicles = [],
   drivers = [],
   serverErrors,
@@ -598,18 +608,19 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
   submitLabel = "Submit Request",
   submittingLabel = "Saving...",
   requireLetter = false,
-  emergency = false,
+  emergency: _emergency = false,
   bookingId,
   existingLetter = null,
   onSubmit,
   onCancel,
 }) => {
   const { user } = useAuth();
-  const chooseOffice =
-    emergency && user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const picksRequester = !initialData && user?.role?.slug === RoleSlug.SUPER_ADMIN;
   const historyBypass = user?.role?.slug === RoleSlug.SUPER_ADMIN;
+  const bookingLimits = useBookingLimits();
   const today = getToday();
   const earliestTravel = HISTORY_START;
+  const latestTravel = furthestSelectableDate(today, historyBypass, bookingLimits);
   const [form, setForm] = useState<VehicleBookingFormData>({
     ...initialVehicleBookingForm,
     ...initialData,
@@ -623,10 +634,49 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
   const [letterViewError, setLetterViewError] = useState("");
   const [calendar, setCalendar] = useState<"vehicles" | "drivers" | null>(null);
   const [conflict, setConflict] = useState<string[] | null>(null);
+  const [requesterDirectory, setRequesterDirectory] = useState<UserColumns[]>([]);
+  const [selectedRequesterId, setSelectedRequesterId] = useState("");
+
+  useEffect(() => {
+    if (!picksRequester) return;
+    let cancelled = false;
+
+    UserService.loadUsers({ account_status: "Active" })
+      .then((response) => {
+        const rows = response.data?.users ?? response.data?.data ?? [];
+        if (!cancelled) {
+          setRequesterDirectory(Array.isArray(rows) ? rows : []);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setRequesterDirectory([]);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [picksRequester]);
+
+  const applyRequester = (person: UserColumns) => {
+    const requestedBy =
+      person.full_name?.trim() ||
+      [person.first_name, person.middle_name, person.last_name, person.suffix_name]
+        .filter((part) => part && part.trim())
+        .join(" ");
+
+    setSelectedRequesterId(String(person.user_id));
+    setForm((previous) => ({
+      ...previous,
+      requested_by: requestedBy,
+      email: person.email ?? "",
+      tel_number: person.contact_number ?? "",
+      office_id: person.office_id ?? undefined,
+    }));
+  };
 
   useEffect(() => {
     const officeId = user?.office_id;
-    if (initialData?.office_id || officeId == null) return;
+    if (initialData?.office_id || picksRequester || officeId == null) return;
 
     setForm((previous) =>
       previous.office_id ? previous : { ...previous, office_id: officeId },
@@ -729,9 +779,49 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     ? vehicles.filter((vehicle) => vehicleAllowedOutsideRoxas(vehicle.vehicle_name))
     : vehicles;
 
-  const vehicleItems = useMemo<PickerItem[]>(
-    () =>
-      bookableVehicles.map((vehicle) => {
+  const vehicleItems = useMemo<PickerItem[]>(() => {
+    const pesos = (amount: number) =>
+      `₱${amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    const chargeDetail = (vehicleName?: string | null): string => {
+      if (form.specific_destination) {
+        return "Charge: no printed rate. Vehicle Admin enters it during review.";
+      }
+
+      const estimate = vehicleChargeEstimate(
+        form.destination,
+        form.travel_date,
+        form.expected_return_date,
+        Number(form.passenger_count || 1),
+        form.departure_time,
+        form.expected_return_time,
+        vehicleName,
+      );
+
+      if (!estimate) {
+        return form.destination
+          ? "Charge: no printed per-person rate for this destination."
+          : "Charge: choose a destination to see the fare.";
+      }
+
+      return estimate
+        .map((line) => {
+          if (line.id === "vehicle_charge" && line.basis === "per_person") {
+            return `Charge: ${pesos(line.unit_amount)} per person · ${pesos(line.quantity * line.unit_amount)} total`;
+          }
+          if (line.id === "vehicle_charge") {
+            return "Charge: ₱7,000.00 for every seat";
+          }
+          if (line.id === "overnight") {
+            const nights = line.quantity === 1 ? "night" : "nights";
+            return `Overnight: ₱1,000.00 × ${line.quantity} ${nights}`;
+          }
+          return `${line.label}: ${pesos(line.quantity * line.unit_amount)}`;
+        })
+        .join(" · ");
+    };
+
+    return bookableVehicles.map((vehicle) => {
         const name = vehicle.vehicle_name || `Vehicle #${vehicle.vehicle_id}`;
 
         return {
@@ -746,6 +836,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
             ]
               .filter(Boolean)
               .join(" · "),
+            chargeDetail(vehicle.vehicle_name),
             vehicle.availability_message,
             ...maintenanceLines(
               vehicle.current_maintenance || vehicle.next_maintenance,
@@ -779,9 +870,17 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
             />
           ),
         };
-      }),
-    [bookableVehicles],
-  );
+      });
+  }, [
+    bookableVehicles,
+    form.destination,
+    form.specific_destination,
+    form.travel_date,
+    form.expected_return_date,
+    form.passenger_count,
+    form.departure_time,
+    form.expected_return_time,
+  ]);
 
   const driverItems = useMemo<PickerItem[]>(
     () =>
@@ -958,21 +1057,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
   const revealMistakes = (validationErrors: VehicleBookingFieldErrors) => {
     setErrors(validationErrors);
-    const entries = Object.entries(validationErrors).filter(
-      (entry) => entry[1],
-    );
-    const first = entries[0];
-    if (!first) return;
-    toast.error(
-      entries.length === 1
-        ? first[1]
-        : `The form still needs ${entries.length} items. Start with: ${first[1]}`,
-    );
-    window.setTimeout(() => {
-      document
-        .querySelector(`[data-field="${first[0]}"]`)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    }, 50);
+    guideFormMistakes(validationErrors);
   };
 
   useEffect(() => {
@@ -1023,9 +1108,50 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
     if (loading) return;
 
-    const validationErrors = validateVehicleBookingForm(form, historyBypass);
-    if (chooseOffice && !form.office_id) {
-      validationErrors.office_id = "Select a requesting office.";
+    const accountName =
+      user?.full_name?.trim() ||
+      [user?.first_name, user?.middle_name, user?.last_name, user?.suffix_name]
+        .filter((part) => part && part.trim())
+        .join(" ");
+    const bookingForm =
+      initialData || picksRequester
+        ? form
+        : {
+            ...form,
+            requested_by: accountName,
+            email: user?.email?.trim() ?? "",
+            tel_number: (user?.contact_number ?? "").trim(),
+            office_id: user?.office_id ?? undefined,
+          };
+    const validationErrors = validateVehicleBookingForm(
+      bookingForm,
+      historyBypass,
+      bookingLimits,
+    );
+    if (picksRequester && !selectedRequesterId) {
+      validationErrors.requested_by = "Select the user this booking is for.";
+      delete validationErrors.email;
+      delete validationErrors.tel_number;
+      delete validationErrors.office_id;
+    } else if (!initialData && !bookingForm.requested_by.trim()) {
+      validationErrors.requested_by = picksRequester
+        ? "The selected user has no name on their account."
+        : "Your account has no name. Update My Profile before booking.";
+    }
+    if (picksRequester && selectedRequesterId && !bookingForm.tel_number.trim()) {
+      validationErrors.tel_number =
+        "The selected user has no contact number. Add one on their account before booking.";
+    } else if (!initialData && !picksRequester && !bookingForm.tel_number.trim()) {
+      validationErrors.tel_number =
+        "Add a contact number in My Profile. It is placed on this booking automatically.";
+    }
+    if (picksRequester && selectedRequesterId && !bookingForm.email.trim()) {
+      validationErrors.email = "The selected user has no email address.";
+    } else if (!initialData && !picksRequester && !bookingForm.email.trim()) {
+      validationErrors.email = "Your account has no email address.";
+    }
+    if (picksRequester && selectedRequesterId && !bookingForm.office_id) {
+      validationErrors.office_id = "The selected user has no office on their account.";
     }
     const seated = vehicles.find((item) => item.vehicle_id === form.vehicle_id);
     if (seated?.capacity && Number(form.passenger_count) > seated.capacity) {
@@ -1068,11 +1194,12 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
     await onSubmit(
       {
-        ...form,
-        requested_by: form.requested_by.trim(),
-        email: form.email.trim(),
-        tel_number: form.tel_number.trim(),
-        destination: form.destination.trim(),
+        ...bookingForm,
+        requested_by: bookingForm.requested_by.trim(),
+        email: bookingForm.email.trim(),
+        tel_number: bookingForm.tel_number.trim(),
+        office_id: bookingForm.office_id,
+        destination: bookingForm.destination.trim(),
         specific_destination: Boolean(form.specific_destination),
         destination_address: form.destination_address?.trim() || null,
         purpose: form.purpose.trim(),
@@ -1114,10 +1241,6 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
     (message): message is string => Boolean(message),
   );
   const hasErrors = errorMessages.length > 0;
-  const requestorOffice =
-    offices.find((office) => office.office_id === (form.office_id ?? user?.office_id))
-      ?.office_name ?? "Taken from the office on your account.";
-
   // ========================================
   // RENDER
   // ========================================
@@ -1215,7 +1338,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                         .filter((row) => row.withinCapiz)
                         .map((row) => (
                           <option key={row.name} value={row.name}>
-                            {row.name}
+                            {row.name} — {destinationChargeLabel(row)}
                           </option>
                         ))}
                     </optgroup>
@@ -1224,12 +1347,12 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                         .filter((row) => !row.withinCapiz)
                         .map((row) => (
                           <option key={row.name} value={row.name}>
-                            {row.name}
+                            {row.name} — {destinationChargeLabel(row)}
                           </option>
                         ))}
                     </optgroup>
                     <option value={SPECIFIC_DESTINATION}>
-                      Specific destination
+                      Specific destination — no printed rate
                     </option>
                   </select>
                 </Field>
@@ -1467,13 +1590,12 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                     className={INPUT}
                     value={form.travel_date}
                     min={earliestTravel}
+                    max={latestTravel}
                     onChange={(e) => updateField("travel_date", e.target.value)}
                     disabled={loading}
                   />
                   <p className="mt-1.5 text-xs text-gray-500">
-                    {historyBypass
-                      ? "As Super Admin you can enter records from September 1 through December 31, 2026, including times that have already passed."
-                      : "Past records can start on September 1, 2026. New trips still need 2 days' notice."}
+                    {bookingWindowHint(bookingLimits, historyBypass)}
                   </p>
                 </Field>
 
@@ -1499,6 +1621,7 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
                     className={INPUT}
                     value={form.expected_return_date}
                     min={form.travel_date || today}
+                    max={latestTravel}
                     onChange={(e) =>
                       updateField("expected_return_date", e.target.value)
                     }
@@ -1566,103 +1689,76 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
               </div>
             </Section>
 
-            {/* REQUESTER INFORMATION */}
-            <Section
-              icon={<UserRound size={18} className="text-[#2E5A99]" />}
-              title="Requester Information"
-              description="Provide the contact details of the person requesting the vehicle."
-            >
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {picksRequester && (
+              <Section
+                icon={<Building2 size={18} className="text-[#2E5A99]" />}
+                title="Requester"
+                description="The selected account supplies the name, email, contact number, and office on this request."
+              >
                 <Field
-                  label="Requester Name *"
+                  label="User *"
                   field="requested_by"
-                  error={errors.requested_by}
+                  error={
+                    errors.requested_by ||
+                    errors.email ||
+                    errors.tel_number ||
+                    errors.office_id
+                  }
                 >
-                  <input
+                  <select
                     className={INPUT}
-                    value={form.requested_by}
-                    onChange={(e) => updateField("requested_by", e.target.value)}
-                    placeholder="Enter requester name"
-                    maxLength={150}
+                    value={selectedRequesterId}
+                    onChange={(event) => {
+                      const person = requesterDirectory.find(
+                        (item) => String(item.user_id) === event.target.value,
+                      );
+                      if (person) applyRequester(person);
+                      else setSelectedRequesterId("");
+                    }}
                     disabled={loading}
-                  />
-                </Field>
-
-                <Field label="Email Address *" field="email" error={errors.email}>
-                  <input
-                    type="email"
-                    className={INPUT}
-                    value={form.email}
-                    onChange={(e) => updateField("email", e.target.value)}
-                    placeholder="Enter email address"
-                    maxLength={150}
-                    disabled={loading}
-                  />
-                </Field>
-
-                <Field
-                  label="Contact Number *"
-                  field="tel_number"
-                  error={errors.tel_number}
-                >
-                  <input
-                    className={INPUT}
-                    value={form.tel_number}
-                    onChange={(e) => updateField("tel_number", e.target.value)}
-                    placeholder="Enter contact number"
-                    maxLength={30}
-                    disabled={loading}
-                  />
-                </Field>
-
-                {chooseOffice ? (
-                  <Field
-                    label="Requesting Office *"
-                    field="office_id"
-                    error={errors.office_id}
                   >
-                    <select
-                      className={INPUT}
-                      value={form.office_id ?? ""}
-                      onChange={(e) =>
-                        updateField(
-                          "office_id",
-                          e.target.value ? Number(e.target.value) : undefined,
-                        )
-                      }
-                      disabled={loading}
-                    >
-                      <option value="">Select an office</option>
-                      {offices
-                        .filter((office) => !office.is_deleted)
-                        .map((office) => (
-                          <option key={office.office_id} value={office.office_id}>
-                            {office.office_code
-                              ? `${office.office_name} (${office.office_code})`
-                              : office.office_name}
+                    <option value="">Select a user</option>
+                    {requesterDirectory
+                      .filter((person) => !person.is_deleted)
+                      .map((person) => {
+                        const name =
+                          person.full_name?.trim() ||
+                          [person.first_name, person.last_name].filter(Boolean).join(" ");
+                        const office = person.office?.office_name;
+                        return (
+                          <option key={person.user_id} value={person.user_id}>
+                            {office ? `${name} · ${office}` : name}
                           </option>
-                        ))}
-                    </select>
-                    <p className="mt-1.5 text-xs text-[#8A97B8]">
-                      Choose the office this emergency request is for.
-                    </p>
-                  </Field>
-                ) : (
-                  user?.office_id && (
-                    <Field label="Requesting Office">
-                      <input
-                        className={`${INPUT} bg-[#F5F8FF]`}
-                        value={requestorOffice}
-                        readOnly
-                      />
-                      <p className="mt-1.5 text-xs text-[#8A97B8]">
-                        Taken from the office on your account.
-                      </p>
-                    </Field>
-                  )
-                )}
-              </div>
-            </Section>
+                        );
+                      })}
+                  </select>
+                </Field>
+                {selectedRequesterId && form.requested_by ? (
+                  <dl className="grid grid-cols-1 gap-2 rounded-2xl bg-[#F5F8FF] p-4 text-sm sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[#5B6678]">Name</dt>
+                      <dd className="font-semibold text-[#112138]">{form.requested_by}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Email</dt>
+                      <dd className="font-semibold text-[#112138]">{form.email || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Contact number</dt>
+                      <dd className="font-semibold text-[#112138]">{form.tel_number || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-[#5B6678]">Office</dt>
+                      <dd className="font-semibold text-[#112138]">
+                        {requesterDirectory.find(
+                          (person) => String(person.user_id) === selectedRequesterId,
+                        )?.office?.office_name || "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : null}
+              </Section>
+            )}
 
             {/* LETTER OF REQUEST */}
             <section className={CARD} data-field="letter">
@@ -1673,10 +1769,8 @@ const VehicleBookingForm: FC<VehicleBookingFormProps> = ({
 
               <p className="mb-3 text-sm text-[#5B6678]">
                 {existingLetter
-                  ? "View the current letter, replace it, or remove it. A replacement must be a PDF, JPG, or PNG up to 5 MB."
-                  : requireLetter
-                    ? "Required for a new request. Attach a PDF, JPG, or PNG up to 5 MB."
-                    : "Attach a PDF, JPG, or PNG up to 5 MB."}
+                  ? "Optional. View the current letter, replace it, or remove it. A replacement must be a PDF, JPG, or PNG up to 5 MB."
+                  : "Optional. Attach a PDF, JPG, or PNG up to 5 MB."}
               </p>
 
               {keptLetter ? (

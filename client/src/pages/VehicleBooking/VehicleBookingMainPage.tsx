@@ -412,13 +412,13 @@ const VehicleBookingMainPage: React.FC = () => {
         <div className="mx-auto max-w-[1600px] space-y-6">
           <header
             className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
-            style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+            style={{ backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }}
           >
             <div>
               <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
                 FilSched
               </p>
-              <h1 className="text-[32px] font-bold leading-[1.15]">Vehicle Booking</h1>
+              <h1 className="text-[32px] font-bold leading-[1.15]">Trip Booking List</h1>
               <p className="text-lg leading-tight text-white">
                 {hasEmergencyBypass
                   ? "Ordinary requests stay here until the Unit Head approves them. An emergency booking is saved here and goes straight to Admin Approvals."

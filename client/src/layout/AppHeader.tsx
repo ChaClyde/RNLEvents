@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiLogOut, FiMenu, FiMoon, FiSun, FiUser } from "react-icons/fi";
 import { FaBell } from "react-icons/fa";
 
@@ -12,6 +12,7 @@ import NotificationService, {
 } from "../services/NotificationService";
 import { profilePhotoSrc } from "../services/AxiosInstance";
 import { useTheme } from "../pages/Settings/preferences";
+import { pageLabelFor } from "./DocumentTitle";
 
 // The logo must live inside the client app so Vite can bundle it:
 // client/src/assets/fs.png
@@ -72,9 +73,11 @@ const UserAvatar = ({
 
 const AppHeader = () => {
   const { isOpen, toggleUserMenu } = useHeader();
-  const { isOpen: isSidebarOpen, toggleSidebar } = useSidebar();
+  const { isOpen: isSidebarOpen, isDesktopOpen, toggleSidebar } = useSidebar();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const directory = pageLabelFor(pathname);
   const [theme, setTheme] = useTheme();
 
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
@@ -178,18 +181,32 @@ const AppHeader = () => {
               <FiMenu size={26} strokeWidth={2.5} />
             </button>
 
-            <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
               <img
                 src={logo}
                 alt="FilSched logo"
-                className="h-10 w-10 shrink-0 select-none rounded-xl object-contain sm:h-[4.25rem] sm:w-[4.25rem] sm:rounded-2xl"
+                className="h-12 w-12 shrink-0 select-none rounded-2xl object-contain sm:h-16 sm:w-16"
                 draggable={false}
               />
 
-              <span className="min-w-0 truncate bg-linear-to-r from-white via-[#F6E7A2] to-[#F5C400] bg-clip-text font-['Barlow_Condensed',ui-sans-serif,sans-serif] text-[1.65rem] font-extrabold uppercase italic leading-none tracking-[0.04em] text-transparent sm:text-[2.15rem]">
-                FilSched
-              </span>
+              {isDesktopOpen ? (
+                <span className="min-w-0">
+                  <span className="block truncate select-none bg-linear-to-r from-white via-[#F6E7A2] to-[#F5C400] bg-clip-text font-['Barlow_Condensed',ui-sans-serif,sans-serif] text-xl font-extrabold uppercase italic leading-none tracking-[0.04em] text-transparent sm:text-2xl">
+                    FilSched
+                  </span>
+                </span>
+              ) : null}
             </div>
+
+            {directory ? (
+              <>
+                <span className="mx-1 hidden h-8 w-px shrink-0 bg-white/25 md:block" aria-hidden="true" />
+                <p className="hidden min-w-0 items-center gap-2 md:flex" aria-label="Current page">
+                  <span className="h-2 w-2 shrink-0 rounded-full bg-[#3781fc] shadow-[0_0_0_4px_rgba(55,129,252,0.28)]" />
+                  <span className="truncate text-sm font-semibold text-white">{directory}</span>
+                </p>
+              </>
+            ) : null}
           </div>
 
           {/* Right: bell + profile menu */}

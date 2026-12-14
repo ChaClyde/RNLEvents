@@ -1,19 +1,13 @@
 import { useEffect, useMemo, useState, type FC, type ReactNode } from "react";
 import { LazyListFooter, useLazyList } from "../../../components/LazyList/useLazyList";
 import {
-  Building2,
-  CircleCheck,
-  CircleX,
   Download,
   Eye,
   MapPin,
-  Package,
   Pencil,
   Plus,
-  RefreshCw,
   Search,
   Trash2,
-  Users,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -26,7 +20,6 @@ interface VenueListProps {
   venues: VenueColumns[];
   loading?: boolean;
   error?: string;
-  tabs?: ReactNode; // rendered between the filters and the table
   onAddVenue?: () => void;
   onView: (venue: VenueColumns) => void;
   onEdit: (venue: VenueColumns) => void;
@@ -94,7 +87,6 @@ const VenueList: FC<VenueListProps> = ({
   venues,
   loading = false,
   error,
-  tabs,
   onAddVenue,
   onView,
   onEdit,
@@ -201,86 +193,169 @@ const VenueList: FC<VenueListProps> = ({
   // EXPORT PDF
   // ==========================================
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (filteredVenues.length === 0) return;
 
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-    });
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 12;
+    const navy: [number, number, number] = [18, 58, 140];
+    const gold: [number, number, number] = [255, 184, 0];
+    const ink: [number, number, number] = [30, 41, 59];
+    const muted: [number, number, number] = [100, 116, 139];
 
-    doc.setFontSize(16);
+    const loadImage = async (src: string) => {
+      const response = await fetch(src);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    };
+
+    const [seal, mark] = await Promise.all([
+      loadImage("/fcu-seal.png"),
+      loadImage("/filsched-logo.png"),
+    ]);
+
+    if (seal) doc.addImage(seal, "PNG", margin, 10, 18, 18);
+    if (mark) doc.addImage(mark, "PNG", margin + 22, 12, 18, 14);
+
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(17, 33, 56);
-    doc.text("Venue Management Report", 148.5, 15, {
-      align: "center",
-    });
+    doc.setFontSize(18);
+    const wordX = margin + 44;
+    doc.setTextColor(...navy);
+    doc.text("FILS", wordX, 21);
+    doc.setTextColor(...gold);
+    doc.text("CHED", wordX + doc.getTextWidth("FILS"), 21);
 
-    doc.setFontSize(9);
+    doc.setTextColor(...navy);
+    doc.setFontSize(20);
+    doc.text("Venue Management Report", margin, 40);
+
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleString("en-PH")}`, 14, 23);
-    doc.text(`Total Records: ${filteredVenues.length}`, 14, 29);
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    const generated = new Date().toLocaleString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    });
+    doc.text(`Generated: ${generated}`, margin, 46);
+
+    const cards: [string, number][] = [
+      ["Total Venues", totalVenues],
+      ["Available Venues", availableVenues],
+      ["Unavailable Venues", unavailableVenues],
+      ["Total Capacity", totalCapacity],
+      ["Total Resources", totalResources],
+    ];
+    const gap = 3;
+    const boxWidth = (pageWidth - margin * 2 - gap * (cards.length - 1)) / cards.length;
+    const boxTop = 52;
+    const boxHeight = 20;
+
+    cards.forEach(([label, value], index) => {
+      const x = margin + index * (boxWidth + gap);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(x, boxTop, boxWidth, boxHeight, 2, 2);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(...muted);
+      const labelWidth = doc.getTextWidth(label);
+      doc.text(label, x + (boxWidth - labelWidth) / 2, boxTop + 7);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.setTextColor(...navy);
+      const valueText = value.toLocaleString();
+      const valueWidth = doc.getTextWidth(valueText);
+      doc.text(valueText, x + (boxWidth - valueWidth) / 2, boxTop + 15);
+    });
 
     autoTable(doc, {
-      startY: 35,
-      head: [
-        [
-          "#",
-          "Venue",
-          "Location",
-          "Capacity",
-          "Person in Charge",
-          "Overtime Rate",
-          "Resources",
-          "Status",
-        ],
-      ],
-      body: filteredVenues.map((venue, index) => [
-        index + 1,
+      startY: boxTop + boxHeight + 6,
+      margin: { left: margin, right: margin },
+      head: [["Venue", "Location", "Capacity", "Person in Charge", "Overtime Rate", "Resources", "Status"]],
+      body: filteredVenues.map((venue) => [
         venue.venue,
-        venue.location ?? "-",
+        venue.location ?? "—",
         `${(venue.capacity ?? 0).toLocaleString()} persons`,
         venue.person_in_charge || "Not assigned",
-        // The default PDF font can't render the peso sign
-        (overtimeLabels[venue.venue_id] ?? "Not yet configured").replace(
-          "₱",
-          "PHP ",
-        ),
+        (overtimeLabels[venue.venue_id] ?? "Not yet configured").replace("₱", "PHP "),
         `${venue.resources?.length ?? 0} items`,
         isAvailable(venue.status) ? "Available" : "Unavailable",
       ]),
-      theme: "grid",
       styles: {
-        fontSize: 8,
-        cellPadding: 3,
-        overflow: "linebreak",
+        fontSize: 7.5,
+        cellPadding: 2.2,
+        textColor: ink,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15,
         valign: "middle",
+        overflow: "linebreak",
       },
       headStyles: {
-        fillColor: [46, 90, 153],
+        fillColor: navy,
         textColor: [255, 255, 255],
         fontStyle: "bold",
-        halign: "center",
-      },
-      alternateRowStyles: {
-        fillColor: [245, 248, 255],
+        fontSize: 8,
       },
       columnStyles: {
-        0: { halign: "center", cellWidth: 10 },
-        3: { halign: "center" },
-        6: { halign: "center" },
-        7: { halign: "center" },
+        0: { cellWidth: 32, fontStyle: "bold" },
+        2: { cellWidth: 22, halign: "center" },
+        5: { cellWidth: 20, halign: "center" },
+        6: { cellWidth: 24, halign: "left", cellPadding: { left: 6, right: 2, top: 2.2, bottom: 2.2 } },
       },
-      margin: {
-        top: 35,
-        left: 14,
-        right: 14,
+      didParseCell: (data) => {
+        if (data.section !== "body") return;
+        if (data.column.index === 0) {
+          data.cell.styles.fillColor = [232, 241, 255];
+          data.cell.styles.textColor = navy;
+        }
+        if (data.column.index === 6) {
+          const available = data.cell.raw === "Available";
+          data.cell.styles.textColor = available ? [22, 163, 74] : [100, 116, 139];
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+      didDrawCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 6) return;
+        const available = data.cell.raw === "Available";
+        doc.setFillColor(available ? 34 : 148, available ? 197 : 163, available ? 94 : 184);
+        doc.circle(data.cell.x + 3.2, data.cell.y + data.cell.height / 2, 1.15, "F");
       },
     });
 
-    doc.save("filsched_venue_list.pdf");
+    const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 80;
+    let notesY = finalY + 12;
+    if (notesY > 275) {
+      doc.addPage();
+      notesY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(...navy);
+    doc.text("NOTES:", margin, notesY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...ink);
+    doc.text("Add notes here.", margin, notesY + 6);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.4);
+    doc.line(margin, notesY + 12, margin + 70, notesY + 12);
+
+    doc.save("venue-management-report.pdf");
   };
 
   // ==========================================
@@ -289,76 +364,6 @@ const VenueList: FC<VenueListProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* BANNER */}
-      <header
-        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
-        style={{
-          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
-        }}
-      >
-        <div>
-          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
-            FilSched
-          </p>
-          <h1 className="text-[32px] font-bold leading-[1.15]">
-            Venue Management
-          </h1>
-          <p className="text-lg leading-tight text-white">
-            Browse and manage registered university venues.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onRefresh}
-          disabled={!onRefresh || loading}
-          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FFB800] disabled:opacity-70"
-        >
-          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
-            <RefreshCw
-              size={14}
-              aria-hidden="true"
-              className={loading ? "animate-spin" : ""}
-            />
-          </span>
-          Refresh
-        </button>
-      </header>
-
-      {/* STATISTICS */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <StatCard
-          label="Total Venues"
-          value={totalVenues}
-          icon={<Building2 size={18} />}
-          edge="var(--stat-1)"
-        />
-        <StatCard
-          label="Available Venues"
-          value={availableVenues}
-          icon={<CircleCheck size={18} />}
-          edge="var(--stat-7)"
-        />
-        <StatCard
-          label="Unavailable Venues"
-          value={unavailableVenues}
-          icon={<CircleX size={18} />}
-          edge="var(--stat-8)"
-        />
-        <StatCard
-          label="Total Capacity"
-          value={totalCapacity}
-          icon={<Users size={18} />}
-          edge="var(--stat-2)"
-        />
-        <StatCard
-          label="Total Resources"
-          value={totalResources}
-          icon={<Package size={18} />}
-          edge="var(--stat-3)"
-        />
-      </div>
-
       {/* LOAD ERROR */}
       {error && (
         <div
@@ -422,7 +427,7 @@ const VenueList: FC<VenueListProps> = ({
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => void handleExportPDF()}
             disabled={filteredVenues.length === 0}
             className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -442,9 +447,6 @@ const VenueList: FC<VenueListProps> = ({
           )}
         </div>
       </section>
-
-      {/* TABS (passed in by the page) */}
-      {tabs}
 
       {/* VENUE TABLE */}
       <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
@@ -646,11 +648,11 @@ interface StatCardProps {
   edge: string; // left edge color
 }
 
-const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
+export const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -661,7 +663,7 @@ const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

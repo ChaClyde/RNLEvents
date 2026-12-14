@@ -16,7 +16,7 @@ const PAGE_TITLES: { path: string; label: string }[] = [
   { path: "/drivers", label: "Driver List" },
   { path: "/trips", label: "Trip List" },
   { path: "/event-bookings", label: "Event Booking List" },
-  { path: "/vehicle-bookings", label: "Vehicle Booking List" },
+  { path: "/vehicle-bookings", label: "Trip Booking List" },
   { path: "/approvals/venues", label: "Venue Approvals" },
   { path: "/approvals/vehicles", label: "Vehicle Approvals" },
   { path: "/reports/events", label: "Event Reports" },
@@ -34,15 +34,20 @@ const PAGE_TITLES: { path: string; label: string }[] = [
   { path: "/", label: "Dashboard" },
 ];
 
+export const pageLabelFor = (pathname: string) => {
+  const match = PAGE_TITLES.find(
+    (page) => pathname === page.path || (page.path !== "/" && pathname.startsWith(`${page.path}/`)),
+  );
+
+  return match?.label ?? "";
+};
+
 const DocumentTitle = () => {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    const match = PAGE_TITLES.find(
-      (page) => pathname === page.path || (page.path !== "/" && pathname.startsWith(`${page.path}/`)),
-    );
-
-    document.title = match ? `FilSched - ${match.label}` : "FilSched";
+    const label = pageLabelFor(pathname);
+    document.title = label ? `FilSched - ${label}` : "FilSched";
   }, [pathname]);
 
   return null;

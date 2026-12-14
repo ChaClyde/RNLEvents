@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import VehicleService from "../../../services/VehicleService";
 import type {
   VehicleColumns,
@@ -42,7 +43,7 @@ interface EditVehicleFormModalProps {
 }
 
 // Palette shared with the Add Vehicle and Add Venue modals
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -166,6 +167,7 @@ const EditVehicleFormModal: FC<EditVehicleFormModalProps> = ({
 
       if (status === 422) {
         setErrors(fieldErrors);
+        guideFormMistakes(fieldErrors);
       } else {
         setServerError(message);
       }
@@ -179,8 +181,6 @@ const EditVehicleFormModal: FC<EditVehicleFormModalProps> = ({
   const preview = imagePreview ?? (removeImage ? null : vehicle.image_url);
   const canRemove =
     Boolean(image) || (Boolean(vehicle.image_url) && !removeImage);
-
-  const hasErrors = Object.values(errors).some(Boolean) || Boolean(imageError);
 
   return (
     <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
@@ -213,14 +213,7 @@ const EditVehicleFormModal: FC<EditVehicleFormModalProps> = ({
         </div>
 
         {/* Validation summary */}
-        {hasErrors && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
-          >
-            Please fix the highlighted fields below and try again.
-          </div>
-        )}
+        <FormMistakeSummary errors={errors} />
 
         <VehicleFormError message={serverError} />
 

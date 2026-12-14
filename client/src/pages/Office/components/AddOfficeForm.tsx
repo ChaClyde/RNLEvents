@@ -3,6 +3,7 @@ import { isAxiosError } from "axios";
 import { Building2, FileText, Phone, ToggleRight } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import { guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import SubmitButton from "../../../components/Button/SubmitButton";
 import CloseButton from "../../../components/Button/CloseButton";
 import FloatingLabelInput from "../../../components/Input/FloatingLabelInput";
@@ -83,6 +84,7 @@ const AddOfficeModal: FC<AddOfficeModalProps> = ({
       if (isAxiosError(error) && error.response?.status === 422) {
         const fieldErrors: OfficeFieldErrors = error.response.data.errors ?? {};
         setErrors(fieldErrors);
+        guideFormMistakes(fieldErrors);
 
         if (Object.keys(fieldErrors).length === 0) {
           setFormError(

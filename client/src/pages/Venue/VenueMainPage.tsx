@@ -1,5 +1,13 @@
-import { useCallback, useEffect, useState, type FC, type ReactNode } from "react";
-import { Package, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type FC, type ReactNode } from "react";
+import {
+  Building2,
+  CircleCheck,
+  CircleX,
+  Clock,
+  Package,
+  RefreshCw,
+  Users,
+} from "lucide-react";
 
 import VenueService from "../../services/VenueService";
 import type { VenueColumns } from "../../interfaces/VenueColumns";
@@ -8,7 +16,7 @@ import { useToastMessage } from "../../hooks/useToastMessage";
 import ToastMessage from "../../components/ToastMessage/ToastMessage";
 import Spinner from "../../components/Spinner/Spinner";
 
-import VenueList from "./components/VenueList";
+import VenueList, { StatCard } from "./components/VenueList";
 import AddVenueFormModal from "./components/AddVenueFormModal";
 import DeleteVenueFormModal from "./components/DeleteFormModal";
 import EditVenueFormModal from "./components/EditFormModal";
@@ -24,6 +32,18 @@ const TABS: ReadonlyArray<readonly [VenueTab, string]> = [
   ["overtime", "Overtime Rates"],
 ];
 
+interface DatedRateRow {
+  overtime_rate: string | null;
+  effective_from: string;
+  effective_to: string | null;
+  is_active: boolean;
+}
+
+const isCurrentRate = (rate: DatedRateRow, today: string) => {
+  if (!rate.is_active || rate.effective_from > today) return false;
+  return !rate.effective_to || rate.effective_to >= today;
+};
+
 const VenueMainPage = () => {
   const [venues, setVenues] = useState<VenueColumns[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +57,9 @@ const VenueMainPage = () => {
 
   const [selectedVenue, setSelectedVenue] = useState<VenueColumns | null>(null);
   const [tab, setTab] = useState<VenueTab>("venues");
+  const [configuredOvertime, setConfiguredOvertime] = useState(0);
+  const [activeRateCount, setActiveRateCount] = useState(0);
+  const [overtimeChargeCount, setOvertimeChargeCount] = useState(0);
 
   const { message, isVisible, showToastMessage, closeToastMessage } =
     useToastMessage("", false);
@@ -75,6 +98,52 @@ const VenueMainPage = () => {
   useEffect(() => {
     loadVenues();
   }, [loadVenues]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const today = new Date().toISOString().slice(0, 10);
+
+    Promise.all(
+      venues.map(async (venue) => {
+        try {
+          const response = await VenueService.loadRates(venue.venue_id);
+          const current = ((response.data.data ?? []) as DatedRateRow[]).filter(
+            (rate) => isCurrentRate(rate, today),
+          );
+          return {
+            configured: current.length > 0,
+            active: current.length,
+            charged: current.filter((rate) => Number(rate.overtime_rate ?? 0) > 0)
+              .length,
+          };
+        } catch {
+          return { configured: false, active: 0, charged: 0 };
+        }
+      }),
+    ).then((rows) => {
+      if (cancelled) return;
+      setConfiguredOvertime(rows.filter((row) => row.configured).length);
+      setActiveRateCount(rows.reduce((sum, row) => sum + row.active, 0));
+      setOvertimeChargeCount(rows.reduce((sum, row) => sum + row.charged, 0));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [venues]);
+
+  const resources = useMemo(
+    () => venues.flatMap((venue) => venue.resources ?? []),
+    [venues],
+  );
+
+  const venuesWithResources = venues.filter(
+    (venue) => (venue.resources?.length ?? 0) > 0,
+  ).length;
+
+  const availableVenues = venues.filter(
+    (venue) => (venue.status ?? "").toLowerCase() === "available",
+  ).length;
 
   const handleView = (venue: VenueColumns) => {
     setSelectedVenue(venue);
@@ -116,7 +185,65 @@ const VenueMainPage = () => {
         onClose={closeToastMessage}
       />
 
-      {/* Tabs */}
+      <SectionBanner
+        title={
+          tab === "resources"
+            ? "Venue Resources"
+            : tab === "overtime"
+              ? "Overtime Rates"
+              : "Venue Management"
+        }
+        subtitle={
+          tab === "resources"
+            ? "Review the equipment and resources available in each venue."
+            : tab === "overtime"
+              ? "Set and review the hourly overtime rate for each venue."
+              : "Browse and manage registered university venues."
+        }
+        onRefresh={loadVenues}
+        loading={loading}
+        action={
+          tab === "resources" ? (
+            <button
+              type="button"
+              onClick={() => setIsResourcesOpen(true)}
+              className="inline-flex items-center gap-2 rounded-full bg-[#FFB800] px-6 py-3 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
+            >
+              <Package size={16} aria-hidden="true" />
+              Manage Resources
+            </button>
+          ) : undefined
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {tab === "resources" ? (
+          <>
+            <StatCard label="Total Resources" value={resources.length} icon={<Package size={18} />} edge="var(--stat-3)" />
+            <StatCard label="Venues With Resources" value={venuesWithResources} icon={<Building2 size={18} />} edge="var(--stat-1)" />
+            <StatCard label="Venues Without Resources" value={venues.length - venuesWithResources} icon={<CircleX size={18} />} edge="var(--stat-8)" />
+            <StatCard label="Available Items" value={resources.filter((item) => item.availability_type === "available").length} icon={<CircleCheck size={18} />} edge="var(--stat-7)" />
+            <StatCard label="Total Quantity" value={resources.reduce((sum, item) => sum + (item.total_quantity ?? 0), 0)} icon={<Users size={18} />} edge="var(--stat-2)" />
+          </>
+        ) : tab === "overtime" ? (
+          <>
+            <StatCard label="Total Venues" value={venues.length} icon={<Building2 size={18} />} edge="var(--stat-1)" />
+            <StatCard label="Rates Configured" value={configuredOvertime} icon={<CircleCheck size={18} />} edge="var(--stat-7)" />
+            <StatCard label="Not Yet Configured" value={venues.length - configuredOvertime} icon={<CircleX size={18} />} edge="var(--stat-8)" />
+            <StatCard label="Active Rate Records" value={activeRateCount} icon={<Clock size={18} />} edge="var(--stat-2)" />
+            <StatCard label="With Overtime Charge" value={overtimeChargeCount} icon={<Package size={18} />} edge="var(--stat-3)" />
+          </>
+        ) : (
+          <>
+            <StatCard label="Total Venues" value={venues.length} icon={<Building2 size={18} />} edge="var(--stat-1)" />
+            <StatCard label="Available Venues" value={availableVenues} icon={<CircleCheck size={18} />} edge="var(--stat-7)" />
+            <StatCard label="Unavailable Venues" value={venues.length - availableVenues} icon={<CircleX size={18} />} edge="var(--stat-8)" />
+            <StatCard label="Total Capacity" value={venues.reduce((sum, venue) => sum + (venue.capacity ?? 0), 0)} icon={<Users size={18} />} edge="var(--stat-2)" />
+            <StatCard label="Total Resources" value={resources.length} icon={<Package size={18} />} edge="var(--stat-3)" />
+          </>
+        )}
+      </div>
+
       <nav
         aria-label="Venue sections"
         className="flex flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]"
@@ -142,8 +269,6 @@ const VenueMainPage = () => {
         })}
       </nav>
 
-      {/* VENUES TAB: VenueList renders its own banner, stats, filters,
-          refresh, error and loading states */}
       {tab === "venues" && (
         <VenueList
           venues={venues}
@@ -160,23 +285,6 @@ const VenueMainPage = () => {
       {/* RESOURCES TAB */}
       {tab === "resources" && (
         <>
-          <SectionBanner
-            title="Venue Resources"
-            subtitle="Review the equipment and resources available in each venue."
-            onRefresh={loadVenues}
-            loading={loading}
-            action={
-              <button
-                type="button"
-                onClick={() => setIsResourcesOpen(true)}
-                className="inline-flex items-center gap-2 rounded-full bg-[#FFB800] px-6 py-3 text-sm font-bold text-[#112138] shadow-sm transition hover:bg-[#E5A500]"
-              >
-                <Package size={16} aria-hidden="true" />
-                Manage Resources
-              </button>
-            }
-          />
-
           {error && <ErrorAlert message={error} onRetry={loadVenues} />}
 
           {loading ? (
@@ -241,13 +349,6 @@ const VenueMainPage = () => {
       {/* OVERTIME TAB */}
       {tab === "overtime" && (
         <>
-          <SectionBanner
-            title="Overtime Rates"
-            subtitle="Set and review the hourly overtime rate for each venue."
-            onRefresh={loadVenues}
-            loading={loading}
-          />
-
           {error && <ErrorAlert message={error} onRetry={loadVenues} />}
 
           {loading ? (
@@ -325,7 +426,7 @@ const SectionBanner: FC<SectionBannerProps> = ({
   <header
     className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
     style={{
-      backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+      backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
     }}
   >
     <div>

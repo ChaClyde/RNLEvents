@@ -81,7 +81,7 @@ const ALLOWED_PHOTO_TYPES = [
 ];
 
 // Palette taken from the role pages (same as Add User)
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -640,6 +640,11 @@ const EditUserFormModal = ({
               </select>
 
               <FieldError message={errors.role_id} />
+              {!user?.role_id && (
+                <p className="mt-1.5 text-xs text-[#5B6678]">
+                  This person confirmed their email and is waiting for a role. Choose a role and set the account to Active before they can sign in.
+                </p>
+              )}
             </div>
 
             {/* Office */}

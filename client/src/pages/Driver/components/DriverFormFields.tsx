@@ -13,7 +13,7 @@ import type { DriverFormValues } from "../../../interfaces/DriverHelpers";
 // ============================================================
 
 export const GRADIENT =
-  "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+  "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 export const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";

@@ -11,6 +11,7 @@ import {
   FiDownload,
   FiPrinter,
   FiDollarSign,
+  FiRefreshCw,
 } from "react-icons/fi";
 import type {
   VehicleBooking,
@@ -268,7 +269,9 @@ export default function VehicleApprovalMainPage() {
     ((user?.role?.slug === RoleSlug.VEHICLE_ADMIN &&
       booking.approval_stage === "vehicle_admin") ||
       (user?.role?.slug === RoleSlug.ADMIN_APPROVALS &&
-        booking.approval_stage === "vehicle_approval"));
+        booking.approval_stage === "vehicle_approval") ||
+      (user?.role?.slug === RoleSlug.OIC_BUDGET &&
+        booking.approval_stage === "oic_budget"));
 
   const needsExpenseConfirm = (booking: VehicleBooking) =>
     canEditBooking(booking) &&
@@ -330,18 +333,36 @@ export default function VehicleApprovalMainPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page banner */}
-      <div className="rounded-3xl bg-linear-to-r from-[#003B5C] via-[#00679E] to-[#0095D9] p-6 text-white shadow-lg">
-        <p className="text-sm font-bold text-yellow-300">Approval Management</p>
-        <h1 className="mt-1 text-2xl font-bold">
-          {isApprover ? "Vehicle Approvals" : "My Vehicle Requests"}
-        </h1>
-        <p className="mt-1 text-sm text-white/80">
-          {isApprover
-            ? "Vehicle requests waiting for your approval."
-            : "Trips move here after the Unit Head approves them. Track the rest of the approval process here."}
-        </p>
-      </div>
+      <header
+        className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
+        style={{ backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }}
+      >
+        <div>
+          <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
+            FilSched
+          </p>
+          <h1 className="text-[32px] font-bold leading-[1.15]">
+            {isApprover ? "Vehicle Approvals" : "My Vehicle Requests"}
+          </h1>
+          <p className="text-lg leading-tight text-white">
+            {isApprover
+              ? "Trip requests stay here until you approve, return, or reject them."
+              : "Trips move here after the Unit Head approves them. Track the rest of the approval process here."}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void load()}
+          disabled={loading}
+          className="inline-flex items-center gap-3 rounded-full bg-white py-3 pl-3 pr-6 text-sm font-bold text-[#1B3A80] shadow-sm transition hover:bg-[#F1F4FA] disabled:opacity-70"
+        >
+          <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#2F63D4] text-white">
+            <FiRefreshCw className={loading ? "animate-spin" : ""} size={14} />
+          </span>
+          Refresh
+        </button>
+      </header>
 
       {notice && (
         <div className="flex items-center justify-between rounded-2xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800 dark:border-green-900 dark:bg-green-950/30 dark:text-green-300">

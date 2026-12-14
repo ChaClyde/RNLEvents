@@ -16,16 +16,16 @@ export const EVENT_APPROVAL_PIPELINE = [
 export const EVENT_STAGE_LABELS: Record<string, string> = {
   [ApprovalStage.OFFICE_HEAD]: "Pending Office Head / Dean / Advisers",
   [ApprovalStage.EVENT_ADMIN]: "Pending Event Admin",
-  [ApprovalStage.EVENT_APPROVAL]: "Pending Admin Approvals",
-  [ApprovalStage.VP_FINANCE]: "Pending VP Finance",
+  [ApprovalStage.EVENT_APPROVAL]: "Pending Budget Approvals",
+  [ApprovalStage.VP_FINANCE]: "Pending Financial Approval",
   [ApprovalStage.SUPER_ADMIN]: "Pending Super Admin Approval",
 };
 
 export const EVENT_STAGE_NAMES: Record<string, string> = {
   [ApprovalStage.OFFICE_HEAD]: "Office Head / Dean / Advisers",
   [ApprovalStage.EVENT_ADMIN]: "Event Admin",
-  [ApprovalStage.EVENT_APPROVAL]: "Admin Approvals",
-  [ApprovalStage.VP_FINANCE]: "VP Finance",
+  [ApprovalStage.EVENT_APPROVAL]: "Budget Approvals",
+  [ApprovalStage.VP_FINANCE]: "Financial Approval",
   [ApprovalStage.SUPER_ADMIN]: "Super Admin",
 };
 
@@ -69,7 +69,7 @@ export const financialVerificationLabel = (
   );
 
   if (!rows.some((row) => row.decision_slot)) {
-    return "Pending Admin Approvals";
+    return "Pending Budget Approvals";
   }
 
   const businessManager = rows.find(

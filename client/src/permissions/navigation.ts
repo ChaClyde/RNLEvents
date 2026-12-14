@@ -165,7 +165,7 @@ export const sidebarNavigation: SidebarNavItem[] = [
       },
       {
         id: "vehicle-bookings",
-        text: "Vehicle Booking List",
+        text: "Trip Booking List",
         path: "/vehicle-bookings",
         abilities: [
           Permission.VEHICLE_BOOKINGS_VIEW,

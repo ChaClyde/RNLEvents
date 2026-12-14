@@ -1,13 +1,16 @@
 import { useState } from "react";
 import {
-  FiShield,
-  FiBriefcase,
-  FiUsers,
-  FiMapPin,
   FiBookOpen,
+  FiBriefcase,
+  FiMapPin,
+  FiShield,
+  FiTrash2,
   FiTruck,
   FiUser,
+  FiUsers,
 } from "react-icons/fi";
+
+import TrashBinTabs, { type TrashTab } from "./components/TrashBinTabs";
 
 // Trash Sections
 import RoleTrash from "./sections/RoleTrash";
@@ -29,98 +32,74 @@ type TrashCategory =
   | "vehicles"
   | "drivers";
 
+const categories: readonly TrashTab<TrashCategory>[] = [
+  { id: "roles", label: "Roles", icon: <FiShield /> },
+  { id: "offices", label: "Offices", icon: <FiBriefcase /> },
+  { id: "users", label: "Users", icon: <FiUsers /> },
+  { id: "venues", label: "Venues", icon: <FiMapPin /> },
+  { id: "event_bookings", label: "Event Bookings", icon: <FiBookOpen /> },
+  { id: "vehicle_bookings", label: "Vehicle Bookings", icon: <FiTruck /> },
+  { id: "vehicles", label: "Vehicles", icon: <FiTruck /> },
+  { id: "drivers", label: "Drivers", icon: <FiUser /> },
+];
+
 const TrashBinMainPage = () => {
   const [activeCategory, setActiveCategory] = useState<TrashCategory>("roles");
-
-  const categories = [
-    { id: "roles", label: "Roles", icon: <FiShield /> },
-    { id: "offices", label: "Offices", icon: <FiBriefcase /> },
-    { id: "users", label: "Users", icon: <FiUsers /> },
-    { id: "venues", label: "Venues", icon: <FiMapPin /> },
-    { id: "event_bookings", label: "Event Bookings", icon: <FiBookOpen /> },
-    { id: "vehicle_bookings", label: "Vehicle Bookings", icon: <FiTruck /> },
-    { id: "vehicles", label: "Vehicles", icon: <FiTruck /> },
-    { id: "drivers", label: "Drivers", icon: <FiUser /> },
-  ] as const;
 
   const renderActiveSection = () => {
     switch (activeCategory) {
       case "roles":
         return <RoleTrash />;
-
       case "offices":
         return <OfficeTrash />;
-
       case "users":
         return <UserTrash />;
-
       case "venues":
         return <VenueTrash />;
-
       case "event_bookings":
         return <EventBookingTrash />;
-
       case "vehicle_bookings":
         return <VehicleBookingTrash />;
-
       case "vehicles":
         return <VehicleTrash />;
-
       case "drivers":
         return <DriverTrash />;
-
       default:
         return null;
     }
   };
 
   return (
-    <div className="space-y-6 p-4 sm:p-6">
+    <div className="space-y-5 p-4 sm:p-6">
       {/* Page Header */}
       <header
-        className="rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)]"
-        style={{ backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)" }}
+        className="flex items-center gap-4 rounded-[28px] px-6 py-6 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] sm:gap-5 sm:px-8 sm:py-7"
+        style={{ backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)" }}
       >
-        <p className="text-base font-extrabold uppercase leading-tight tracking-wide text-[#FFB800]">
-          FilSched
-        </p>
-        <h1 className="mt-1 text-[32px] font-bold leading-[1.15]">Trash Bin</h1>
-        <p className="mt-1 text-lg leading-tight text-white">
-          Restore a record or remove it permanently.
-        </p>
+        <span
+          aria-hidden="true"
+          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-[#FFB800] ring-1 ring-white/25 sm:h-16 sm:w-16"
+        >
+          <FiTrash2 size={28} />
+        </span>
+        <div className="min-w-0">
+          <p className="text-sm font-extrabold uppercase leading-tight tracking-wide text-[#FFB800] sm:text-base">
+            FilSched
+          </p>
+          <h1 className="mt-0.5 text-2xl font-bold leading-[1.15] sm:text-[32px]">Trash Bin</h1>
+          <p className="mt-1 text-sm leading-tight text-white/90 sm:text-lg">
+            Restore a record or remove it permanently.
+          </p>
+        </div>
       </header>
 
       {/* Category Tabs */}
-      <div className="rounded-2xl bg-white p-3 shadow-[0_4px_14px_rgba(0,37,131,0.06)] ring-1 ring-[#E5E8EF]">
-        <div className="flex gap-2 overflow-x-auto pb-1">
-          {categories.map((category) => {
-            const isActive = activeCategory === category.id;
-
-            return (
-              <button
-                key={category.id}
-                type="button"
-                onClick={() => setActiveCategory(category.id)}
-                className={`
-                  flex shrink-0 items-center gap-2 rounded-xl px-4 py-2.5
-                  text-sm font-medium transition-all duration-200
-                  ${
-                    isActive
-                      ? "bg-[#002583] text-white shadow-md"
-                      : "bg-[#F1F4FA] text-[#1B3A80] hover:bg-[#E3EBFF]"
-                  }
-                `}
-              >
-                <span className="text-base">{category.icon}</span>
-                {category.label}
-              </button>
-            );
-          })}
-        </div>
-      </div>
+      <TrashBinTabs tabs={categories} active={activeCategory} onChange={setActiveCategory} />
 
       {/* Active Trash Section */}
-      <div>{renderActiveSection()}</div>
+      <section id="trash-panel" role="tabpanel" aria-labelledby={`trash-tab-${activeCategory}`}>
+        {renderActiveSection()}
+      </section>
     </div>
   );
 };

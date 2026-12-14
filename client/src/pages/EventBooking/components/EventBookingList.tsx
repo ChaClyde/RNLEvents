@@ -244,7 +244,7 @@ const EventBookingList: FC<EventBookingListProps> = ({
         className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
         style={{
           backgroundImage:
-            "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+            "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
         }}
       >
         <div>
@@ -601,8 +601,8 @@ interface StatCardProps {
 const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -613,7 +613,7 @@ const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

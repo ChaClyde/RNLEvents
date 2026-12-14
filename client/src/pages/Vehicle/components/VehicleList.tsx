@@ -128,79 +128,180 @@ const VehicleList: FC<VehicleListProps> = ({
   // EXPORT PDF
   // ==========================================
 
-  const handleExportPDF = () => {
+  const handleExportPDF = async () => {
     if (filteredVehicles.length === 0) return;
 
-    const doc = new jsPDF({
-      orientation: "landscape",
-      unit: "mm",
-      format: "a4",
-    });
+    const doc = new jsPDF({ unit: "mm", format: "a4" });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 12;
+    const navy: [number, number, number] = [18, 58, 140];
+    const gold: [number, number, number] = [255, 184, 0];
+    const ink: [number, number, number] = [30, 41, 59];
+    const muted: [number, number, number] = [100, 116, 139];
 
-    doc.setFontSize(16);
+    const loadImage = async (src: string) => {
+      const response = await fetch(src);
+      if (!response.ok) return null;
+      const blob = await response.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    };
+
+    const [seal, mark] = await Promise.all([
+      loadImage("/fcu-seal.png"),
+      loadImage("/filsched-logo.png"),
+    ]);
+
+    if (seal) doc.addImage(seal, "PNG", margin, 10, 18, 18);
+    if (mark) doc.addImage(mark, "PNG", margin + 22, 12, 18, 14);
+
     doc.setFont("helvetica", "bold");
-    doc.setTextColor(17, 33, 56);
-    doc.text("Vehicle Management Report", 148.5, 15, {
-      align: "center",
+    doc.setFontSize(18);
+    const wordX = margin + 44;
+    doc.setTextColor(...navy);
+    doc.text("FILS", wordX, 21);
+    doc.setTextColor(...gold);
+    doc.text("CHED", wordX + doc.getTextWidth("FILS"), 21);
+
+    doc.setTextColor(...navy);
+    doc.setFontSize(20);
+    doc.text("Vehicle Management Report", margin, 40);
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.setTextColor(...muted);
+    const generated = new Date().toLocaleString("en-US", {
+      month: "long",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: true,
+    });
+    doc.text(`Generated: ${generated}`, margin, 46);
+
+    const unavailableCount = vehicles.filter(
+      (vehicle) => getVehicleAvailability(vehicle) === "unavailable",
+    ).length;
+    const cards: [string, number][] = [
+      ["Total Vehicles", vehicles.length],
+      ["Available", availableCount],
+      ["Unavailable", unavailableCount],
+      ["Under Maintenance", maintenanceCount],
+      ["Filtered Results", filteredVehicles.length],
+    ];
+    const gap = 3;
+    const boxWidth = (pageWidth - margin * 2 - gap * (cards.length - 1)) / cards.length;
+    const boxTop = 52;
+    const boxHeight = 20;
+
+    cards.forEach(([label, value], index) => {
+      const x = margin + index * (boxWidth + gap);
+      doc.setDrawColor(226, 232, 240);
+      doc.setLineWidth(0.3);
+      doc.roundedRect(x, boxTop, boxWidth, boxHeight, 2, 2);
+
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(6.5);
+      doc.setTextColor(...muted);
+      const labelWidth = doc.getTextWidth(label);
+      doc.text(label, x + (boxWidth - labelWidth) / 2, boxTop + 7);
+
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.setTextColor(...navy);
+      const valueText = String(value);
+      const valueWidth = doc.getTextWidth(valueText);
+      doc.text(valueText, x + (boxWidth - valueWidth) / 2, boxTop + 15);
     });
 
-    doc.setFontSize(9);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleString("en-PH")}`, 14, 23);
-    doc.text(`Total Records: ${filteredVehicles.length}`, 14, 29);
+    const statusTone = (label: string): "green" | "amber" | "gray" => {
+      if (label === "Available") return "green";
+      if (label === "Under Maintenance") return "amber";
+      return "gray";
+    };
 
     autoTable(doc, {
-      startY: 35,
-      head: [
-        [
-          "#",
-          "Vehicle",
-          "Plate No.",
-          "Capacity",
-          "Person in Charge",
-          "Status",
-          "Notes",
-        ],
-      ],
-      body: filteredVehicles.map((vehicle, index) => [
-        index + 1,
-        vehicle.vehicle_name,
+      startY: boxTop + boxHeight + 6,
+      margin: { left: margin, right: margin },
+      head: [["Plate No.", "Vehicle", "Capacity", "Person in Charge", "Status", "Notes"]],
+      body: filteredVehicles.map((vehicle) => [
         vehicle.plate_number,
+        vehicle.vehicle_name,
         `${vehicle.capacity} seats`,
         vehicle.person_in_charge || "Not assigned",
         getVehicleStatusLabel(getVehicleAvailability(vehicle)),
-        vehicle.availability_message || "-",
+        vehicle.availability_message || "—",
       ]),
-      theme: "grid",
       styles: {
-        fontSize: 8,
-        cellPadding: 3,
-        overflow: "linebreak",
+        fontSize: 7.5,
+        cellPadding: 2.2,
+        textColor: ink,
+        lineColor: [226, 232, 240],
+        lineWidth: 0.15,
         valign: "middle",
+        overflow: "linebreak",
       },
       headStyles: {
-        fillColor: [46, 90, 153],
+        fillColor: navy,
         textColor: [255, 255, 255],
         fontStyle: "bold",
-        halign: "center",
-      },
-      alternateRowStyles: {
-        fillColor: [245, 248, 255],
+        fontSize: 8,
       },
       columnStyles: {
-        0: { halign: "center", cellWidth: 10 },
-        3: { halign: "center" },
-        5: { halign: "center" },
+        0: { cellWidth: 28, halign: "center", fontStyle: "bold" },
+        1: { cellWidth: 38 },
+        2: { cellWidth: 22, halign: "center" },
+        4: { cellWidth: 34, halign: "left", cellPadding: { left: 6, right: 2, top: 2.2, bottom: 2.2 } },
       },
-      margin: {
-        top: 35,
-        left: 14,
-        right: 14,
+      didParseCell: (data) => {
+        if (data.section !== "body") return;
+        if (data.column.index === 0) {
+          data.cell.styles.fillColor = [232, 241, 255];
+          data.cell.styles.textColor = navy;
+        }
+        if (data.column.index === 4) {
+          const tone = statusTone(String(data.cell.raw));
+          data.cell.styles.textColor =
+            tone === "green" ? [22, 163, 74] : tone === "amber" ? [161, 98, 7] : [100, 116, 139];
+          data.cell.styles.fontStyle = "bold";
+        }
+      },
+      didDrawCell: (data) => {
+        if (data.section !== "body" || data.column.index !== 4) return;
+        const tone = statusTone(String(data.cell.raw));
+        const color =
+          tone === "green" ? [34, 197, 94] : tone === "amber" ? [217, 164, 6] : [148, 163, 184];
+        doc.setFillColor(color[0], color[1], color[2]);
+        doc.circle(data.cell.x + 3.2, data.cell.y + data.cell.height / 2, 1.15, "F");
       },
     });
 
-    doc.save("filsched_vehicle_list.pdf");
+    const finalY = (doc as jsPDF & { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? 80;
+    let notesY = finalY + 12;
+    if (notesY > 275) {
+      doc.addPage();
+      notesY = 20;
+    }
+
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.setTextColor(...navy);
+    doc.text("NOTES:", margin, notesY);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...ink);
+    doc.text("Add notes here.", margin, notesY + 6);
+    doc.setDrawColor(203, 213, 225);
+    doc.setLineWidth(0.4);
+    doc.line(margin, notesY + 12, margin + 70, notesY + 12);
+
+    doc.save("vehicle-management-report.pdf");
   };
 
   // ==========================================
@@ -213,7 +314,7 @@ const VehicleList: FC<VehicleListProps> = ({
       <header
         className="flex flex-col gap-4 rounded-[28px] px-8 py-7 text-white shadow-[0_6px_14px_rgba(0,0,0,0.25)] lg:flex-row lg:items-center lg:justify-between"
         style={{
-          backgroundImage: "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)",
+          backgroundImage: "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)",
         }}
       >
         <div>
@@ -333,7 +434,7 @@ const VehicleList: FC<VehicleListProps> = ({
         <div className="ml-auto flex items-center gap-2">
           <button
             type="button"
-            onClick={handleExportPDF}
+            onClick={() => void handleExportPDF()}
             disabled={filteredVehicles.length === 0}
             className="inline-flex items-center gap-2 rounded-xl border border-[#C9D6EE] bg-[#EDF0F5] px-5 py-2.5 text-sm font-semibold text-[#112138] transition hover:bg-[#E3EBFF] disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -552,8 +653,8 @@ interface StatCardProps {
 const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
   return (
     <article
-      className="flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
-      style={{ borderLeftColor: edge }}
+      className="stat-card flex min-h-28 items-center justify-between gap-4 rounded-[20px] border-l-[7px] bg-white py-4 pl-5 pr-5 font-['Nunito',ui-sans-serif,system-ui,sans-serif] shadow-[0_6px_10px_rgba(0,0,0,0.22)]"
+      style={{ borderLeftColor: edge, "--stat-edge": edge } as React.CSSProperties}
     >
       <div className="min-w-0">
         <p className="text-[11px] font-bold uppercase leading-snug tracking-wide text-[#4A5568]">
@@ -564,7 +665,7 @@ const StatCard: FC<StatCardProps> = ({ label, value, icon, edge }) => {
         </p>
       </div>
 
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
+      <span className="stat-icon flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E6E6E6] text-[#1B3A80]">
         {icon}
       </span>
     </article>

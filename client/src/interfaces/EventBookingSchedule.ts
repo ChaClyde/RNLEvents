@@ -240,37 +240,138 @@ export const ADVANCE_BOOKING_MESSAGE =
 export const HISTORY_MESSAGE =
   "Past records can be entered from September 1, 2026 through today.";
 
-export const earliestBookingDate = (today: string): string => {
-  const parsed = new Date(`${today.slice(0, 10)}T00:00:00`);
-  parsed.setDate(parsed.getDate() + MINIMUM_ADVANCE_DAYS);
+export type BlackoutDate = {
+  date: string;
+  label: string;
+};
 
+export type BookingLimits = {
+  minLeadDays: number;
+  maxAdvanceDays: number;
+  blackoutDates: BlackoutDate[];
+};
+
+export const DEFAULT_BOOKING_LIMITS: BookingLimits = {
+  minLeadDays: MINIMUM_ADVANCE_DAYS,
+  maxAdvanceDays: 90,
+  blackoutDates: [],
+};
+
+const blackoutFor = (date: string, limits: BookingLimits): BlackoutDate | undefined =>
+  limits.blackoutDates.find((item) => item.date.slice(0, 10) === date.slice(0, 10));
+
+const shiftDate = (today: string, days: number): string => {
+  const parsed = new Date(`${today.slice(0, 10)}T00:00:00`);
+  parsed.setDate(parsed.getDate() + days);
   const month = String(parsed.getMonth() + 1).padStart(2, "0");
   const day = String(parsed.getDate()).padStart(2, "0");
 
   return `${parsed.getFullYear()}-${month}-${day}`;
 };
 
+export const earliestBookingDate = (
+  today: string,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
+): string => shiftDate(today, limits.minLeadDays);
+
+export const latestBookingDate = (
+  today: string,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
+): string => shiftDate(today, limits.maxAdvanceDays);
+
+export const furthestSelectableDate = (
+  today: string,
+  historyBypass: boolean,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
+): string => {
+  const ahead = latestBookingDate(today, limits);
+  if (historyBypass && HISTORY_END > ahead) return HISTORY_END;
+  return ahead;
+};
+
+export const bookingWindowHint = (
+  limits: BookingLimits,
+  historyBypass: boolean,
+): string => {
+  if (historyBypass) {
+    const closed =
+      limits.blackoutDates.length > 0 ? " Blackout dates stay closed." : "";
+    return `As Super Admin you can enter records from September 1 through December 31, 2026, including dates that have already passed. After that, the notice and furthest-ahead rules apply.${closed}`;
+  }
+
+  const lead =
+    limits.minLeadDays === 1 ? "1 day's notice" : `${limits.minLeadDays} days' notice`;
+  const ahead =
+    limits.maxAdvanceDays === 1 ? "1 day ahead" : `${limits.maxAdvanceDays} days ahead`;
+
+  const closed =
+    limits.blackoutDates.length > 0 ? " Blackout dates cannot be booked." : "";
+
+  return `Past records can start on September 1, 2026. New bookings need ${lead} and can be scheduled up to ${ahead}.${closed}`;
+};
+
 export const isAllowedBookingDate = (
   date: string,
   today: string,
   historyBypass = false,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
 ): boolean => {
   const day = date.slice(0, 10);
   const now = today.slice(0, 10);
   if (day < HISTORY_START) return false;
+  if (blackoutFor(day, limits)) return false;
   if (historyBypass && day <= HISTORY_END) return true;
   if (day <= now) return true;
-  return day >= earliestBookingDate(now);
+  return day >= earliestBookingDate(now, limits) && day <= latestBookingDate(now, limits);
 };
 
-export const bookingDateError = (date: string, _today: string): string =>
-  date.slice(0, 10) < HISTORY_START ? HISTORY_MESSAGE : ADVANCE_BOOKING_MESSAGE;
+export const firstClosedDay = (
+  start: string,
+  end: string,
+  today: string,
+  historyBypass: boolean,
+  limits: BookingLimits,
+): string | null => {
+  const cursor = parseISO(start);
+  const last = parseISO(end);
+
+  while (cursor <= last) {
+    const day = toISO(cursor);
+    if (!isAllowedBookingDate(day, today, historyBypass, limits)) return day;
+    cursor.setDate(cursor.getDate() + 1);
+    if (cursor.getTime() - parseISO(start).getTime() > 1000 * 60 * 60 * 24 * 400) break;
+  }
+
+  return null;
+};
+
+export const bookingDateError = (
+  date: string,
+  today: string,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
+): string => {
+  const day = date.slice(0, 10);
+  const closed = blackoutFor(day, limits);
+  if (closed) {
+    return `${formatShortDate(day)} is a blackout date (${closed.label}). No event or trip can be booked that day.`;
+  }
+  if (day < HISTORY_START) return HISTORY_MESSAGE;
+  if (day > latestBookingDate(today, limits)) {
+    const ahead = limits.maxAdvanceDays === 1 ? "1 day" : `${limits.maxAdvanceDays} days`;
+    return `Bookings can be made up to ${ahead} ahead.`;
+  }
+  const lead = limits.minLeadDays;
+  if (lead <= 0) return "This date is not open for a new booking.";
+  if (lead === 1) return "Book at least 1 day before the event. Same-day bookings are not allowed.";
+  return `Book at least ${lead} days before the event.`;
+};
 
 export const validateSchedule = (
   s: ScheduleState,
   occurrences: Occurrence[],
   today: string,
   historyBypass = false,
+  limits: BookingLimits = DEFAULT_BOOKING_LIMITS,
 ): Record<string, string> => {
   const errors: Record<string, string> = {};
 
@@ -279,14 +380,14 @@ export const validateSchedule = (
       errors.schedule = "Add at least one date.";
     } else {
       const blocked = s.customDates.find(
-        (d) => !isAllowedBookingDate(d, today, historyBypass),
+        (d) => !isAllowedBookingDate(d, today, historyBypass, limits),
       );
-      if (blocked) errors.schedule = bookingDateError(blocked, today);
+      if (blocked) errors.schedule = bookingDateError(blocked, today, limits);
     }
   } else {
     if (!s.date_start) errors.date_start = "Start date is required.";
-    else if (!isAllowedBookingDate(s.date_start, today, historyBypass))
-      errors.date_start = bookingDateError(s.date_start, today);
+    else if (!isAllowedBookingDate(s.date_start, today, historyBypass, limits))
+      errors.date_start = bookingDateError(s.date_start, today, limits);
 
     if (!s.date_end) errors.date_end = "End date is required.";
     else if (s.date_start && s.date_end < s.date_start)
@@ -308,6 +409,13 @@ export const validateSchedule = (
 
   if (occurrences.length > MAX_OCCURRENCES) {
     errors.schedule = `A booking can have at most ${MAX_OCCURRENCES} dates.`;
+  }
+
+  const outsideWindow = occurrences.find(
+    (item) => !isAllowedBookingDate(item.date, today, historyBypass, limits),
+  );
+  if (outsideWindow && !errors.schedule && !errors.date_start) {
+    errors.schedule = bookingDateError(outsideWindow.date, today, limits);
   }
 
   const bad = occurrences.find((o) => o.time_end <= o.time_start);

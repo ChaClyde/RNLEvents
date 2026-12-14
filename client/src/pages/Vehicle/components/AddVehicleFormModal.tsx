@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import Modal from "../../../components/Modal";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import VehicleService from "../../../services/VehicleService";
 import type {
   VehicleFieldErrors,
@@ -39,7 +40,7 @@ interface AddVehicleFormModalProps {
 }
 
 // Palette shared with the Add Venue modal
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -162,6 +163,7 @@ const AddVehicleFormModal: FC<AddVehicleFormModalProps> = ({
 
       if (status === 422) {
         setErrors(fieldErrors);
+        guideFormMistakes(fieldErrors);
       } else {
         setServerError(message);
       }
@@ -169,8 +171,6 @@ const AddVehicleFormModal: FC<AddVehicleFormModalProps> = ({
       setLoadingStore(false);
     }
   };
-
-  const hasErrors = Object.values(errors).some(Boolean) || Boolean(imageError);
 
   return (
     <Modal isOpen={isOpen} onClose={closeModal} showCloseButton>
@@ -204,14 +204,7 @@ const AddVehicleFormModal: FC<AddVehicleFormModalProps> = ({
         </div>
 
         {/* Validation summary */}
-        {hasErrors && (
-          <div
-            role="alert"
-            className="rounded-2xl border border-[#F5C2C2] bg-[#FEE2E2] px-4 py-3 text-sm text-[#B91C1C]"
-          >
-            Please fix the highlighted fields below and try again.
-          </div>
-        )}
+        <FormMistakeSummary errors={errors} />
 
         <VehicleFormError message={serverError} />
 

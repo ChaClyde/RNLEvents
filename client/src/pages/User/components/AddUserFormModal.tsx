@@ -15,6 +15,7 @@ import {
   UserPlus,
 } from "lucide-react";
 import Modal from "../../../components/Modal";
+import { FormMistakeSummary, guideFormMistakes } from "../../../components/FormGuide/formGuide";
 import { useAuth } from "../../../contexts/AuthContext";
 import { RoleSlug } from "../../../permissions";
 import RoleService from "../../../services/RoleService";
@@ -78,7 +79,7 @@ const initialFormData: FormDataState = {
 };
 
 // Palette taken from the role pages
-const GRADIENT = "linear-gradient(90deg, var(--hero-from) 0%, var(--hero-to) 100%)";
+const GRADIENT = "linear-gradient(135deg, var(--hero-from) 0%, var(--hero-mid) 55%, var(--hero-to) 100%)";
 
 const CARD =
   "rounded-2xl border border-[#C9D6EE] bg-white p-5 shadow-[0_4px_14px_rgba(0,37,131,0.06)]";
@@ -151,6 +152,7 @@ const AddUserFormModal = ({
   const [submitting, setSubmitting] = useState(false);
 
   const [errorMessage, setErrorMessage] = useState("");
+  const [mistakes, setMistakes] = useState<Record<string, string>>({});
   const [successMessage, setSuccessMessage] = useState("");
 
   const [showPassword, setShowPassword] = useState(false);
@@ -282,53 +284,28 @@ const AddUserFormModal = ({
   };
 
   const validateForm = (): boolean => {
-    if (!formData.first_name.trim()) {
-      setErrorMessage("First name is required.");
-      return false;
-    }
+    const next: Record<string, string> = {};
 
-    if (!formData.last_name.trim()) {
-      setErrorMessage("Last name is required.");
-      return false;
+    if (!formData.first_name.trim()) next.first_name = "First name is required.";
+    if (!formData.last_name.trim()) next.last_name = "Last name is required.";
+    if (!formData.email.trim()) next.email = "Email address is required.";
+    else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
+      next.email = "Please enter a valid email address.";
     }
-
-    if (!formData.email.trim()) {
-      setErrorMessage("Email address is required.");
-      return false;
+    if (!formData.username.trim()) next.username = "Username is required.";
+    if (!officeHeadLocked && !formData.role_id) next.role_id = "Please select a role.";
+    if (!officeHeadLocked && !formData.office_id) next.office_id = "Please select an office.";
+    if (!formData.password) next.password = "Please generate a temporary password.";
+    else if (formData.password.length < 8) {
+      next.password = "The temporary password must be at least 8 characters.";
     }
-
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      setErrorMessage("Please enter a valid email address.");
-      return false;
-    }
-
-    if (!formData.username.trim()) {
-      setErrorMessage("Username is required.");
-      return false;
-    }
-
-    if (!officeHeadLocked && !formData.role_id) {
-      setErrorMessage("Please select a role.");
-      return false;
-    }
-
-    if (!officeHeadLocked && !formData.office_id) {
-      setErrorMessage("Please select an office.");
-      return false;
-    }
-
-    if (!formData.password) {
-      setErrorMessage("Please generate a temporary password.");
-      return false;
-    }
-
-    if (formData.password.length < 8) {
-      setErrorMessage("The temporary password must be at least 8 characters.");
-      return false;
-    }
-
     if (formData.password !== formData.password_confirmation) {
-      setErrorMessage("The passwords do not match.");
+      next.password_confirmation = "The passwords do not match.";
+    }
+
+    setMistakes(next);
+    if (Object.keys(next).length > 0) {
+      guideFormMistakes(next);
       return false;
     }
 
@@ -341,6 +318,7 @@ const AddUserFormModal = ({
     if (accountCreated) return;
 
     setErrorMessage("");
+    setMistakes({});
     setSuccessMessage("");
     setPhotoUploadWarning("");
 
@@ -404,7 +382,19 @@ const AddUserFormModal = ({
       onSuccess();
     } catch (error) {
       console.error("Error creating user:", error);
-      setErrorMessage(getErrorMessage(error));
+      const validationErrors = (error as { response?: { data?: { errors?: Record<string, string[]> } } }).response?.data?.errors;
+      if (validationErrors) {
+        const next = Object.fromEntries(
+          Object.entries(validationErrors).flatMap(([field, messages]) =>
+            messages[0] ? [[field, messages[0]]] : [],
+          ),
+        );
+        setMistakes(next);
+        guideFormMistakes(next);
+        setErrorMessage("");
+      } else {
+        setErrorMessage(getErrorMessage(error));
+      }
     } finally {
       setSubmitting(false);
     }
@@ -470,6 +460,8 @@ const AddUserFormModal = ({
             <div>{successMessage}</div>
           </div>
         )}
+
+        <FormMistakeSummary errors={mistakes} />
 
         {errorMessage && (
           <div

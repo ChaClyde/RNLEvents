@@ -1,23 +1,51 @@
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, RotateCcw, Trash2, AlertCircle, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { isAxiosError } from "axios";
+import { FiTrash2, FiUsers } from "react-icons/fi";
 
 import UserService from "../../../services/UserService";
+import { profilePhotoSrc } from "../../../services/AxiosInstance";
 import type { UserColumns } from "../../../interfaces/UserColumns";
+import PermanentDeleteModal from "../components/PermanentDeleteModal";
+import RestoreConfirmationModal from "../components/RestoreConfirmationModal";
+import TrashSectionHeader from "../components/TrashSectionHeader";
+import TrashTable, { TrashRowActions, type TrashColumn } from "../components/TrashTable";
+import { TrashEmpty, TrashError, TrashLoading, TrashNotice } from "../components/TrashStates";
+
+const problem = (error: unknown, fallback: string) => {
+  if (!isAxiosError(error)) return error instanceof Error ? error.message : fallback;
+  const data = error.response?.data as { message?: string } | undefined;
+  return data?.message || fallback;
+};
+
+const formatDate = (date: string | null | undefined) => {
+  if (!date) return "—";
+  const parsedDate = new Date(date);
+  return Number.isNaN(parsedDate.getTime()) ? "—" : parsedDate.toLocaleDateString();
+};
+
+const statusTone = (status: string | null | undefined) => {
+  const value = (status ?? "").toLowerCase();
+  if (value === "active") return "bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400";
+  if (value === "pending") return "bg-[#FFB800]/15 text-[#112138] dark:text-[#FFB800]";
+  return "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300";
+};
 
 const UserTrash = () => {
   const [users, setUsers] = useState<UserColumns[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [search, setSearch] = useState("");
+  const [processing, setProcessing] = useState(false);
+  const [userToRestore, setUserToRestore] = useState<UserColumns | null>(null);
+  const [userToDelete, setUserToDelete] = useState<UserColumns | null>(null);
 
   const loadTrashUsers = useCallback(async () => {
     setLoading(true);
     setError("");
-    setMessage("");
 
     try {
       const response = await UserService.loadTrashUsers();
-
       const userData = response.data?.users ?? response.data?.data ?? [];
 
       if (!Array.isArray(userData)) {
@@ -25,14 +53,9 @@ const UserTrash = () => {
       }
 
       setUsers(userData);
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to load deleted users:", err);
-
-      setError(
-        err.response?.data?.message ||
-          err.message ||
-          "Unable to load deleted users.",
-      );
+      setError(problem(err, "Unable to load deleted users."));
     } finally {
       setLoading(false);
     }
@@ -42,241 +65,172 @@ const UserTrash = () => {
     loadTrashUsers();
   }, [loadTrashUsers]);
 
-  const handleRestore = async (user: UserColumns) => {
-    const confirmed = window.confirm(
-      `Restore ${user.full_name || user.username}?`,
+  const filteredUsers = useMemo(() => {
+    const keyword = search.toLowerCase().trim();
+    if (!keyword) return users;
+    return users.filter((user) =>
+      [
+        user.full_name ?? "",
+        user.username ?? "",
+        user.email ?? "",
+        user.office?.office_name ?? "",
+        user.role?.name ?? "",
+      ].some((value) => value.toLowerCase().includes(keyword)),
     );
+  }, [users, search]);
 
-    if (!confirmed) return;
+  const displayName = (user: UserColumns) => user.full_name || user.username;
 
+  const handleRestore = async () => {
+    if (!userToRestore) return;
+    const user = userToRestore;
+
+    setProcessing(true);
     setError("");
     setMessage("");
 
     try {
       const response = await UserService.restoreUser(user.user_id);
-
+      setUsers((prev) => prev.filter((item) => item.user_id !== user.user_id));
       setMessage(response.data?.message || "User restored successfully.");
-
-      await loadTrashUsers();
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to restore user:", err);
-
-      setError(err.response?.data?.message || "Unable to restore this user.");
+      setError(problem(err, "Unable to restore this user."));
+    } finally {
+      setProcessing(false);
+      setUserToRestore(null);
     }
   };
 
-  const handleForceDelete = async (user: UserColumns) => {
-    const confirmed = window.confirm(
-      `Permanently delete ${user.full_name || user.username}?\n\nThis action cannot be undone.`,
-    );
+  const handleForceDelete = async () => {
+    if (!userToDelete) return;
+    const user = userToDelete;
 
-    if (!confirmed) return;
-
+    setProcessing(true);
     setError("");
     setMessage("");
 
     try {
       const response = await UserService.forceDeleteUser(user.user_id);
-
+      setUsers((prev) => prev.filter((item) => item.user_id !== user.user_id));
       setMessage(response.data?.message || "User permanently deleted.");
-
-      await loadTrashUsers();
-    } catch (err: any) {
+    } catch (err) {
       console.error("Failed to permanently delete user:", err);
-
-      setError(
-        err.response?.data?.message ||
-          "Unable to permanently delete this user.",
-      );
+      setError(problem(err, "Unable to permanently delete this user."));
+    } finally {
+      setProcessing(false);
+      setUserToDelete(null);
     }
   };
 
-  const formatDate = (date: string | null | undefined) => {
-    if (!date) return "—";
+  const columns: TrashColumn<UserColumns>[] = [
+    {
+      key: "user",
+      header: "User",
+      cell: (user) => {
+        const photo = profilePhotoSrc(user.profile_photo_url, user.updated_at);
 
-    const parsedDate = new Date(date);
-
-    if (Number.isNaN(parsedDate.getTime())) return "—";
-
-    return parsedDate.toLocaleDateString();
-  };
+        return (
+          <div className="flex items-center gap-3">
+            {photo ? (
+              <img src={photo} alt="" className="h-10 w-10 rounded-full object-cover" />
+            ) : (
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E3EBFF] font-semibold uppercase text-[#1B3A80]">
+                {user.first_name?.charAt(0)}
+                {user.last_name?.charAt(0)}
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="font-semibold text-[#002583] dark:text-white">{user.full_name}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400">{user.username}</p>
+            </div>
+          </div>
+        );
+      },
+    },
+    { key: "email", header: "Email", cell: (user) => user.email },
+    { key: "office", header: "Office", cell: (user) => user.office?.office_name ?? "—" },
+    { key: "role", header: "Role", cell: (user) => user.role?.name ?? "—" },
+    {
+      key: "status",
+      header: "Account Status",
+      cell: (user) => (
+        <span
+          className={`rounded-full px-3 py-1 text-xs font-semibold capitalize ${statusTone(
+            user.account_status,
+          )}`}
+        >
+          {user.account_status}
+        </span>
+      ),
+    },
+    { key: "deleted", header: "Deleted", cell: (user) => formatDate(user.updated_at) },
+    {
+      key: "actions",
+      header: "Actions",
+      align: "right",
+      cell: (user) => (
+        <TrashRowActions
+          itemLabel="user"
+          disabled={processing}
+          onRestore={() => setUserToRestore(user)}
+          onDelete={() => setUserToDelete(user)}
+        />
+      ),
+    },
+  ];
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <div className="flex items-center gap-2">
-            <Trash2 className="h-6 w-6 text-[#1B3A80]" />
-            <h2 className="text-xl font-semibold text-[#002583] dark:text-white">
-              Deleted Users
-            </h2>
-          </div>
+    <div className="space-y-5">
+      <TrashSectionHeader
+        icon={<FiUsers />}
+        title="Deleted Users"
+        description="Restore deleted user accounts or permanently remove them."
+        count={users.length}
+        noun="user"
+        loading={loading}
+        onRefresh={loadTrashUsers}
+        search={search}
+        onSearch={setSearch}
+        placeholder="Search by name, username, email, office, or role..."
+      />
 
-          <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            Restore deleted user accounts or permanently remove them.
-          </p>
-        </div>
+      {message && <TrashNotice message={message} onDismiss={() => setMessage("")} />}
+      {error && <TrashError message={error} onRetry={loadTrashUsers} />}
 
-        <button
-          type="button"
-          onClick={loadTrashUsers}
-          disabled={loading}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-[#FFB800] px-4 py-2.5 text-sm font-bold text-[#112138] transition hover:bg-[#E5A500] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
-          Refresh
-        </button>
-      </div>
-
-      {/* Messages */}
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/30 dark:text-red-400">
-          <AlertCircle size={18} />
-          {error}
-        </div>
+      {loading ? (
+        <TrashLoading label="Loading deleted users..." />
+      ) : filteredUsers.length === 0 ? (
+        <TrashEmpty
+          icon={<FiTrash2 />}
+          title={search ? "No matching users found" : "No deleted users"}
+          description={search ? "Try another search keyword." : "Deleted user accounts will appear here."}
+        />
+      ) : (
+        <TrashTable
+          columns={columns}
+          rows={filteredUsers}
+          rowKey={(user) => user.user_id}
+          minWidth="min-w-[950px]"
+        />
       )}
 
-      {message && (
-        <div className="rounded-lg border border-green-200 bg-green-50 p-3 text-sm text-green-700 dark:border-green-900 dark:bg-green-950/30 dark:text-green-400">
-          {message}
-        </div>
-      )}
+      <RestoreConfirmationModal
+        open={userToRestore !== null}
+        itemName={userToRestore ? displayName(userToRestore) : ""}
+        description="This account will be active again."
+        busy={processing}
+        onCancel={() => setUserToRestore(null)}
+        onConfirm={() => void handleRestore()}
+      />
 
-      {/* Count */}
-      <div className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-4 dark:border-gray-700 dark:bg-gray-800">
-        <div className="rounded-lg bg-blue-50 p-3 dark:bg-blue-950/40">
-          <Users className="h-6 w-6 text-[#1B3A80]" />
-        </div>
-
-        <div>
-          <p className="text-sm text-gray-500 dark:text-gray-400">
-            Deleted user accounts
-          </p>
-          <p className="text-2xl font-bold text-[#002583] dark:text-white">
-            {users.length}
-          </p>
-        </div>
-      </div>
-
-      {/* Table */}
-      <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
-        {loading ? (
-          <div className="flex items-center justify-center gap-3 p-10 text-gray-500 dark:text-gray-400">
-            <RefreshCw size={20} className="animate-spin" />
-            Loading deleted users...
-          </div>
-        ) : users.length === 0 ? (
-          <div className="flex flex-col items-center justify-center p-12 text-center">
-            <Trash2 className="mb-3 h-10 w-10 text-gray-300 dark:text-gray-600" />
-
-            <h3 className="font-semibold text-gray-800 dark:text-white">
-              No deleted users
-            </h3>
-
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              Deleted user accounts will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-212.5 text-left text-sm">
-              <thead className="bg-gray-50 text-xs uppercase text-gray-500 dark:bg-gray-900/50 dark:text-gray-400">
-                <tr>
-                  <th className="px-5 py-4">User</th>
-                  <th className="px-5 py-4">Username</th>
-                  <th className="px-5 py-4">Email</th>
-                  <th className="px-5 py-4">Office</th>
-                  <th className="px-5 py-4">Role</th>
-                  <th className="px-5 py-4">Account Status</th>
-                  <th className="px-5 py-4">Deleted</th>
-                  <th className="px-5 py-4 text-right">Actions</th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {users.map((user) => (
-                  <tr
-                    key={user.user_id}
-                    className="transition hover:bg-gray-50 dark:hover:bg-gray-700/40"
-                  >
-                    <td className="px-5 py-4">
-                      <div className="flex items-center gap-3">
-                        {user.profile_photo_url ? (
-                          <img
-                            src={user.profile_photo_url}
-                            alt={user.full_name}
-                            className="h-10 w-10 rounded-full object-cover"
-                          />
-                        ) : (
-                          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#E6E6E6] font-semibold text-[#1B3A80] dark:bg-[#E3EBFF] dark:text-[#1B3A80]">
-                            {user.first_name?.charAt(0)}
-                            {user.last_name?.charAt(0)}
-                          </div>
-                        )}
-
-                        <span className="font-medium text-[#002583] dark:text-white">
-                          {user.full_name}
-                        </span>
-                      </div>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {user.username}
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {user.email}
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {user.office?.office_name ?? "—"}
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {user.role?.name ?? "—"}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <span className="rounded-full bg-gray-100 px-3 py-1 text-xs font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">
-                        {user.account_status}
-                      </span>
-                    </td>
-
-                    <td className="px-5 py-4 text-gray-600 dark:text-gray-300">
-                      {formatDate(user.updated_at)}
-                    </td>
-
-                    <td className="px-5 py-4">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          onClick={() => handleRestore(user)}
-                          title="Restore user"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-green-50 px-3 py-2 text-xs font-medium text-green-700 transition hover:bg-green-100 dark:bg-green-950/30 dark:text-green-400 dark:hover:bg-green-950/60"
-                        >
-                          <RotateCcw size={15} />
-                          Restore
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleForceDelete(user)}
-                          title="Permanently delete user"
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700 transition hover:bg-red-100 dark:bg-red-950/30 dark:text-red-400 dark:hover:bg-red-950/60"
-                        >
-                          <Trash2 size={15} />
-                          Delete
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
+      <PermanentDeleteModal
+        open={userToDelete !== null}
+        itemName={userToDelete ? displayName(userToDelete) : ""}
+        busy={processing}
+        onCancel={() => setUserToDelete(null)}
+        onConfirm={() => void handleForceDelete()}
+      />
     </div>
   );
 };

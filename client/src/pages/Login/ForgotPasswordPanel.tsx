@@ -1,8 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { isAxiosError } from "axios";
-import { FiEye, FiEyeOff } from "react-icons/fi";
+import { FiClock, FiKey, FiLock, FiMail, FiSmartphone } from "react-icons/fi";
 import AuthService from "../../services/AuthService";
 import FloatingLabelInput from "../../components/Input/FloatingLabelInput";
+import {
+  AuthAlert,
+  AuthHeading,
+  AuthLink,
+  AuthPrimaryButton,
+  AuthSecondaryButton,
+  EyeToggle,
+  Requirement,
+  StepIndicator,
+} from "./AuthUi";
 
 type Channel = "email" | "phone";
 type Step = "ask" | "code" | "password";
@@ -13,6 +23,9 @@ type RecoveryState = {
   resendsRemaining: number;
   grant?: string;
 };
+
+const STEP_LABELS = ["Find account", "Verify", "New password"] as const;
+const STEP_INDEX: Record<Step, number> = { ask: 0, code: 1, password: 2 };
 
 const clock = (seconds: number) => {
   const safe = Math.max(0, seconds);
@@ -56,16 +69,18 @@ export default function ForgotPasswordPanel({
   const [submitting, setSubmitting] = useState(false);
   const cooldownStarted = useRef("");
 
+  const countingDown = secondsLeft > 0 || cooldown > 0;
+
   useEffect(() => {
-    if (secondsLeft <= 0 && cooldown <= 0) return;
+    if (!countingDown) return;
     const timer = window.setInterval(() => {
       setSecondsLeft((value) => Math.max(0, value - 1));
       setCooldown((value) => Math.max(0, value - 1));
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [secondsLeft > 0, cooldown > 0]);
+  }, [countingDown]);
 
-  const applyRecovery = (data: {
+  const applyRecovery = useCallback((data: {
     reset_id?: string | null;
     expires_in?: number;
     resends_remaining?: number;
@@ -84,17 +99,18 @@ export default function ForgotPasswordPanel({
     }
 
     if (data.reset_id) {
-      setRecovery({
-        resetId: data.reset_id,
+      const resetId = data.reset_id;
+      setRecovery((current) => ({
+        resetId,
         expiresIn: data.expires_in ?? 0,
         resendsRemaining: data.resends_remaining ?? 0,
-        grant: data.grant ?? recovery?.grant,
-      });
+        grant: data.grant ?? current?.grant,
+      }));
       setSecondsLeft(data.expires_in ?? 0);
     }
     setNotice(data.message ?? "");
     setError("");
-  };
+  }, []);
 
   const requestCode = async (event: FormEvent) => {
     event.preventDefault();
@@ -116,7 +132,7 @@ export default function ForgotPasswordPanel({
     }
   };
 
-  const resend = async () => {
+  const resend = useCallback(async () => {
     if (!recovery || secondsLeft > 0 || cooldown > 0) return;
     setSubmitting(true);
     setError("");
@@ -135,7 +151,7 @@ export default function ForgotPasswordPanel({
     } finally {
       setSubmitting(false);
     }
-  };
+  }, [applyRecovery, cooldown, recovery, secondsLeft]);
 
   useEffect(() => {
     if (
@@ -195,48 +211,66 @@ export default function ForgotPasswordPanel({
     }
   };
 
+  const total = recovery?.expiresIn || 60;
+  const timerWidth = Math.min(100, Math.max(0, (secondsLeft / total) * 100));
+
+  const headings: Record<Step, { title: string; text: string }> = {
+    ask: {
+      title: "Forgot password?",
+      text: "Use the email or mobile number saved on your FilSched account. The code expires 60 seconds after it is sent.",
+    },
+    code: {
+      title: "Enter the code",
+      text: `We sent a 6-digit code to your ${channel === "email" ? "email" : "mobile number"}.`,
+    },
+    password: {
+      title: "Set a new password",
+      text: "Choose a password you have not used on this account before.",
+    },
+  };
+
   return (
-    <div className="space-y-4">
-      <div className="text-center">
-        <h2 className="text-sm font-bold text-[#123A8C]">Forgot password</h2>
-        <p className="mt-1 text-[11px] leading-relaxed text-[#7B8798]">
-          Use the email or mobile number saved on the FilSched account. The sending mailbox is not the account. The code expires 60 seconds after it is sent.
-        </p>
-      </div>
+    <div className="space-y-5">
+      <StepIndicator labels={STEP_LABELS} current={STEP_INDEX[step]} />
+
+      <AuthHeading
+        icon={step === "password" ? <FiLock size={22} /> : <FiKey size={22} />}
+        title={headings[step].title}
+      >
+        {headings[step].text}
+      </AuthHeading>
 
       {error && (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <AuthAlert tone="error">
           {error}
           {cooldown > 0 ? ` Try again in ${clock(cooldown)}.` : ""}
-        </p>
+        </AuthAlert>
       )}
-      {notice && !error && (
-        <p className="rounded-xl bg-[#E3EBFF] px-3 py-2 text-sm leading-relaxed text-[#002583]">
-          {notice}
-        </p>
-      )}
+      {notice && !error && <AuthAlert tone="info">{notice}</AuthAlert>}
 
       {step === "ask" && (
         <form onSubmit={(event) => void requestCode(event)} className="space-y-4">
-          <div className="grid grid-cols-2 gap-2">
+          <div role="group" aria-label="Recovery method" className="grid grid-cols-2 gap-1 rounded-full bg-[#F3F6FB] p-1">
             {([
-              ["email", "Email"],
-              ["phone", "Mobile number"],
-            ] as const).map(([value, label]) => (
+              ["email", "Email", <FiMail key="m" size={14} />],
+              ["phone", "Mobile number", <FiSmartphone key="p" size={14} />],
+            ] as const).map(([value, label, icon]) => (
               <button
                 key={value}
                 type="button"
+                aria-pressed={channel === value}
                 onClick={() => {
                   setChannel(value);
                   setCredential("");
                   setError("");
                 }}
-                className={`rounded-full px-3 py-2 text-xs font-bold ${
+                className={`flex items-center justify-center gap-2 rounded-full px-3 py-2 text-xs font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1C8AD4] ${
                   channel === value
-                    ? "bg-[#16356F] text-white"
-                    : "border border-[#D5DBE6] text-[#123A8C]"
+                    ? "bg-[#16356F] text-white shadow-sm"
+                    : "text-[#123A8C] hover:bg-white"
                 }`}
               >
+                {icon}
                 {label}
               </button>
             ))}
@@ -250,21 +284,32 @@ export default function ForgotPasswordPanel({
             required
             autoFocus
           />
-          <button
-            type="submit"
-            disabled={submitting || cooldown > 0}
-            className="w-full rounded-full bg-[#16356F] px-5 py-3 text-sm font-bold text-white disabled:opacity-60"
-          >
+          <AuthPrimaryButton type="submit" disabled={submitting || cooldown > 0}>
             {submitting ? "Sending..." : cooldown > 0 ? `Wait ${clock(cooldown)}` : "Send code"}
-          </button>
+          </AuthPrimaryButton>
         </form>
       )}
 
       {step === "code" && (
         <form onSubmit={(event) => void verify(event)} className="space-y-4">
-          <p className="text-center text-sm font-semibold text-[#123A8C]">
-            {secondsLeft > 0 ? `Code expires in ${clock(secondsLeft)}` : "That code expired."}
-          </p>
+          <div>
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span className="flex items-center gap-1.5 text-[#123A8C]">
+                <FiClock size={14} />
+                {secondsLeft > 0 ? "Code expires in" : "That code expired."}
+              </span>
+              {secondsLeft > 0 && <span className="tabular-nums text-[#16356F]">{clock(secondsLeft)}</span>}
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#E5E8EF]">
+              <div
+                className={`h-full rounded-full transition-all duration-1000 ease-linear ${
+                  secondsLeft <= 10 ? "bg-red-400" : "bg-[#1C8AD4]"
+                }`}
+                style={{ width: `${timerWidth}%` }}
+              />
+            </div>
+          </div>
+
           <FloatingLabelInput
             name="code"
             label="6-digit code"
@@ -275,22 +320,16 @@ export default function ForgotPasswordPanel({
             autoFocus
             disabled={secondsLeft <= 0}
           />
-          <button
+          <AuthPrimaryButton
             type="submit"
             disabled={submitting || secondsLeft <= 0 || code.length !== 6}
-            className="w-full rounded-full bg-[#16356F] px-5 py-3 text-sm font-bold text-white disabled:opacity-60"
           >
             {submitting ? "Checking..." : "Confirm code"}
-          </button>
+          </AuthPrimaryButton>
           {secondsLeft <= 0 && recovery && recovery.resendsRemaining > 0 && (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void resend()}
-              className="w-full rounded-full border border-[#16356F] px-5 py-3 text-sm font-bold text-[#16356F] disabled:opacity-60"
-            >
+            <AuthSecondaryButton type="button" disabled={submitting} onClick={() => void resend()}>
               Resend code ({recovery.resendsRemaining} left)
-            </button>
+            </AuthSecondaryButton>
           )}
           {secondsLeft <= 0 && recovery && recovery.resendsRemaining === 0 && (
             <p className="text-center text-xs text-[#7B8798]">
@@ -313,15 +352,7 @@ export default function ForgotPasswordPanel({
               required
               autoFocus
             />
-            <button
-              type="button"
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={showPassword ? "Hide new password" : "Show new password"}
-              aria-pressed={showPassword}
-              className="absolute top-1/2 right-3 z-20 -translate-y-1/2 text-[#5B6678] transition hover:text-[#16356F]"
-            >
-              {showPassword ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-            </button>
+            <EyeToggle shown={showPassword} onToggle={() => setShowPassword((current) => !current)} label="new password" />
           </div>
           <div className="relative">
             <FloatingLabelInput
@@ -333,33 +364,28 @@ export default function ForgotPasswordPanel({
               inputClassName="pr-11"
               required
             />
-            <button
-              type="button"
-              onClick={() => setShowConfirmation((current) => !current)}
-              aria-label={showConfirmation ? "Hide confirmed password" : "Show confirmed password"}
-              aria-pressed={showConfirmation}
-              className="absolute top-1/2 right-3 z-20 -translate-y-1/2 text-[#5B6678] transition hover:text-[#16356F]"
-            >
-              {showConfirmation ? <FiEyeOff size={18} /> : <FiEye size={18} />}
-            </button>
+            <EyeToggle shown={showConfirmation} onToggle={() => setShowConfirmation((current) => !current)} label="confirmed password" />
           </div>
-          <button
+
+          <ul className="space-y-1.5 rounded-xl bg-[#F3F6FB] px-4 py-3">
+            <Requirement ok={password.length >= 8}>At least 8 characters</Requirement>
+            <Requirement ok={password.length > 0 && password === confirmation}>Both passwords match</Requirement>
+          </ul>
+
+          <AuthPrimaryButton
             type="submit"
             disabled={submitting || password.length < 8 || password !== confirmation}
-            className="w-full rounded-full bg-[#16356F] px-5 py-3 text-sm font-bold text-white disabled:opacity-60"
           >
             {submitting ? "Saving..." : "Save password"}
-          </button>
+          </AuthPrimaryButton>
         </form>
       )}
 
-      <button
-        type="button"
-        onClick={onCancel}
-        className="w-full text-center text-xs font-semibold text-[#0B5FA5]"
-      >
-        Back to sign in
-      </button>
+      <div className="text-center">
+        <AuthLink type="button" onClick={onCancel}>
+          Back to sign in
+        </AuthLink>
+      </div>
     </div>
   );
 }
