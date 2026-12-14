@@ -3,7 +3,10 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\EventBookingFeeRate;
+use App\Models\EventBookingFeeSnapshot;
 use App\Models\Venue;
+use App\Models\VenueRate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -715,13 +718,62 @@ class VenueController extends Controller
         $venue = Venue::where('is_deleted', false)
             ->findOrFail($venue_id);
 
-        $venue->update([
-            'is_deleted' => true,
-        ]);
+        DB::transaction(function () use ($venue) {
+            $this->removeResourcesAndRates($venue);
+
+            $venue->update([
+                'is_deleted' => true,
+                'overtime_rate' => 0,
+                'overtime_policy' => null,
+            ]);
+        });
 
         return response()->json([
             'message' => 'Venue moved to trash successfully.',
         ], 200);
+    }
+
+    /**
+     * Resources and unused overtime rates leave with the venue.
+     * A rate already used by a booking stays, marked inactive, so the
+     * booking slip can still read it.
+     */
+    private function removeResourcesAndRates(Venue $venue): void
+    {
+        $rateIds = $venue->rates()->pluck('venue_rate_id');
+
+        $kept = EventBookingFeeRate::query()
+            ->whereIn('venue_rate_id', $rateIds)
+            ->pluck('venue_rate_id')
+            ->merge(
+                EventBookingFeeSnapshot::query()
+                    ->whereIn('venue_rate_id', $rateIds)
+                    ->pluck('venue_rate_id')
+            )
+            ->unique()
+            ->values();
+
+        if ($kept->isNotEmpty()) {
+            $venue->rates()
+                ->whereIn('venue_rate_id', $kept)
+                ->update([
+                    'is_active' => false,
+                    'effective_to' => now()->toDateString(),
+                ]);
+        }
+
+        $venue->rates()
+            ->when(
+                $kept->isNotEmpty(),
+                fn ($query) => $query->whereNotIn('venue_rate_id', $kept),
+            )
+            ->get()
+            ->each(function (VenueRate $rate) {
+                $rate->charges()->delete();
+                $rate->delete();
+            });
+
+        $venue->resources()->delete();
     }
 
     /*
