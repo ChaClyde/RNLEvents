@@ -129,21 +129,34 @@ class SystemSettingsController extends Controller
 
     public function bookingRules()
     {
-        $booking = SystemSetting::current()['booking'];
+        $current = SystemSetting::current();
+        $booking = is_array($current['booking'] ?? null) ? $current['booking'] : [];
 
         $blackouts = SystemSetting::current()['blackout_dates'] ?? [];
+        $rows = [];
+
+        if (is_array($blackouts)) {
+            foreach ($blackouts as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+
+                $date = substr((string) ($row['date'] ?? ''), 0, 10);
+                $label = trim((string) ($row['label'] ?? ''));
+
+                if ($date === '') {
+                    continue;
+                }
+
+                $rows[] = ['date' => $date, 'label' => $label];
+            }
+        }
 
         return response()->json([
             'data' => [
                 'min_lead_days' => (int) ($booking['min_lead_days'] ?? 2),
                 'max_advance_days' => (int) ($booking['max_advance_days'] ?? 90),
-                'blackout_dates' => array_values(array_map(
-                    fn ($row) => [
-                        'date' => substr((string) ($row['date'] ?? ''), 0, 10),
-                        'label' => (string) ($row['label'] ?? ''),
-                    ],
-                    is_array($blackouts) ? $blackouts : [],
-                )),
+                'blackout_dates' => $rows,
             ],
         ]);
     }

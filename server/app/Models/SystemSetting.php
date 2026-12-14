@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 
 class SystemSetting extends Model
 {
@@ -39,8 +40,26 @@ class SystemSetting extends Model
 
     public static function current(): array
     {
-        $row = static::query()->first();
+        try {
+            $row = static::query()->first();
+            $payload = is_array($row?->payload) ? $row->payload : [];
+        } catch (Throwable) {
+            $payload = [];
+        }
 
-        return array_replace_recursive(static::defaults(), $row?->payload ?? []);
+        $merged = array_replace_recursive(static::defaults(), $payload);
+        $defaults = static::defaults();
+
+        foreach (['booking', 'approval', 'security'] as $section) {
+            if (! is_array($merged[$section] ?? null)) {
+                $merged[$section] = $defaults[$section];
+            }
+        }
+
+        if (! is_array($merged['blackout_dates'] ?? null)) {
+            $merged['blackout_dates'] = [];
+        }
+
+        return $merged;
     }
 }
