@@ -90,11 +90,16 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
   const { can } = usePermissions();
   const canEdit =
     can(Permission.VENUE_RATES_EDIT) || can(Permission.VENUE_RATES_CREATE);
+  const canDelete = can(Permission.VENUE_RATES_DELETE);
+  const canAct = canEdit || canDelete;
 
   const [rates, setRates] = useState<DatedRate[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState<DatedRate | null>(null);
+  const [removing, setRemoving] = useState<DatedRate | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [listError, setListError] = useState("");
   const [basis, setBasis] = useState<"hourly" | "daily">("hourly");
   const [baseAmount, setBaseAmount] = useState("");
   const [overtimeRate, setOvertimeRate] = useState("");
@@ -240,6 +245,35 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
     setEditing(null);
   };
 
+  const remove = async () => {
+    if (!removing || deleting) return;
+    setListError("");
+
+    try {
+      setDeleting(true);
+      await VenueService.deleteRate(removing.venue_id, removing.venue_rate_id);
+      setRemoving(null);
+      await load();
+      onSaved();
+    } catch (error: unknown) {
+      const response = (
+        error as {
+          response?: {
+            data?: { message?: string; errors?: { venue_rate_id?: string[] } };
+          };
+        }
+      ).response?.data;
+      setListError(
+        response?.errors?.venue_rate_id?.[0] ??
+          response?.message ??
+          "This rate could not be deleted.",
+      );
+      setRemoving(null);
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <>
       <section className="overflow-hidden rounded-2xl bg-white shadow-[0_6px_10px_rgba(0,0,0,0.12)] ring-1 ring-[#E5E8EF]">
@@ -250,6 +284,11 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
             Sunday, time before 8:00 AM, and time from 5:00 PM onward are
             overtime. No official price is preloaded.
           </p>
+          {listError && (
+            <p role="alert" className="mt-3 text-sm font-medium text-[#B91C1C]">
+              {listError}
+            </p>
+          )}
         </div>
 
         {loading ? (
@@ -268,7 +307,7 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
                   <th className="px-5 py-4">Overtime rate</th>
                   <th className="px-5 py-4">Other charges</th>
                   <th className="px-5 py-4">Status</th>
-                  {canEdit && <th className="px-5 py-4 text-center">Action</th>}
+                  {canAct && <th className="px-5 py-4 text-center">Action</th>}
                 </tr>
               </thead>
 
@@ -289,16 +328,18 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
                       <td className="px-5 py-4 text-[#8A97B8]" colSpan={6}>
                         Not yet configured
                       </td>
-                      {canEdit && (
+                      {canAct && (
                         <td className="px-5 py-4 text-center">
-                          <button
-                            type="button"
-                            onClick={() => openNew(venue)}
-                            className={`${ROW_BUTTON} border-[#F0DC8C] bg-[#FFF1C2] text-[#7A5600] hover:bg-[#FFE9A3]`}
-                          >
-                            <Plus size={13} />
-                            Add rate
-                          </button>
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => openNew(venue)}
+                              className={`${ROW_BUTTON} border-[#F0DC8C] bg-[#FFF1C2] text-[#7A5600] hover:bg-[#FFE9A3]`}
+                            >
+                              <Plus size={13} />
+                              Add rate
+                            </button>
+                          )}
                         </td>
                       )}
                     </tr>
@@ -350,16 +391,33 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
                         {rate.is_active ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    {canEdit && (
-                      <td className="px-5 py-4 text-center">
-                        <button
-                          type="button"
-                          onClick={() => open(rate)}
-                          className={`${ROW_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
-                        >
-                          <Pencil size={13} />
-                          Edit
-                        </button>
+                    {canAct && (
+                      <td className="px-5 py-4">
+                        <div className="flex items-center justify-center gap-2">
+                          {canEdit && (
+                            <button
+                              type="button"
+                              onClick={() => open(rate)}
+                              className={`${ROW_BUTTON} border-[#C9D6EE] bg-[#E3EBFF] text-[#1F4FC0] hover:bg-[#D2DFFF]`}
+                            >
+                              <Pencil size={13} />
+                              Edit
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setListError("");
+                                setRemoving(rate);
+                              }}
+                              className={`${ROW_BUTTON} border-[#F5C2C2] bg-[#FEE2E2] text-[#B91C1C] hover:bg-[#FDCFCF]`}
+                            >
+                              <Trash2 size={13} />
+                              Delete
+                            </button>
+                          )}
+                        </div>
                       </td>
                     )}
                   </tr>
@@ -369,6 +427,57 @@ const OvertimeRatesPanel = ({ venues, onSaved }: OvertimeRatesPanelProps) => {
           </div>
         )}
       </section>
+
+      {removing && (
+        <Modal
+          isOpen
+          onClose={() => {
+            if (!deleting) setRemoving(null);
+          }}
+          showCloseButton
+        >
+          <div className="space-y-5">
+            <div className="rounded-2xl bg-[linear-gradient(90deg,#B91C1C_0%,#3F0D0D_100%)] p-6 text-white">
+              <h2 className="text-xl font-bold">Delete overtime rate</h2>
+              <p className="mt-1 text-sm text-white/80">
+                {removing.venueName} · effective {removing.effective_from}
+              </p>
+            </div>
+            <p className="text-sm text-[#5B6678]">
+              This rate will be removed. A rate already used by a booking stays
+              on that booking and cannot be deleted.
+            </p>
+            <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={() => setRemoving(null)}
+                disabled={deleting}
+                className={BTN_SECONDARY}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void remove()}
+                disabled={deleting}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-5 py-2.5 text-sm font-bold text-white transition hover:bg-[#991B1B] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 size={16} className="animate-spin" />
+                    Deleting...
+                  </>
+                ) : (
+                  <>
+                    <Trash2 size={16} />
+                    Delete rate
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* EDIT RATE MODAL */}
       {editing && (
