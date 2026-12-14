@@ -163,10 +163,10 @@ class ActivitySnapshot
         return match ($stage) {
             ApprovalStage::OFFICE_HEAD => 'Office Head / Dean / Advisers',
             ApprovalStage::EVENT_ADMIN => 'Event Admin',
-            ApprovalStage::EVENT_APPROVAL => 'Admin Approvals',
-            ApprovalStage::VP_FINANCE => 'VP Finance',
+            ApprovalStage::EVENT_APPROVAL => 'Budget Approvals',
+            ApprovalStage::VP_FINANCE => 'Financial Approval',
             ApprovalStage::VEHICLE_ADMIN => 'Vehicle Admin',
-            ApprovalStage::VEHICLE_APPROVAL => 'Admin Approvals',
+            ApprovalStage::VEHICLE_APPROVAL => 'Budget Approvals',
             ApprovalStage::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
             ApprovalStage::SUPER_ADMIN => 'Super Admin',
             default => $stage,

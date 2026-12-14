@@ -126,6 +126,29 @@ class SystemNotifier
         );
     }
 
+    public function registrationAwaitingApproval(User $applicant): void
+    {
+        $recipients = User::query()
+            ->where('is_deleted', false)
+            ->where('account_status', 'Active')
+            ->whereHas('role', fn ($roles) => $roles
+                ->where('slug', Role::SUPER_ADMIN)
+                ->where('status', 'active')
+                ->where('is_deleted', false))
+            ->pluck('user_id');
+
+        $name = trim($applicant->first_name.' '.$applicant->last_name);
+        $office = $applicant->office?->office_name;
+
+        $this->notify(
+            $recipients,
+            'account_pending',
+            'New account needs approval',
+            $name.' confirmed '.$applicant->email.($office ? ' ('.$office.')' : '').' and is waiting for a role and access.',
+            '/users',
+        );
+    }
+
     public function announcementPosted(Announcement $announcement, User $actor): void
     {
         $recipients = User::query()
@@ -221,10 +244,10 @@ class SystemNotifier
         return match ($actor->role?->slug) {
             Role::DEAN_OFFICE_HEAD => 'Unit Head',
             Role::ADVISER => 'Adviser',
-            Role::VP_FINANCE => 'VP Finance',
+            Role::VP_FINANCE => 'Financial Approval',
             Role::EVENT_ADMIN => 'Event Admin',
             Role::VEHICLE_ADMIN => 'Vehicle Admin',
-            Role::ADMIN_APPROVALS => 'Admin Approvals',
+            Role::ADMIN_APPROVALS => 'Budget Approvals',
             Role::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
             Role::SUPER_ADMIN => 'Super Admin',
             default => 'An approver',
@@ -245,8 +268,8 @@ class SystemNotifier
             ApprovalStage::OFFICE_HEAD => 'the Office Head / Dean',
             ApprovalStage::EVENT_ADMIN => 'Event Admin',
             ApprovalStage::VEHICLE_ADMIN => 'Vehicle Admin',
-            ApprovalStage::EVENT_APPROVAL, ApprovalStage::VEHICLE_APPROVAL => 'Admin Approvals',
-            ApprovalStage::VP_FINANCE => 'VP Finance',
+            ApprovalStage::EVENT_APPROVAL, ApprovalStage::VEHICLE_APPROVAL => 'Budget Approvals',
+            ApprovalStage::VP_FINANCE => 'Financial Approval',
             ApprovalStage::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
             ApprovalStage::SUPER_ADMIN => 'Super Admin',
             default => 'the next approver',
@@ -255,13 +278,39 @@ class SystemNotifier
 
     private function openingStage(EventBooking|VehicleBooking $booking): string
     {
-        if (!$booking->emergency_bypass) {
-            return ApprovalStage::OFFICE_HEAD;
+        $stage = (string) $booking->approval_stage;
+
+        if ($stage !== '') {
+            return $stage;
         }
 
         return $booking instanceof EventBooking
-            ? ApprovalStage::EVENT_ADMIN
-            : ApprovalStage::VEHICLE_APPROVAL;
+            ? ApprovalStage::openingEventStage((bool) $booking->emergency_bypass)
+            : ApprovalStage::openingVehicleStage((bool) $booking->emergency_bypass);
+    }
+
+    public function officeFacultyAwaitingApproval(User $faculty, User $actor): void
+    {
+        $recipients = User::query()
+            ->where('is_deleted', false)
+            ->where('account_status', 'Active')
+            ->whereHas('role', fn ($roles) => $roles
+                ->where('slug', Role::SUPER_ADMIN)
+                ->where('status', 'active')
+                ->where('is_deleted', false))
+            ->pluck('user_id');
+
+        $name = trim($faculty->first_name.' '.$faculty->last_name);
+        $office = $faculty->office?->office_name;
+        $by = trim($actor->first_name.' '.$actor->last_name);
+
+        $this->notify(
+            $recipients,
+            'account_pending',
+            'Office faculty needs approval',
+            $by.' added '.$name.($office ? ' ('.$office.')' : '').'. Approve the account before they can sign in.',
+            '/users',
+        );
     }
 
     private function firstApproverRole(EventBooking|VehicleBooking|null $booking): string

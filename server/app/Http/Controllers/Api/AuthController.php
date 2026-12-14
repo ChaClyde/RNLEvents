@@ -41,8 +41,12 @@ class AuthController extends Controller
         }
 
         if ($user->account_status !== 'Active') {
+            $waitingForApproval = $user->role_id === null && $user->email_verified_at !== null;
+
             return response()->json([
-                'message' => 'This account is inactive. Contact an administrator.',
+                'message' => $waitingForApproval
+                    ? 'Your email is confirmed. A Super Admin must approve this account and assign a role before you can sign in.'
+                    : 'This account is inactive. Contact an administrator.',
             ], 403);
         }
 

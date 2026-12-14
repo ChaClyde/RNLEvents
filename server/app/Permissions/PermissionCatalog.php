@@ -288,7 +288,7 @@ final class PermissionCatalog
     }
 
     /**
-     * First approver for Student Republic event bookings in the same office.
+     * Looks after Student Republic venue bookings, and can file their own venue events and trips.
      *
      * @return array<string, AbilityRule>
      */
@@ -298,11 +298,19 @@ final class PermissionCatalog
             Permission::DASHBOARD_VIEW => AbilityRule::global(),
             Permission::EVENTS_VIEW => AbilityRule::office(),
             Permission::EVENT_BOOKINGS_VIEW => AbilityRule::office(),
+            Permission::EVENT_BOOKINGS_CREATE => AbilityRule::office(),
+            Permission::EVENT_BOOKINGS_EDIT => AbilityRule::office(),
+            Permission::EVENT_BOOKINGS_DELETE => AbilityRule::office(),
+            Permission::VEHICLE_BOOKINGS_VIEW => AbilityRule::office(),
+            Permission::VEHICLE_BOOKINGS_CREATE => AbilityRule::office(),
+            Permission::VEHICLE_BOOKINGS_EDIT => AbilityRule::office(),
+            Permission::VEHICLE_BOOKINGS_DELETE => AbilityRule::office(),
             Permission::EVENT_APPROVALS_VIEW => AbilityRule::office(),
             Permission::EVENT_APPROVALS_APPROVE => AbilityRule::office([
                 'approval_pipeline' => ApprovalStage::PIPELINE_EVENT,
                 'approval_stages' => [ApprovalStage::OFFICE_HEAD],
             ]),
+            Permission::VEHICLE_APPROVALS_VIEW => AbilityRule::office(),
             Permission::MESSENGER_VIEW => AbilityRule::global(),
             Permission::SYSTEM_HISTORY_VIEW => AbilityRule::own(),
             Permission::SETTINGS_VIEW => AbilityRule::global(),

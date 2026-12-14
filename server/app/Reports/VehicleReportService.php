@@ -1744,7 +1744,7 @@ class VehicleReportService
         $labels = [
             ApprovalStage::OFFICE_HEAD => 'Unit Head',
             ApprovalStage::VEHICLE_ADMIN => 'Vehicle Admin',
-            ApprovalStage::VEHICLE_APPROVAL => 'Admin Approvals',
+            ApprovalStage::VEHICLE_APPROVAL => 'Budget Approvals',
             ApprovalStage::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
             ApprovalStage::SUPER_ADMIN => 'Super Admin',
         ];

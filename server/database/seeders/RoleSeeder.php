@@ -17,12 +17,9 @@ class RoleSeeder extends Seeder
             if ($existing) {
                 $existing->fill([
                     'name' => $role['name'],
+                    'description' => $role['description'],
                     'is_system_role' => true,
                 ]);
-
-                if (blank($existing->description)) {
-                    $existing->description = $role['description'];
-                }
 
                 $existing->save();
 
@@ -49,52 +46,52 @@ class RoleSeeder extends Seeder
             [
                 'name' => 'Super Admin',
                 'slug' => Role::SUPER_ADMIN,
-                'description' => 'Manages the entire system, including roles and offices. May book with an explicit emergency bypass and provides the final approval step.',
+                'description' => 'Gives the final approval for venue bookings and trip bookings, and manages the rest of the system.',
             ],
             [
                 'name' => 'Event Admin',
                 'slug' => Role::EVENT_ADMIN,
-                'description' => 'Manages venues and events. Approves the event-admin step. Cannot create bookings.',
+                'description' => 'Manages school events. Can approve, reject, or return a venue booking only.',
             ],
             [
                 'name' => 'Vehicle Admin',
                 'slug' => Role::VEHICLE_ADMIN,
-                'description' => 'Manages vehicles and drivers. Approves the vehicle-admin step. Cannot create bookings.',
+                'description' => 'Manages school trips. Can approve, reject, or return a trip booking only.',
             ],
             [
-                'name' => 'Admin Approvals',
-                'slug' => Role::ADMIN_APPROVALS,
-                'description' => 'Approves the Admin Approvals step for event bookings and vehicle bookings. Cannot create bookings.',
+                'name' => 'Budget Approvals',
+                'slug' => Role::BUDGET_APPROVALS,
+                'description' => 'Checks venue and trip charges. Can approve, reject, or return those bookings, and can edit the venue charge and the trip charge.',
             ],
             [
-                'name' => 'OIC, Accounting/Budget Office',
+                'name' => 'OIC, Accounting/Budgeting Office',
                 'slug' => Role::OIC_BUDGET,
-                'description' => 'Confirms availability of funds after Admin Approvals on a vehicle booking.',
+                'description' => 'Checks trip charges after Budget Approvals. Can approve, reject, or return a trip booking, and can edit the trip charge.',
             ],
             [
-                'name' => 'Dean / Office Head',
+                'name' => 'Office Head/Dean',
                 'slug' => Role::DEAN_OFFICE_HEAD,
-                'description' => 'Approves the first step of Faculty/Staff event bookings and vehicle bookings for their office. Student Republic event bookings are approved by an Adviser instead.',
+                'description' => 'Looks after Faculty/Staff. Can book venue events and trips, and can add Faculty/Staff in their own office; a Super Admin must approve that account. Approves, rejects, or returns Faculty/Staff venue and trip bookings. Student Republic bookings stay with the Adviser.',
             ],
             [
                 'name' => 'Adviser',
                 'slug' => Role::ADVISER,
-                'description' => 'Approves the first step of Student Republic event bookings for their office, in place of the Dean or Office Head.',
+                'description' => 'Looks after Student Republic only. Approves, rejects, or returns Student Republic venue bookings. Can also book their own venue events and trips; those requests start at Event Admin or Vehicle Admin. Faculty/Staff bookings stay with the Office Head or Dean.',
             ],
             [
-                'name' => 'VP Finance',
+                'name' => 'Financial Approval',
                 'slug' => Role::VP_FINANCE,
-                'description' => 'Approves or rejects the financial step for event bookings after Admin Approvals.',
+                'description' => 'Checks venue charges after Budget Approvals. Can approve, reject, or return a venue booking, and cannot edit the venue charge.',
             ],
             [
                 'name' => 'Faculty/Staff',
                 'slug' => Role::FACULTY_STAFF,
-                'description' => 'May book events and vehicles. Can track their own approval requests. Cannot approve others.',
+                'description' => 'Can book venue events and trips. Can track their own requests. Cannot approve bookings.',
             ],
             [
                 'name' => 'Student Republic',
                 'slug' => Role::STUDENT_REPUBLIC,
-                'description' => 'May book events only. Can track their own event approval requests. Cannot approve others.',
+                'description' => 'Can book venue events only. Can track their own event requests. Cannot book trips or approve bookings.',
             ],
         ];
     }

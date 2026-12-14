@@ -59,11 +59,11 @@ final class FilSchedAssistant
         return [
             [
                 'keys' => ['book a venue', 'book an event', 'event booking', 'venue booking', 'how to book', 'request a venue', 'reserve a venue'],
-                'answer' => 'To book a venue, open Booking Management and start an event booking. Fill the venue, schedule, purpose, expected attendees, resources, and your name, office, email, and contact number. A new request also needs the letter of request as a PDF, JPG, or PNG up to 5 MB. If a field is missing, the form names it and scrolls to it. Booking hours are 7:00 AM to 10:00 PM. The FCU Gym is exempt from those hours, and a gym booking asks you to accept the gym responsibilities. Ask at least 2 days ahead.',
+                'answer' => 'To book a venue, open Booking Management and start an event booking. Fill the venue, schedule, purpose, expected attendees, and resources. Your name, office, email, and contact number come from your account. A letter of request is optional. If you attach one, use a PDF, JPG, or PNG up to 5 MB. If a field is missing, the form names it and scrolls to it. Booking hours are 7:00 AM to 10:00 PM. The FCU Gym is exempt from those hours, and a gym booking asks you to accept the gym responsibilities. Ask at least 2 days ahead.',
             ],
             [
                 'keys' => ['book a vehicle', 'vehicle booking', 'trip', 'book a trip', 'request a vehicle'],
-                'answer' => 'To book a vehicle, open a vehicle booking and fill Trip Information first: destination, address, purpose, travel dates and times, and passengers. Then choose the vehicle and driver. The passenger count follows the seating of the vehicle you pick. Attach the letter when the form asks for it. The same missing-field guidance used on the event form applies as you complete the trip.',
+                'answer' => 'To book a vehicle, open a vehicle booking and fill Trip Information first: destination, address, purpose, travel dates and times, and passengers. Then choose the vehicle and driver. The passenger count follows the seating of the vehicle you pick. Your name, office, email, and contact number come from your account. A letter of request is optional. The same missing-field guidance used on the event form applies as you complete the trip.',
             ],
             [
                 'keys' => ['event approval', 'who approves an event', 'venue approval', 'event pipeline'],
@@ -111,7 +111,7 @@ final class FilSchedAssistant
             ],
             [
                 'keys' => ['letter', 'attachment'],
-                'answer' => 'A new event booking asks for a letter of request. Use a PDF, JPG, or PNG no larger than 5 MB. You can replace or remove that file before you submit.',
+                'answer' => 'A letter of request is optional on event and trip bookings. If you attach one, use a PDF, JPG, or PNG no larger than 5 MB. You can replace or remove that file before you submit.',
             ],
             [
                 'keys' => ['notification', 'notified'],

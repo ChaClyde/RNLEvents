@@ -16,7 +16,7 @@ final class ApprovalStage
     public const PIPELINE_EVENT = 'event';
     public const PIPELINE_VEHICLE = 'vehicle';
 
-    /** Office Head or Adviser -> Event Admin -> Admin Approvals -> VP Finance -> Super Admin */
+    /** Office Head, Dean, or Adviser -> Event Admin -> Budget Approvals -> Financial Approval -> Super Admin */
     public static function eventPipeline(): array
     {
         return [
@@ -68,6 +68,24 @@ final class ApprovalStage
     public static function vehiclePipelineFor(bool $emergency): array
     {
         return $emergency ? self::emergencyVehiclePipeline() : self::vehiclePipeline();
+    }
+
+    public static function openingEventStage(bool $emergency, bool $filedByOfficeHead = false): string
+    {
+        if ($emergency || $filedByOfficeHead) {
+            return self::EVENT_ADMIN;
+        }
+
+        return self::OFFICE_HEAD;
+    }
+
+    public static function openingVehicleStage(bool $emergency, bool $filedByOfficeHead = false): string
+    {
+        if ($emergency) {
+            return self::VEHICLE_APPROVAL;
+        }
+
+        return $filedByOfficeHead ? self::VEHICLE_ADMIN : self::OFFICE_HEAD;
     }
 
     public static function firstEventStage(): string

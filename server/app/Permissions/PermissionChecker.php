@@ -42,6 +42,10 @@ class PermissionChecker
             return false;
         }
 
+        if (!$this->passesManagedConstituency($user, $context)) {
+            return false;
+        }
+
         return $this->passesApprovalStage($rule, $context);
     }
 
@@ -120,11 +124,22 @@ class PermissionChecker
         $officeColumn = $columns['office_id'] ?? 'office_id';
         $ownerColumn = $columns['owner_id'] ?? 'requested_by_user_id';
 
-        return match ($rule->scope) {
+        $scoped = match ($rule->scope) {
             AbilityRule::SCOPE_OFFICE => $query->where($officeColumn, $user->office_id),
             AbilityRule::SCOPE_OWN => $query->where($ownerColumn, $user->user_id),
             default => $query,
         };
+
+        return ManagedConstituency::apply($scoped, $user, $ownerColumn);
+    }
+
+    private function passesManagedConstituency(User $user, PermissionContext $context): bool
+    {
+        if (!is_object($context->resource)) {
+            return true;
+        }
+
+        return ManagedConstituency::allowsResource($user, $context->resource);
     }
 
     public function hasEmergencyBypass(User $user): bool

@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Auth\Totp;
 use App\Http\Controllers\Controller;
+use App\Models\Role;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\UserSession;
 use Illuminate\Http\Request;
@@ -125,6 +127,73 @@ class SystemSettingsController extends Controller
         ]);
     }
 
+    public function bookingRules()
+    {
+        $booking = SystemSetting::current()['booking'];
+
+        $blackouts = SystemSetting::current()['blackout_dates'] ?? [];
+
+        return response()->json([
+            'data' => [
+                'min_lead_days' => (int) ($booking['min_lead_days'] ?? 2),
+                'max_advance_days' => (int) ($booking['max_advance_days'] ?? 90),
+                'blackout_dates' => array_values(array_map(
+                    fn ($row) => [
+                        'date' => substr((string) ($row['date'] ?? ''), 0, 10),
+                        'label' => (string) ($row['label'] ?? ''),
+                    ],
+                    is_array($blackouts) ? $blackouts : [],
+                )),
+            ],
+        ]);
+    }
+
+    public function system(Request $request)
+    {
+        $this->ensureSuperAdmin($request);
+
+        return response()->json([
+            'message' => 'System settings loaded.',
+            'data' => SystemSetting::current(),
+        ]);
+    }
+
+    public function updateSystem(Request $request)
+    {
+        $this->ensureSuperAdmin($request);
+
+        $validated = $request->validate([
+            'booking.min_lead_days' => ['required', 'integer', 'between:0,60'],
+            'booking.max_advance_days' => ['required', 'integer', 'between:1,365', 'gt:booking.min_lead_days'],
+            'booking.opening_time' => ['required', 'regex:/^(0[5-9]|1[0-9]|2[0-3]):00$/'],
+            'booking.closing_time' => ['required', 'regex:/^(0[5-9]|1[0-9]|2[0-3]):00$/'],
+            'booking.student_republic_can_book_vehicles' => ['required', 'boolean'],
+            'blackout_dates' => ['present', 'array'],
+            'blackout_dates.*.date' => ['required', 'date_format:Y-m-d', 'distinct'],
+            'blackout_dates.*.label' => ['required', 'string', 'max:60'],
+            'approval.secretary_can_act_for_office_head' => ['required', 'boolean'],
+            'security.min_password_length' => ['required', 'integer', 'between:8,64'],
+            'security.idle_timeout_minutes' => ['required', 'integer', 'between:5,480'],
+            'security.max_failed_logins' => ['required', 'integer', 'between:3,10'],
+            'security.require_2fa_for_admins' => ['required', 'boolean'],
+        ]);
+
+        if ($validated['booking']['closing_time'] <= $validated['booking']['opening_time']) {
+            throw ValidationException::withMessages([
+                'booking.closing_time' => ['Closing time must be after opening time.'],
+            ]);
+        }
+
+        $row = SystemSetting::query()->first() ?? new SystemSetting();
+        $row->payload = $validated;
+        $row->save();
+
+        return response()->json([
+            'message' => 'System settings saved.',
+            'data' => SystemSetting::current(),
+        ]);
+    }
+
     public function revokeSession(Request $request, int $userSession)
     {
         $row = UserSession::query()
@@ -143,6 +212,12 @@ class SystemSettingsController extends Controller
         return response()->json([
             'message' => 'That session was signed out.',
         ]);
+    }
+
+    private function ensureSuperAdmin(Request $request): void
+    {
+        $user = $request->user()->loadMissing('role');
+        abort_unless($user->role?->slug === Role::SUPER_ADMIN, 403);
     }
 
     private function accountData(User $user, Request $request): array

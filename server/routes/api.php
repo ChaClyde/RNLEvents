@@ -46,18 +46,15 @@ Route::get('/login/booked-events', [EventBookingController::class, 'latestForLog
     ->middleware('throttle:30,1');
 
 Route::prefix('auth')->group(function () {
-    Route::post('/login', [AuthController::class, 'login'])
-        ->middleware('throttle:5,1');
-    Route::post('/two-factor', [AuthController::class, 'confirmTwoFactor'])
-        ->middleware('throttle:5,1');
-    Route::post('/forgot-password', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'requestCode'])
-        ->middleware('throttle:6,1');
-    Route::post('/forgot-password/resend', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'resend'])
-        ->middleware('throttle:6,1');
-    Route::post('/forgot-password/verify', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'verify'])
-        ->middleware('throttle:10,1');
-    Route::post('/forgot-password/reset', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'reset'])
-        ->middleware('throttle:6,1');
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::post('/two-factor', [AuthController::class, 'confirmTwoFactor']);
+    Route::post('/forgot-password', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'requestCode']);
+    Route::post('/forgot-password/resend', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'resend']);
+    Route::post('/forgot-password/verify', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'verify']);
+    Route::post('/forgot-password/reset', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'reset']);
+    Route::get('/register/offices', [\App\Http\Controllers\Api\AccountRegistrationController::class, 'offices']);
+    Route::post('/register/code', [\App\Http\Controllers\Api\AccountRegistrationController::class, 'sendCode']);
+    Route::post('/register', [\App\Http\Controllers\Api\AccountRegistrationController::class, 'store']);
 
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/logout', [AuthController::class, 'logout']);
@@ -71,6 +68,8 @@ Route::get('/google-calendar/callback', [GoogleCalendarController::class, 'callb
     ->middleware('throttle:20,1');
 
 Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
+
+    Route::get('/booking-rules', [SystemSettingsController::class, 'bookingRules']);
 
     Route::get('/account/signature', [UserSignatureController::class, 'show']);
     Route::get('/account/signature/image', [UserSignatureController::class, 'image']);
@@ -109,6 +108,8 @@ Route::middleware(['auth:sanctum', 'active.account'])->group(function () {
         Route::delete('/two-factor', [SystemSettingsController::class, 'disableTwoFactor']);
         Route::get('/sessions', [SystemSettingsController::class, 'sessions']);
         Route::delete('/sessions/{userSession}', [SystemSettingsController::class, 'revokeSession']);
+        Route::get('/system', [SystemSettingsController::class, 'system']);
+        Route::put('/system', [SystemSettingsController::class, 'updateSystem']);
     });
 
     Route::get('/notifications', [NotificationController::class, 'index']);

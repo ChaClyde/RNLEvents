@@ -277,7 +277,7 @@ class VehicleApprovalWorkflow
 
     private function assertCalculationConfirmed(VehicleBooking $booking): void
     {
-        if (!in_array($booking->approval_stage, [ApprovalStage::VEHICLE_ADMIN, ApprovalStage::VEHICLE_APPROVAL], true)) {
+        if (!in_array($booking->approval_stage, [ApprovalStage::VEHICLE_ADMIN, ApprovalStage::VEHICLE_APPROVAL, ApprovalStage::OIC_BUDGET], true)) {
             return;
         }
 

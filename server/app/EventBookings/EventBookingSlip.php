@@ -415,7 +415,7 @@ final class EventBookingSlip
             ApprovalStage::OFFICE_HEAD => 'Office Head / Dean / Advisers',
             ApprovalStage::EVENT_ADMIN => 'Event Admin',
             ApprovalStage::EVENT_APPROVAL => 'Event Approval Admin',
-            ApprovalStage::VP_FINANCE => 'VP Finance',
+            ApprovalStage::VP_FINANCE => 'Financial Approval',
             ApprovalStage::SUPER_ADMIN => 'Super Admin',
             default => $stage,
         };

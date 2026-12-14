@@ -40,7 +40,7 @@ class DashboardAssembler
             Role::VEHICLE_ADMIN => $this->vehicleAdmin($user, $from, $to, $granularity),
             Role::ADMIN_APPROVALS => $this->eventApprovalAdmin($user, $from, $to),
             Role::OIC_BUDGET => $this->vehicleApprovalAdmin($user, $from, $to),
-            Role::DEAN_OFFICE_HEAD => $this->dean($user, $from, $to, $granularity),
+            Role::DEAN_OFFICE_HEAD, Role::ADVISER => $this->dean($user, $from, $to, $granularity),
             Role::FACULTY_STAFF => $this->faculty($user, $from, $to),
             Role::STUDENT_REPUBLIC => $this->student($user, $from, $to),
             default => $this->emptyDashboard($user),
@@ -373,60 +373,66 @@ class DashboardAssembler
 
         $pendingEvents = $this->pendingAtStages($this->eventBookings($user), $eventStages);
         $pendingVehicles = $this->pendingAtStages($this->vehicleBookings($user), $vehicleStages);
+        $group = $user->role?->slug === Role::ADVISER ? 'Student Republic' : 'Faculty/Staff';
+        $cards = [];
+
+        if ($user->allows(Permission::USERS_VIEW)) {
+            $cards[] = $this->card('office_users', 'Total '.$group.' Users', $this->userCount($user));
+        }
 
         return [
             'capabilities' => [
                 'events' => true,
                 'vehicles' => true,
-                'users' => true,
+                'users' => $user->role?->slug === Role::DEAN_OFFICE_HEAD,
                 'venues' => false,
                 'drivers' => false,
             ],
             'cards' => [
-                $this->card('office_users', 'Total Office Users', $this->userCount($user)),
-                $this->card('office_event_bookings', 'Total Office Event Bookings', array_sum($eventCounts)),
-                $this->card('office_vehicle_bookings', 'Total Office Vehicle Bookings', array_sum($vehicleCounts)),
+                ...$cards,
+                $this->card('office_event_bookings', 'Total '.$group.' Event Bookings', array_sum($eventCounts)),
+                $this->card('office_vehicle_bookings', 'Total '.$group.' Vehicle Bookings', array_sum($vehicleCounts)),
                 $this->card(
                     'pending_office_approvals',
-                    'Pending Office Approvals',
+                    'Pending '.$group.' Approvals',
                     (clone $pendingEvents)->count() + (clone $pendingVehicles)->count(),
                 ),
                 $this->card(
                     'approved_office_bookings',
-                    'Approved Office Bookings',
+                    'Approved '.$group.' Bookings',
                     ($eventCounts['approved'] ?? 0) + ($vehicleCounts['approved'] ?? 0),
                 ),
                 $this->card(
                     'rejected_office_bookings',
-                    'Rejected Office Bookings',
+                    'Rejected '.$group.' Bookings',
                     ($eventCounts['rejected'] ?? 0) + ($vehicleCounts['rejected'] ?? 0),
                 ),
             ],
             'charts' => [
                 'event_trends' => $this->chart(
-                    'Office Event Booking Trends',
+                    $group.' Event Booking Trends',
                     $this->bookingTrend($this->eventBookings($user), $from, $to, $granularity),
                 ),
                 'vehicle_trends' => $this->chart(
-                    'Office Vehicle Booking Trends',
+                    $group.' Vehicle Booking Trends',
                     $this->bookingTrend($this->vehicleBookings($user), $from, $to, $granularity),
                 ),
                 'status_distribution' => $this->chart(
-                    'Office Booking Status Distribution',
+                    $group.' Booking Status Distribution',
                     $this->combinedStatusSeries($eventCounts, $vehicleCounts),
                 ),
             ],
             'sections' => [
                 'pending_approvals' => $this->section(
-                    'Pending Office Approvals',
+                    'Pending '.$group.' Approvals',
                     array_merge(
                         $this->mapEvents($this->takeEvents($pendingEvents)),
                         $this->mapVehicles($this->takeVehicles($pendingVehicles)),
                     ),
                 ),
-                'upcoming_events' => $this->section('Upcoming Office Events', $this->upcomingEvents($user)),
-                'upcoming_trips' => $this->section('Upcoming Office Trips', $this->upcomingTrips($user)),
-                'recent_activities' => $this->section('Recent Office Activities', $this->officeActivities($user)),
+                'upcoming_events' => $this->section('Upcoming '.$group.' Events', $this->upcomingEvents($user)),
+                'upcoming_trips' => $this->section('Upcoming '.$group.' Trips', $this->upcomingTrips($user)),
+                'recent_activities' => $this->section('Recent '.$group.' Activities', $this->officeActivities($user)),
             ],
         ];
     }
@@ -1193,9 +1199,11 @@ class DashboardAssembler
             Role::SUPER_ADMIN => 'Super Admin',
             Role::EVENT_ADMIN => 'Event Admin',
             Role::VEHICLE_ADMIN => 'Vehicle Admin',
-            Role::ADMIN_APPROVALS => 'Admin Approvals',
-            Role::OIC_BUDGET => 'OIC, Accounting/Budget Office',
-            Role::DEAN_OFFICE_HEAD => 'Dean / Office Head',
+            Role::ADMIN_APPROVALS => 'Budget Approvals',
+            Role::OIC_BUDGET => 'OIC, Accounting/Budgeting Office',
+            Role::DEAN_OFFICE_HEAD => 'Office Head/Dean',
+            Role::ADVISER => 'Adviser',
+            Role::VP_FINANCE => 'Financial Approval',
             Role::FACULTY_STAFF => 'Faculty / Staff',
             Role::STUDENT_REPUBLIC => 'Student Republic',
             default => 'User',

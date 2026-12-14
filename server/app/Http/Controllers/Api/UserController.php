@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Concerns\ScopesQueriesByPermission;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Notifications\SystemNotifier;
 use App\Models\Role;
 use App\Models\Office;
 use App\Permissions\AbilityRule;
@@ -382,14 +383,24 @@ class UserController extends Controller
         );
         $this->assertAssignableRole($request, (int) $validated['role_id']);
 
-        $validated['account_status'] = $validated['account_status'] ?? 'Active';
+        $awaitsSuperAdmin = !$this->canChooseOffice($request->user(), Permission::USERS_CREATE);
+        $validated['account_status'] = $awaitsSuperAdmin
+            ? 'Inactive'
+            : ($validated['account_status'] ?? 'Active');
         $validated['must_change_password'] = true;
         $validated['is_deleted'] = false;
 
         $user = User::create($validated);
 
+        if ($awaitsSuperAdmin) {
+            $user->load('office');
+            app(SystemNotifier::class)->officeFacultyAwaitingApproval($user, $request->user());
+        }
+
         return response()->json([
-            'message' => 'User created successfully.',
+            'message' => $awaitsSuperAdmin
+                ? 'Faculty account created. A Super Admin must approve it before they can sign in.'
+                : 'User created successfully.',
             'user' => $user->load(self::WITH),
         ], 201);
     }
@@ -424,6 +435,14 @@ class UserController extends Controller
             Permission::USERS_EDIT,
         );
         $this->assertAssignableRole($request, (int) $validated['role_id'], $user);
+
+        if (
+            !$this->canChooseOffice($request->user(), Permission::USERS_EDIT)
+            && $user->account_status !== 'Active'
+            && ($validated['account_status'] ?? '') === 'Active'
+        ) {
+            abort(403, 'A Super Admin must approve this account before it can be activated.');
+        }
 
         $willLoseSuperAdminAccess =
             (int) $user->role_id !== (int) $validated['role_id'] ||
@@ -530,7 +549,7 @@ class UserController extends Controller
             ], 422);
         }
 
-        $roleIsAvailable = Role::where('role_id', $user->role_id)
+        $roleIsAvailable = $user->role_id === null || Role::where('role_id', $user->role_id)
             ->where('is_deleted', false)
             ->where('status', 'active')
             ->exists();

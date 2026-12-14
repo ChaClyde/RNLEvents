@@ -76,7 +76,7 @@ class VehicleBookingController extends Controller
             'remarks' => ['nullable', 'string'],
 
             'travel_date' => ['required', 'date', $policy->rule($historyBypass)],
-            'expected_return_date' => ['required', 'date', 'after_or_equal:travel_date'],
+            'expected_return_date' => ['required', 'date', 'after_or_equal:travel_date', $policy->rule($historyBypass)],
             'departure_time' => ['required', 'date_format:H:i'],
             'expected_return_time' => ['required', 'date_format:H:i'],
 
@@ -150,7 +150,41 @@ class VehicleBookingController extends Controller
             ]);
         }
 
+        $this->assertTripDatesOpen(
+            substr((string) $validated['travel_date'], 0, 10),
+            substr((string) $validated['expected_return_date'], 0, 10),
+        );
+
         return $validated;
+    }
+
+    private function assertTripDatesOpen(string $start, string $end): void
+    {
+        $policy = app(AdvanceBookingPolicy::class);
+        $historyBypass = $this->historyBypass();
+        $cursor = Carbon::parse($start)->startOfDay();
+        $last = Carbon::parse($end)->startOfDay();
+        $messages = [];
+
+        while ($cursor->lte($last)) {
+            $message = $policy->messageFor($cursor->toDateString(), null, $historyBypass);
+
+            if ($message !== null) {
+                $messages[] = $message;
+            }
+
+            $cursor->addDay();
+
+            if (count($messages) >= 3) {
+                break;
+            }
+        }
+
+        if ($messages !== []) {
+            throw ValidationException::withMessages([
+                'travel_date' => $messages,
+            ]);
+        }
     }
 
     /*
@@ -245,6 +279,13 @@ class VehicleBookingController extends Controller
     | Office Access
     |--------------------------------------------------------------------------
     */
+
+    private function filedByOfficeHead(Request $request): bool
+    {
+        $slug = $request->user()?->role?->slug;
+
+        return in_array($slug, [Role::DEAN_OFFICE_HEAD, Role::ADVISER], true);
+    }
 
     private function historyBypass(): bool
     {
@@ -561,9 +602,10 @@ class VehicleBookingController extends Controller
             $emergency = $this->acceptsEmergencyBypass($request);
             $data['status'] = 'pending';
             $data['emergency_bypass'] = $emergency;
-            $data['approval_stage'] = $emergency
-                ? ApprovalStage::VEHICLE_APPROVAL
-                : ApprovalStage::OFFICE_HEAD;
+            $data['approval_stage'] = ApprovalStage::openingVehicleStage(
+                $emergency,
+                $this->filedByOfficeHead($request),
+            );
             $data['is_deleted'] = false;
 
             $booking = VehicleBooking::create($data);
@@ -749,7 +791,11 @@ class VehicleBookingController extends Controller
         $actor->loadMissing('role');
         $slug = $actor->role?->slug;
 
-        abort_unless(in_array($slug, [Role::VEHICLE_ADMIN, Role::ADMIN_APPROVALS], true), 403, 'This action is unauthorized.');
+        abort_unless(
+            in_array($slug, [Role::VEHICLE_ADMIN, Role::ADMIN_APPROVALS, Role::OIC_BUDGET], true),
+            403,
+            'This action is unauthorized.',
+        );
 
         $validated = $request->validate([
             'confirm' => ['required', 'boolean'],
@@ -766,9 +812,11 @@ class VehicleBookingController extends Controller
             $booking = $this->findAccessibleBooking($request, $vehicle_booking_id, true);
             $booking = VehicleBooking::whereKey($booking->vehicle_booking_id)->lockForUpdate()->firstOrFail();
 
-            $expectedStage = $slug === Role::VEHICLE_ADMIN
-                ? ApprovalStage::VEHICLE_ADMIN
-                : ApprovalStage::VEHICLE_APPROVAL;
+            $expectedStage = match ($slug) {
+                Role::VEHICLE_ADMIN => ApprovalStage::VEHICLE_ADMIN,
+                Role::OIC_BUDGET => ApprovalStage::OIC_BUDGET,
+                default => ApprovalStage::VEHICLE_APPROVAL,
+            };
 
             if ($booking->status !== 'pending' || $booking->approval_stage !== $expectedStage) {
                 throw ValidationException::withMessages([

@@ -13,6 +13,7 @@ class Role extends Model
     public const EVENT_ADMIN            = 'event-admin';
     public const VEHICLE_ADMIN          = 'vehicle-admin';
     public const ADMIN_APPROVALS        = 'admin-approvals';
+    public const BUDGET_APPROVALS       = self::ADMIN_APPROVALS;
     public const OIC_BUDGET             = 'oic-budget';
     public const DEAN_OFFICE_HEAD       = 'dean-office-head';
     public const ADVISER                = 'adviser';

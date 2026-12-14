@@ -262,6 +262,7 @@ class EventBookingController extends Controller
 
         $occurrences = app(BookingScheduleBuilder::class)->build($validated);
         $this->assertBookingHours($venue, $occurrences);
+        $this->assertAdvanceWindow($occurrences);
         $this->assertMaintenanceClear($venue->venue_id, $occurrences);
 
         return response()->json([
@@ -297,6 +298,7 @@ class EventBookingController extends Controller
             $this->assertVenueBookable($venue, $validated);
             $this->assertResourcesBookable($venue, $resources);
             $this->assertBookingHours($venue, $occurrences);
+            $this->assertAdvanceWindow($occurrences);
             $this->assertMaintenanceClear($venue->venue_id, $occurrences);
             $gym = $this->gymBookingFields($request, $venue, $validated, $occurrences);
             $this->assertCanSubmitBooking($request, $venue, $validated);
@@ -314,9 +316,10 @@ class EventBookingController extends Controller
             $emergency = $this->acceptsEmergencyBypass($request);
             $data['status'] = 'pending';
             $data['emergency_bypass'] = $emergency;
-            $data['approval_stage'] = $emergency
-                ? ApprovalStage::EVENT_ADMIN
-                : ApprovalStage::OFFICE_HEAD;
+            $data['approval_stage'] = ApprovalStage::openingEventStage(
+                $emergency,
+                $this->filedByOfficeHead($request),
+            );
 
             $eventBooking = EventBooking::create($data);
 
@@ -381,6 +384,7 @@ class EventBookingController extends Controller
             $this->assertVenueBookable($venue, $validated);
             $this->assertResourcesBookable($venue, $resources);
             $this->assertBookingHours($venue, $occurrences);
+            $this->assertAdvanceWindow($occurrences);
             $this->assertMaintenanceClear($venue->venue_id, $occurrences);
             $gym = $this->gymBookingFields($request, $venue, $validated, $occurrences);
 
@@ -916,6 +920,13 @@ class EventBookingController extends Controller
         return $validated;
     }
 
+    private function filedByOfficeHead(Request $request): bool
+    {
+        $slug = $request->user()?->role?->slug;
+
+        return in_array($slug, [Role::DEAN_OFFICE_HEAD, Role::ADVISER], true);
+    }
+
     private function historyBypass(): bool
     {
         $actor = request()->user();
@@ -1253,6 +1264,7 @@ class EventBookingController extends Controller
     private function scheduleRestrictions(Venue $venue, array $occurrences, array $gymRestrictions): array
     {
         $messages = array_merge(
+            app(AdvanceBookingPolicy::class)->violations($occurrences, $this->historyBypass()),
             $gymRestrictions,
             app(BookingHoursPolicy::class)->violations($venue, $occurrences),
         );
@@ -1279,6 +1291,23 @@ class EventBookingController extends Controller
         if ($violations !== []) {
             throw ValidationException::withMessages([
                 'time_start' => $violations,
+            ]);
+        }
+    }
+
+    /**
+     * @param  list<array{date: string, time_start: string, time_end: string}>  $occurrences
+     */
+    private function assertAdvanceWindow(array $occurrences): void
+    {
+        $violations = app(AdvanceBookingPolicy::class)->violations(
+            $occurrences,
+            $this->historyBypass(),
+        );
+
+        if ($violations !== []) {
+            throw ValidationException::withMessages([
+                'date_start' => $violations,
             ]);
         }
     }

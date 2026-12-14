@@ -217,6 +217,57 @@ class SanctumAuthTest extends TestCase
         $this->assertTrue(Hash::check('new-password', $user->fresh()->password));
     }
 
+    public function test_super_admin_can_load_and_save_system_settings(): void
+    {
+        $user = $this->makeUser([
+            'email' => 'system-settings@example.com',
+            'username' => 'systemsettings',
+        ]);
+
+        $this->actingAs($user, 'web')
+            ->getJson('/api/settings/system')
+            ->assertOk()
+            ->assertJsonPath('data.booking.min_lead_days', 2);
+
+        $this->actingAs($user, 'web')
+            ->putJson('/api/settings/system', [
+                'booking' => [
+                    'min_lead_days' => 3,
+                    'max_advance_days' => 60,
+                    'opening_time' => '08:00',
+                    'closing_time' => '17:00',
+                    'student_republic_can_book_vehicles' => true,
+                ],
+                'blackout_dates' => [
+                    ['date' => '2026-12-25', 'label' => 'Christmas Day'],
+                ],
+                'approval' => ['secretary_can_act_for_office_head' => true],
+                'security' => [
+                    'min_password_length' => 10,
+                    'idle_timeout_minutes' => 20,
+                    'max_failed_logins' => 4,
+                    'require_2fa_for_admins' => true,
+                ],
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.booking.min_lead_days', 3)
+            ->assertJsonPath('data.blackout_dates.0.label', 'Christmas Day');
+    }
+
+    public function test_faculty_cannot_open_system_settings(): void
+    {
+        $role = Role::where('slug', Role::FACULTY_STAFF)->firstOrFail();
+        $user = $this->makeUser([
+            'email' => 'faculty-system@example.com',
+            'username' => 'facultysystem',
+            'role_id' => $role->role_id,
+        ]);
+
+        $this->actingAs($user, 'web')
+            ->getJson('/api/settings/system')
+            ->assertForbidden();
+    }
+
     public function test_csrf_cookie_endpoint_is_available(): void
     {
         $this->withStatefulOrigin()

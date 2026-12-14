@@ -89,4 +89,22 @@ class VehicleAssignmentService
         $this->conflicts->assertVehicleAvailable($actor, $vehicle, $booking);
         $this->conflicts->assertDriverAvailable($actor, $driver, $booking);
     }
+
+    private function assertOutsideRoxasVehicle(VehicleBooking $booking, Vehicle $vehicle): void
+    {
+        $destination = (string) ($booking->destination ?? '');
+        $vehicleName = $vehicle->vehicle_name;
+
+        if (!VehicleUseSchedule::outsideRoxas($destination) || !is_string($vehicleName) || $vehicleName === '') {
+            return;
+        }
+
+        if (VehicleUseSchedule::allowsOutsideRoxas($vehicleName)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'vehicle_id' => ['Frontier, Canter, and other vehicles can only be booked within Roxas. Outside Roxas, choose a Hi-Ace (14 seats) or a Commuter (12 seats).'],
+        ]);
+    }
 }

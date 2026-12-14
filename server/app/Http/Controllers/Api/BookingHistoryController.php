@@ -162,7 +162,7 @@ class BookingHistoryController extends Controller
             Role::FACULTY_STAFF => ['events' => true, 'vehicles' => true, 'mode' => 'booking'],
             Role::STUDENT_REPUBLIC => ['events' => true, 'vehicles' => false, 'mode' => 'booking'],
             Role::DEAN_OFFICE_HEAD, Role::ADMIN_APPROVALS => ['events' => true, 'vehicles' => true, 'mode' => 'approval'],
-            Role::EVENT_ADMIN => ['events' => true, 'vehicles' => false, 'mode' => 'approval'],
+            Role::ADVISER, Role::EVENT_ADMIN => ['events' => true, 'vehicles' => false, 'mode' => 'approval'],
             Role::VEHICLE_ADMIN, Role::OIC_BUDGET => ['events' => false, 'vehicles' => true, 'mode' => 'approval'],
             default => ['events' => false, 'vehicles' => false, 'mode' => 'none'],
         };
