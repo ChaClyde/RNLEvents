@@ -28,9 +28,12 @@ final class AccountRegistration
 
         $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
 
+        $this->assertMailCanSend();
+
         try {
             Mail::to($email)->send(new AccountVerificationCodeMail($code));
         } catch (\Throwable $exception) {
+            report($exception);
             throw new RuntimeException('The verification code could not be sent. Try again in a moment.', 0, $exception);
         }
 
@@ -93,6 +96,26 @@ final class AccountRegistration
             ])
             ->values()
             ->all();
+    }
+
+    private function assertMailCanSend(): void
+    {
+        $mailer = (string) config('mail.default');
+
+        if ($mailer === 'log') {
+            throw new RuntimeException('Email delivery is not configured on the server.');
+        }
+
+        if ($mailer !== 'smtp') {
+            return;
+        }
+
+        $host = strtolower(trim((string) config('mail.mailers.smtp.host')));
+        $username = config('mail.mailers.smtp.username');
+
+        if ($host === '' || in_array($host, ['127.0.0.1', 'localhost'], true) || ! filled($username)) {
+            throw new RuntimeException('Email delivery is not configured on the server.');
+        }
     }
 
     private function email(string $email): string

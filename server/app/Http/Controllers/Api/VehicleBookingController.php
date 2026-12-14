@@ -86,7 +86,7 @@ class VehicleBookingController extends Controller
             'requested_by' => ['required', 'string', 'max:150'],
             'office_id' => ['nullable', 'integer', Rule::exists('tbl_offices', 'office_id')],
             'email' => ['required', 'email', 'max:150'],
-            'tel_number' => ['required', 'string', 'max:30'],
+            'tel_number' => ['nullable', 'string', 'max:30'],
 
             'driver_meal_amount' => ['prohibited'],
             'driver_meal_rate' => ['prohibited'],
@@ -121,7 +121,7 @@ class VehicleBookingController extends Controller
         ];
     }
 
-    private function validateBooking(Request $request): array
+    private function validateBooking(Request $request, ?VehicleBooking $existing = null): array
     {
         $validated = $request->validate($this->rules(), $this->messages());
 
@@ -133,8 +133,9 @@ class VehicleBookingController extends Controller
         $recordingHistory = $this->historyBypass()
             && $day >= AdvanceBookingPolicy::HISTORY_START
             && $day <= AdvanceBookingPolicy::HISTORY_END;
+        $keepingSchedule = $existing !== null && $this->sameTripWindow($existing, $validated);
 
-        if ($start->isPast() && !$recordingHistory) {
+        if ($start->isPast() && !$recordingHistory && !$keepingSchedule) {
             throw ValidationException::withMessages([
                 'departure_time' => [
                     'The departure date and time cannot be in the past.',
@@ -150,12 +151,29 @@ class VehicleBookingController extends Controller
             ]);
         }
 
-        $this->assertTripDatesOpen(
-            substr((string) $validated['travel_date'], 0, 10),
-            substr((string) $validated['expected_return_date'], 0, 10),
-        );
+        if (!$keepingSchedule) {
+            $this->assertTripDatesOpen(
+                substr((string) $validated['travel_date'], 0, 10),
+                substr((string) $validated['expected_return_date'], 0, 10),
+            );
+        }
+
+        $validated['tel_number'] = trim((string) ($validated['tel_number'] ?? ''));
 
         return $validated;
+    }
+
+    private function sameTripWindow(VehicleBooking $existing, array $validated): bool
+    {
+        $travel = substr((string) $validated['travel_date'], 0, 10);
+        $returning = substr((string) $validated['expected_return_date'], 0, 10);
+        $depart = substr((string) $validated['departure_time'], 0, 5);
+        $arrive = substr((string) $validated['expected_return_time'], 0, 5);
+
+        return $existing->travel_date->toDateString() === $travel
+            && $existing->expected_return_date->toDateString() === $returning
+            && substr((string) $existing->departure_time, 0, 5) === $depart
+            && substr((string) $existing->expected_return_time, 0, 5) === $arrive;
     }
 
     private function assertTripDatesOpen(string $start, string $end): void
@@ -638,7 +656,8 @@ class VehicleBookingController extends Controller
 
     public function updateVehicleBooking(Request $request, $vehicle_booking_id)
     {
-        $validated = $this->validateBooking($request);
+        $existing = $this->findAccessibleBooking($request, $vehicle_booking_id);
+        $validated = $this->validateBooking($request, $existing);
 
         $before = null;
         $booking = DB::transaction(function () use ($request, $validated, $vehicle_booking_id, &$before) {
@@ -656,7 +675,10 @@ class VehicleBookingController extends Controller
             $this->assertResourcesFree($toCheck, (int) $booking->vehicle_booking_id);
 
             $booking->update($this->prepareBookingData($validated, $request, false));
-            $this->attachRequesterSignature($booking, $request->user(), (bool) $booking->emergency_bypass);
+
+            if (!filled($booking->requester_signature_path)) {
+                $this->attachRequesterSignature($booking, $request->user(), (bool) $booking->emergency_bypass);
+            }
 
             return $booking;
         });

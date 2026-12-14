@@ -39,9 +39,13 @@ class AccountRegistrationController extends Controller
 
         try {
             $this->registration->sendCode($validated['email']);
-        } catch (RuntimeException) {
+        } catch (RuntimeException $exception) {
+            $message = str_contains($exception->getMessage(), 'not configured')
+                ? 'The server is not set up to send email yet, so the verification code could not be sent.'
+                : 'The verification code could not be sent. Try again in a moment.';
+
             throw ValidationException::withMessages([
-                'email' => ['The verification code could not be sent. Try again in a moment.'],
+                'email' => [$message],
             ]);
         }
 

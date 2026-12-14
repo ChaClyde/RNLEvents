@@ -687,7 +687,7 @@ class EventBookingController extends Controller
     {
         $this->normalizeTimes($request);
 
-        return $request->validate(array_merge($this->scheduleRules(), $this->feeInputRules(), [
+        $validated = $request->validate(array_merge($this->scheduleRules(), $this->feeInputRules(), [
             'venue_id' => [
                 'required',
                 'integer',
@@ -732,12 +732,16 @@ class EventBookingController extends Controller
             ],
 
             'email' => ['required', 'email', 'max:150'],
-            'tel_number' => ['required', 'string', 'max:30'],
+            'tel_number' => ['nullable', 'string', 'max:30'],
 
             'university_wide_activity' => ['nullable', 'boolean'],
             'reservation_span' => ['nullable', Rule::in(['standard', 'whole_semester', 'whole_summer'])],
             'gym_responsibilities_acknowledged' => ['nullable', 'boolean'],
         ]), $this->scheduleMessages());
+
+        $validated['tel_number'] = trim((string) ($validated['tel_number'] ?? ''));
+
+        return $validated;
     }
 
     /*

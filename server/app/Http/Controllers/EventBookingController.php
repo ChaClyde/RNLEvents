@@ -492,7 +492,7 @@ class EventBookingController extends Controller
             ],
 
             'email' => ['required', 'email', 'max:150'],
-            'tel_number' => ['required', 'string', 'max:30'],
+            'tel_number' => ['nullable', 'string', 'max:30'],
         ]);
     }
 
@@ -506,6 +506,7 @@ class EventBookingController extends Controller
     {
         // Resources are saved separately in syncResources()
         unset($validated['resources']);
+        $validated['tel_number'] = trim((string) ($validated['tel_number'] ?? ''));
 
         $validated['number_of_days'] = (int) Carbon::parse($validated['date_start'])
             ->startOfDay()

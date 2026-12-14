@@ -59,11 +59,11 @@ final class FilSchedAssistant
         return [
             [
                 'keys' => ['book a venue', 'book an event', 'event booking', 'venue booking', 'how to book', 'request a venue', 'reserve a venue'],
-                'answer' => 'To book a venue, open Booking Management and start an event booking. Fill the venue, schedule, purpose, expected attendees, and resources. Your name, office, email, and contact number come from your account. A letter of request is optional. If you attach one, use a PDF, JPG, or PNG up to 5 MB. If a field is missing, the form names it and scrolls to it. Booking hours are 7:00 AM to 10:00 PM. The FCU Gym is exempt from those hours, and a gym booking asks you to accept the gym responsibilities. Ask at least 2 days ahead.',
+                'answer' => 'To book a venue, open Booking Management and start an event booking. Fill the venue, schedule, purpose, expected attendees, and resources. Your name, office, and email come from your account. A contact number is added when the account has one, and the booking can still be filed without it. A letter of request is optional. If you attach one, use a PDF, JPG, or PNG up to 5 MB. If a field is missing, the form names it and scrolls to it. Booking hours are 7:00 AM to 10:00 PM. The FCU Gym is exempt from those hours, and a gym booking asks you to accept the gym responsibilities. Ask at least 2 days ahead.',
             ],
             [
                 'keys' => ['book a vehicle', 'vehicle booking', 'trip', 'book a trip', 'request a vehicle'],
-                'answer' => 'To book a vehicle, open a vehicle booking and fill Trip Information first: destination, address, purpose, travel dates and times, and passengers. Then choose the vehicle and driver. The passenger count follows the seating of the vehicle you pick. Your name, office, email, and contact number come from your account. A letter of request is optional. The same missing-field guidance used on the event form applies as you complete the trip.',
+                'answer' => 'To book a vehicle, open a vehicle booking and fill Trip Information first: destination, address, purpose, travel dates and times, and passengers. Then choose the vehicle and driver. The passenger count follows the seating of the vehicle you pick. Your name, office, and email come from your account. A contact number is added when the account has one, and the booking can still be filed without it. A letter of request is optional. The same missing-field guidance used on the event form applies as you complete the trip.',
             ],
             [
                 'keys' => ['event approval', 'who approves an event', 'venue approval', 'event pipeline'],
@@ -107,7 +107,7 @@ final class FilSchedAssistant
             ],
             [
                 'keys' => ['gym'],
-                'answer' => 'The FCU Gym can be booked outside the usual 7:00 AM to 10:00 PM window. The form asks you to accept the gym responsibilities. A university-wide gym designation is limited to the Super Admin and the Event Admin.',
+                'answer' => 'The FCU Gym follows its own hours, not the usual 7:00 AM to 10:00 PM window. Monday, Tuesday, Thursday, and Friday are 6:00 AM to 8:00 AM and 4:00 PM to 6:00 PM. Wednesday and Saturday are 6:00 AM to 6:00 PM. Sunday is closed. The policy pops up when the Gym is selected, and a time outside those hours is blocked. The form asks you to accept the gym responsibilities. A university-wide gym designation is limited to the Super Admin and the Event Admin.',
             ],
             [
                 'keys' => ['letter', 'attachment'],
