@@ -133,7 +133,9 @@ const DeleteVenueFormModal = ({
       if (response.status === 200 || response.status === 204) {
         onClose();
         onSuccess();
-        onNotify("Venue moved to Trash Bin!");
+        onNotify(
+          "Venue moved to Trash Bin. Its resources and overtime rates were removed.",
+        );
       }
     } catch (error: any) {
       onNotify(
@@ -169,8 +171,8 @@ const DeleteVenueFormModal = ({
             <div>
               <h1 className="text-2xl font-bold text-white">Delete Venue</h1>
               <p className="mt-1 text-sm text-white/80">
-                This venue will be moved to the Trash Bin and can be restored
-                later.
+                This venue will be moved to the Trash Bin. Its resources and
+                overtime rates are removed with it.
               </p>
             </div>
           </div>
