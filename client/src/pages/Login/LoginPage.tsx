@@ -11,7 +11,6 @@ import {
   FiShield,
   FiSun,
   FiUser,
-  FiUserPlus,
 } from "react-icons/fi";
 
 import { useAuth } from "../../contexts/AuthContext";
@@ -19,12 +18,10 @@ import { useTheme } from "../Settings/preferences";
 import FloatingLabelInput from "../../components/Input/FloatingLabelInput";
 import AxiosInstance from "../../services/AxiosInstance";
 import ForgotPasswordPanel from "./ForgotPasswordPanel";
-import RegisterAccountPanel from "./RegisterAccountPanel";
 import {
   AuthAlert,
   AuthLink,
   AuthPrimaryButton,
-  AuthSecondaryButton,
   EyeToggle,
 } from "./AuthUi";
 
@@ -62,7 +59,6 @@ const LoginPage = () => {
     () => sessionStorage.getItem(PRIVACY_ACK_KEY) !== "1",
   );
   const [forgotPassword, setForgotPassword] = useState(false);
-  const [createAccount, setCreateAccount] = useState(false);
   const [resetNotice, setResetNotice] = useState("");
   const [featuredBookings, setFeaturedBookings] = useState<FeaturedBooking[]>([]);
 
@@ -120,7 +116,7 @@ const LoginPage = () => {
     }
   };
 
-  const onPanel = createAccount || forgotPassword;
+  const onPanel = forgotPassword;
 
   return (
     <div className="login-page relative flex min-h-screen flex-col overflow-hidden bg-[#EAF4FB]">
@@ -192,12 +188,9 @@ const LoginPage = () => {
 
       {/* MAIN */}
       <main
-        className={`relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 py-8 sm:px-14 ${
-          createAccount ? "lg:grid-cols-1" : "lg:grid-cols-[1.1fr_0.9fr]"
-        }`}
+        className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 items-center gap-10 px-4 py-8 sm:px-14 lg:grid-cols-[1.1fr_0.9fr]"
       >
-        {/* Left: headline, steps, booked events (hidden while registering so the form has room) */}
-        <section className={createAccount ? "hidden" : undefined}>
+        <section>
           <span className="inline-flex items-center gap-2 rounded-full bg-white/80 px-3.5 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-[#16356F] shadow-sm ring-1 ring-white">
             <span className="h-2 w-2 rounded-full bg-[#1C8AD4]" />
             Vehicle &amp; Venue Scheduling
@@ -272,27 +265,12 @@ const LoginPage = () => {
 
         {/* Right: auth card */}
         <section
-          className={`w-full justify-self-center overflow-hidden rounded-[28px] bg-white/95 shadow-[0_20px_50px_rgba(18,58,140,0.16)] ring-1 ring-white backdrop-blur ${
-            createAccount ? "max-w-3xl" : "max-w-[400px] lg:justify-self-end"
-          }`}
+          className="w-full max-w-[400px] justify-self-center overflow-hidden rounded-[28px] bg-white/95 shadow-[0_20px_50px_rgba(18,58,140,0.16)] ring-1 ring-white backdrop-blur lg:justify-self-end"
         >
           <div aria-hidden className="h-1.5 bg-linear-to-r from-[#123A8C] via-[#1C8AD4] to-[#7EA6D6]" />
 
-          <div className={createAccount ? "p-3 sm:p-4" : "px-6 py-7 sm:px-8"}>
-            {createAccount ? (
-              <RegisterAccountPanel
-                onCancel={() => {
-                  setCreateAccount(false);
-                  setError("");
-                }}
-                onDone={(message) => {
-                  setCreateAccount(false);
-                  setResetNotice(message);
-                  setError("");
-                  setPassword("");
-                }}
-              />
-            ) : forgotPassword ? (
+          <div className="px-6 py-7 sm:px-8">
+            {forgotPassword ? (
               <ForgotPasswordPanel
                 onCancel={() => {
                   setForgotPassword(false);
@@ -400,26 +378,6 @@ const LoginPage = () => {
                   Access FilSched using the account credentials provided by the
                   university.
                 </p>
-
-                <div className="flex items-center gap-3" aria-hidden="true">
-                  <span className="h-px flex-1 bg-[#E5E8EF]" />
-                  <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9AA9C2]">
-                    New here?
-                  </span>
-                  <span className="h-px flex-1 bg-[#E5E8EF]" />
-                </div>
-
-                <AuthSecondaryButton
-                  type="button"
-                  icon={<FiUserPlus size={16} />}
-                  onClick={() => {
-                    setCreateAccount(true);
-                    setError("");
-                    setResetNotice("");
-                  }}
-                >
-                  Create an account
-                </AuthSecondaryButton>
               </form>
             )}
 
