@@ -57,8 +57,10 @@ final class EmailPasswordReset
             Cache::forget($this->userKey($user->user_id));
             report($error);
 
+            $reason = trim($error->getMessage());
+
             throw ValidationException::withMessages([
-                'email' => ['The reset link could not be sent. Try again in a moment.'],
+                'email' => [$reason !== '' ? $reason : 'The reset link could not be sent. Try again in a moment.'],
             ]);
         }
 

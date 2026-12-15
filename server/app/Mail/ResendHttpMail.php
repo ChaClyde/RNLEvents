@@ -16,14 +16,19 @@ final class ResendHttpMail
 {
     public function configured(): bool
     {
-        return filled(config('services.resend.key'));
+        return $this->apiKey() !== '';
+    }
+
+    private function apiKey(): string
+    {
+        return trim((string) config('services.resend.key'), " \t\n\r\0\x0B\"'");
     }
 
     public function send(string $to, Mailable $mail): void
     {
         if (! $this->configured()) {
             if (app()->environment('production')) {
-                throw new RuntimeException('Email delivery is not configured on the server.');
+                throw new RuntimeException('RESEND_API_KEY is missing on the server.');
             }
 
             Mail::to($to)->send($mail);
@@ -33,11 +38,11 @@ final class ResendHttpMail
 
         $fromAddress = trim((string) config('mail.from.address'));
         $fromName = trim(str_replace(['<', '>'], '', (string) config('mail.from.name')));
-        if ($fromAddress === '') {
-            throw new RuntimeException('MAIL_FROM_ADDRESS is not set.');
+        if ($fromAddress === '' || ! filter_var($fromAddress, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('MAIL_FROM_ADDRESS must be an address on your verified Resend domain.');
         }
 
-        $response = Http::withToken((string) config('services.resend.key'))
+        $response = Http::withToken($this->apiKey())
             ->acceptJson()
             ->timeout(15)
             ->post('https://api.resend.com/emails', [
@@ -49,7 +54,12 @@ final class ResendHttpMail
             ]);
 
         if (! $response->successful()) {
-            throw new RuntimeException('Resend could not send the verification email.');
+            $detail = $response->json('message');
+            if (! is_string($detail) || trim($detail) === '') {
+                $detail = 'Resend returned HTTP '.$response->status().'.';
+            }
+
+            throw new RuntimeException(trim($detail));
         }
     }
 

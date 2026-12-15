@@ -278,6 +278,27 @@ class PasswordRecoveryTest extends TestCase
         Mail::assertNothingSent();
     }
 
+    public function test_a_rejected_resend_response_is_shown_to_the_user(): void
+    {
+        config([
+            'services.resend.key' => 're_test',
+            'mail.from.address' => 'noreply@filsched.com',
+            'mail.from.name' => 'FilSched',
+        ]);
+        Http::fake([
+            'https://api.resend.com/emails' => Http::response([
+                'message' => 'The filsched.com domain is not verified.',
+            ], 403),
+        ]);
+
+        $this->postJson('/api/auth/forgot-password/email', [
+            'email' => 'owner@filamer.edu.ph',
+        ])->assertStatus(422)->assertJsonPath(
+            'errors.email.0',
+            'The filsched.com domain is not verified.',
+        );
+    }
+
     private function sentCode(): string
     {
         $code = null;
