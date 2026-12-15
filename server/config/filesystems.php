@@ -63,10 +63,11 @@ return [
             'report' => false,
         ],
 
+        // Older venue images were saved as venues/{file} on the public disk.
         'venues' => [
             'driver' => 'local',
-            'root' => storage_path('app/private/venues'),
-            'visibility' => 'private',
+            'root' => storage_path('app/public'),
+            'visibility' => 'public',
             'throw' => false,
             'report' => false,
         ],

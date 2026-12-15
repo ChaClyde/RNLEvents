@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Vehicle;
+use App\Storage\ImageStorage;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -14,6 +15,8 @@ use Throwable;
 class VehicleController extends Controller
 {
     private const DISK = 'vehicles';
+
+    private const IMAGE_DIRECTORY = 'img/vehicles';
 
     // "maintenance" is not a manual status; it comes from the maintenance sheet
     private const STATUSES = ['available', 'unavailable', 'maintenance'];
@@ -167,7 +170,7 @@ class VehicleController extends Controller
 
         try {
             if ($request->hasFile('image_path')) {
-                $imagePath = $request->file('image_path')->store('', self::DISK);
+                $imagePath = ImageStorage::store($request->file('image_path'), self::IMAGE_DIRECTORY);
             }
 
             $data = Arr::only($validated, self::FIELDS);
@@ -179,7 +182,7 @@ class VehicleController extends Controller
         } catch (Throwable $e) {
             // Remove the uploaded image if saving fails
             if ($imagePath) {
-                Storage::disk(self::DISK)->delete($imagePath);
+                ImageStorage::delete($imagePath, self::DISK);
             }
 
             report($e);
@@ -224,7 +227,7 @@ class VehicleController extends Controller
             $vehicle->fill($data);
 
             if ($request->hasFile('image_path')) {
-                $newImage = $request->file('image_path')->store('', self::DISK);
+                $newImage = ImageStorage::store($request->file('image_path'), self::IMAGE_DIRECTORY);
                 $vehicle->image_path = $newImage;
                 $deleteOldImage = !empty($oldImage);
             } elseif ($request->boolean('remove_image')) {
@@ -235,7 +238,7 @@ class VehicleController extends Controller
             $vehicle->save();
         } catch (Throwable $e) {
             if ($newImage) {
-                Storage::disk(self::DISK)->delete($newImage);
+                ImageStorage::delete($newImage, self::DISK);
             }
 
             report($e);
@@ -247,7 +250,7 @@ class VehicleController extends Controller
 
         // Delete the old image only after the update succeeded
         if ($deleteOldImage && $oldImage) {
-            Storage::disk(self::DISK)->delete($oldImage);
+            ImageStorage::delete($oldImage, self::DISK);
         }
 
         // TODO (booking module): when status becomes unavailable,
@@ -346,7 +349,7 @@ class VehicleController extends Controller
         }
 
         if ($imagePath) {
-            Storage::disk(self::DISK)->delete($imagePath);
+            ImageStorage::delete($imagePath, self::DISK);
         }
 
         return response()->json([
@@ -364,9 +367,11 @@ class VehicleController extends Controller
     {
         $vehicle = Vehicle::where('is_deleted', false)->findOrFail($vehicle_id);
 
+        $disk = ImageStorage::disk($vehicle->image_path, self::DISK);
+
         if (
             !$vehicle->image_path ||
-            !Storage::disk(self::DISK)->exists($vehicle->image_path)
+            !Storage::disk($disk)->exists($vehicle->image_path)
         ) {
             return response()->json([
                 'message' => 'Vehicle image not found.',
@@ -375,7 +380,7 @@ class VehicleController extends Controller
 
         // The image URL carries ?v=<updated_at>, so it is safe to cache.
         // "private": this route needs a login, so shared caches must not keep it.
-        return Storage::disk(self::DISK)->response(
+        return Storage::disk($disk)->response(
             $vehicle->image_path,
             null,
             ['Cache-Control' => 'private, max-age=86400']

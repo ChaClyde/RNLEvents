@@ -23,12 +23,21 @@ final class SignatureStorage
     {
         $mime = self::assertImage($file);
         $extension = $mime === 'image/png' ? 'png' : 'jpg';
-        $path = 'users/'.$user->user_id.'/'.Str::uuid()->toString().'.'.$extension;
-        $stored = $file->storeAs(
-            dirname($path),
-            basename($path),
-            self::USER_DISK,
-        );
+
+        if (config('filesystems.default') === 's3') {
+            $stored = $file->storeAs(
+                'img/signatures/users/'.$user->user_id,
+                time().'_'.uniqid().'.'.$extension,
+                config('filesystems.default'),
+            );
+        } else {
+            $path = 'users/'.$user->user_id.'/'.Str::uuid()->toString().'.'.$extension;
+            $stored = $file->storeAs(
+                dirname($path),
+                basename($path),
+                self::USER_DISK,
+            );
+        }
 
         if ($stored === false) {
             throw ValidationException::withMessages([
@@ -70,7 +79,7 @@ final class SignatureStorage
         $user->refresh();
         $source = self::safeRelative((string) $user->signature_path);
 
-        if ($source === null || !Storage::disk(self::USER_DISK)->exists($source)) {
+        if ($source === null || !Storage::disk(self::diskFor(self::USER_DISK, $source))->exists($source)) {
             throw ValidationException::withMessages([
                 'signature' => ['Save your e-signature in My Profile before approving this booking.'],
             ]);
@@ -78,10 +87,10 @@ final class SignatureStorage
 
         $mime = $user->signature_mime === 'image/png' ? 'image/png' : 'image/jpeg';
         $extension = $mime === 'image/png' ? 'png' : 'jpg';
-        $path = 'approvals/'.Str::uuid()->toString().'.'.$extension;
-        $bytes = Storage::disk(self::USER_DISK)->get($source);
+        $bytes = Storage::disk(self::diskFor(self::USER_DISK, $source))->get($source);
+        $path = self::approvalPath('approvals', $extension);
 
-        if (!is_string($bytes) || $bytes === '' || !Storage::disk(self::APPROVAL_DISK)->put($path, $bytes)) {
+        if (!is_string($bytes) || $bytes === '' || !Storage::disk(self::diskFor(self::APPROVAL_DISK, $path))->put($path, $bytes)) {
             throw ValidationException::withMessages([
                 'signature' => ['The approval signature could not be recorded.'],
             ]);
@@ -103,7 +112,7 @@ final class SignatureStorage
         $user->refresh();
         $source = self::safeRelative((string) $user->signature_path);
 
-        if ($source === null || !Storage::disk(self::USER_DISK)->exists($source)) {
+        if ($source === null || !Storage::disk(self::diskFor(self::USER_DISK, $source))->exists($source)) {
             throw ValidationException::withMessages([
                 'signature' => ['Save your e-signature in My Profile before submitting this booking.'],
             ]);
@@ -111,10 +120,10 @@ final class SignatureStorage
 
         $mime = $user->signature_mime === 'image/png' ? 'image/png' : 'image/jpeg';
         $extension = $mime === 'image/png' ? 'png' : 'jpg';
-        $path = 'requesters/'.Str::uuid()->toString().'.'.$extension;
-        $bytes = Storage::disk(self::USER_DISK)->get($source);
+        $bytes = Storage::disk(self::diskFor(self::USER_DISK, $source))->get($source);
+        $path = self::approvalPath('requesters', $extension);
 
-        if (!is_string($bytes) || $bytes === '' || !Storage::disk(self::APPROVAL_DISK)->put($path, $bytes)) {
+        if (!is_string($bytes) || $bytes === '' || !Storage::disk(self::diskFor(self::APPROVAL_DISK, $path))->put($path, $bytes)) {
             throw ValidationException::withMessages([
                 'signature' => ['The booking signature could not be recorded.'],
             ]);
@@ -131,6 +140,8 @@ final class SignatureStorage
     public static function fileDataUri(string $disk, ?string $path, ?string $mime): ?string
     {
         $safe = self::safeRelative((string) $path);
+
+        $disk = self::diskFor($disk, $safe);
 
         if ($safe === null || !Storage::disk($disk)->exists($safe)) {
             return null;
@@ -175,11 +186,11 @@ final class SignatureStorage
     {
         $path = self::safeRelative((string) $approval->signature_path);
 
-        if ($path === null || !Storage::disk(self::APPROVAL_DISK)->exists($path)) {
+        if ($path === null || !Storage::disk(self::diskFor(self::APPROVAL_DISK, $path))->exists($path)) {
             return null;
         }
 
-        $bytes = Storage::disk(self::APPROVAL_DISK)->get($path);
+        $bytes = Storage::disk(self::diskFor(self::APPROVAL_DISK, $path))->get($path);
 
         if (!is_string($bytes) || $bytes === '') {
             return null;
@@ -217,6 +228,8 @@ final class SignatureStorage
     {
         $safe = self::safeRelative((string) $path);
 
+        $disk = self::diskFor($disk, $safe);
+
         if ($safe === null || !Storage::disk($disk)->exists($safe)) {
             abort(404);
         }
@@ -235,9 +248,35 @@ final class SignatureStorage
     {
         $safe = self::safeRelative((string) $path);
 
-        if ($safe !== null && Storage::disk($disk)->exists($safe)) {
+        if ($safe === null) {
+            return;
+        }
+
+        $disk = self::diskFor($disk, $safe);
+
+        if (Storage::disk($disk)->exists($safe)) {
             Storage::disk($disk)->delete($safe);
         }
+    }
+
+    private static function approvalPath(string $folder, string $extension): string
+    {
+        if (config('filesystems.default') === 's3') {
+            return 'img/approval-signatures/'.$folder.'/'.time().'_'.uniqid().'.'.$extension;
+        }
+
+        return $folder.'/'.Str::uuid()->toString().'.'.$extension;
+    }
+
+    private static function diskFor(string $legacyDisk, ?string $path): string
+    {
+        $normalized = str_replace('\\', '/', (string) $path);
+
+        if (str_starts_with($normalized, 'img/') && config('filesystems.default') === 's3') {
+            return (string) config('filesystems.default');
+        }
+
+        return $legacyDisk;
     }
 
     private static function safeRelative(string $path): ?string

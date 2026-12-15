@@ -11,6 +11,7 @@ use App\Models\Office;
 use App\Permissions\AbilityRule;
 use App\Permissions\Permission;
 use App\Permissions\PermissionCatalog;
+use App\Storage\ImageStorage;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Support\Facades\Storage;
@@ -18,6 +19,10 @@ use Illuminate\Support\Facades\Storage;
 class UserController extends Controller
 {
     use ScopesQueriesByPermission;
+
+    private const PHOTO_DISK = 'profile_photos';
+
+    private const PHOTO_DIRECTORY = 'img/profiles';
     private const NAME_REGEX = '/^[\p{L}\s.\'-]+$/u';
 
     private const WITH = ['role', 'office'];
@@ -364,9 +369,10 @@ class UserController extends Controller
         );
 
         if ($request->hasFile('profile_photo')) {
-            $validated['profile_photo'] = $request
-                ->file('profile_photo')
-                ->store('users', 'profile_photos');
+            $validated['profile_photo'] = ImageStorage::store(
+                $request->file('profile_photo'),
+                self::PHOTO_DIRECTORY,
+            );
         }
 
         unset($validated['password_confirmation']);
@@ -598,7 +604,7 @@ class UserController extends Controller
         }
 
         if ($user->profile_photo) {
-            Storage::disk('profile_photos')->delete($user->profile_photo);
+            ImageStorage::delete($user->profile_photo, self::PHOTO_DISK);
         }
 
         $user->delete();
@@ -631,11 +637,13 @@ class UserController extends Controller
         );
 
         if ($user->profile_photo) {
-            Storage::disk('profile_photos')->delete($user->profile_photo);
+            ImageStorage::delete($user->profile_photo, self::PHOTO_DISK);
         }
 
-        $user->profile_photo = $validated['profile_photo']
-            ->store('users', 'profile_photos');
+        $user->profile_photo = ImageStorage::store(
+            $validated['profile_photo'],
+            self::PHOTO_DIRECTORY,
+        );
 
         $user->save();
 
@@ -657,14 +665,14 @@ class UserController extends Controller
 
         if (
             !$user->profile_photo ||
-            !Storage::disk('profile_photos')->exists($user->profile_photo)
+            !Storage::disk(ImageStorage::disk($user->profile_photo, self::PHOTO_DISK))->exists($user->profile_photo)
         ) {
             return response()->json([
                 'message' => 'Profile photo not found.',
             ], 404);
         }
 
-        return Storage::disk('profile_photos')
+        return Storage::disk(ImageStorage::disk($user->profile_photo, self::PHOTO_DISK))
             ->response($user->profile_photo);
     }
 
@@ -679,8 +687,7 @@ class UserController extends Controller
         $this->notFoundIfDeleted($user);
 
         if ($user->profile_photo) {
-            Storage::disk('profile_photos')
-                ->delete($user->profile_photo);
+            ImageStorage::delete($user->profile_photo, self::PHOTO_DISK);
 
             $user->profile_photo = null;
             $user->save();

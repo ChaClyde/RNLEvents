@@ -7,6 +7,7 @@ use App\Models\EventBookingFeeRate;
 use App\Models\EventBookingFeeSnapshot;
 use App\Models\Venue;
 use App\Models\VenueRate;
+use App\Storage\ImageStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -15,6 +16,10 @@ use Throwable;
 
 class VenueController extends Controller
 {
+    private const IMAGE_DISK = 'venues';
+
+    private const IMAGE_DIRECTORY = 'img/venues';
+
     /*
     |--------------------------------------------------------------------------
     | Venue Relationships
@@ -306,8 +311,10 @@ class VenueController extends Controller
 
             // Upload Venue Image
             if ($request->hasFile('venue_image')) {
-                $imagePath = $request->file('venue_image')
-                    ->store('venues', 'public');
+                $imagePath = ImageStorage::store(
+                    $request->file('venue_image'),
+                    self::IMAGE_DIRECTORY,
+                );
             }
 
             // Prepare Venue Data
@@ -367,7 +374,7 @@ class VenueController extends Controller
 
             // Remove Uploaded Image if Database Operation Fails
             if ($imagePath) {
-                Storage::disk('public')->delete($imagePath);
+                ImageStorage::delete($imagePath, self::IMAGE_DISK);
             }
 
             report($e);
@@ -585,8 +592,10 @@ class VenueController extends Controller
             // Upload Replacement Image
             if ($request->hasFile('venue_image')) {
 
-                $newImagePath = $request->file('venue_image')
-                    ->store('venues', 'public');
+                $newImagePath = ImageStorage::store(
+                    $request->file('venue_image'),
+                    self::IMAGE_DIRECTORY,
+                );
 
                 $venue->venue_image = $newImagePath;
 
@@ -682,7 +691,7 @@ class VenueController extends Controller
 
             // Delete Old Image Only After Successful Update
             if ($shouldDeleteOldImage && $oldImagePath) {
-                Storage::disk('public')->delete($oldImagePath);
+                ImageStorage::delete($oldImagePath, self::IMAGE_DISK);
             }
 
             return response()->json([
@@ -696,7 +705,7 @@ class VenueController extends Controller
 
             // Delete Newly Uploaded Image if Update Fails
             if ($newImagePath) {
-                Storage::disk('public')->delete($newImagePath);
+                ImageStorage::delete($newImagePath, self::IMAGE_DISK);
             }
 
             report($e);
@@ -789,14 +798,14 @@ class VenueController extends Controller
 
         if (
             !$venue->venue_image ||
-            !Storage::disk('public')->exists($venue->venue_image)
+            !Storage::disk(ImageStorage::disk($venue->venue_image, self::IMAGE_DISK))->exists($venue->venue_image)
         ) {
             return response()->json([
                 'message' => 'Venue image not found.',
             ], 404);
         }
 
-        return Storage::disk('public')->response(
+        return Storage::disk(ImageStorage::disk($venue->venue_image, self::IMAGE_DISK))->response(
             $venue->venue_image
         );
     }
@@ -814,7 +823,7 @@ class VenueController extends Controller
 
         if ($venue->venue_image) {
 
-            Storage::disk('public')->delete($venue->venue_image);
+            ImageStorage::delete($venue->venue_image, self::IMAGE_DISK);
 
             $venue->update([
                 'venue_image' => null,
@@ -891,7 +900,7 @@ public function restoreVenue($venue_id)
         }
 
         if ($imagePath) {
-            Storage::disk('public')->delete($imagePath);
+            ImageStorage::delete($imagePath, self::IMAGE_DISK);
         }
 
         return response()->json([
