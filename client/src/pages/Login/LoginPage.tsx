@@ -58,7 +58,10 @@ const LoginPage = () => {
   const [privacyOpen, setPrivacyOpen] = useState(
     () => sessionStorage.getItem(PRIVACY_ACK_KEY) !== "1",
   );
-  const [forgotPassword, setForgotPassword] = useState(false);
+  const [resetToken, setResetToken] = useState(() => {
+    return new URLSearchParams(window.location.search).get("reset") ?? "";
+  });
+  const [forgotPassword, setForgotPassword] = useState(() => resetToken !== "");
   const [resetNotice, setResetNotice] = useState("");
   const [featuredBookings, setFeaturedBookings] = useState<FeaturedBooking[]>([]);
 
@@ -272,15 +275,20 @@ const LoginPage = () => {
           <div className="px-6 py-7 sm:px-8">
             {forgotPassword ? (
               <ForgotPasswordPanel
+                resetToken={resetToken}
                 onCancel={() => {
                   setForgotPassword(false);
+                  setResetToken("");
                   setError("");
+                  window.history.replaceState({}, "", "/login");
                 }}
                 onDone={(message) => {
                   setForgotPassword(false);
+                  setResetToken("");
                   setResetNotice(message);
                   setError("");
                   setPassword("");
+                  window.history.replaceState({}, "", "/login");
                 }}
               />
             ) : (

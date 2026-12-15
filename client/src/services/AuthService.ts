@@ -24,6 +24,23 @@ export const AuthService = {
   forgotPassword: (channel: "email" | "phone", credential: string) =>
     AxiosInstance.post("/auth/forgot-password", { channel, credential }),
 
+  emailVerificationCsrf: () =>
+    AxiosInstance.get("/auth/forgot-password/csrf-cookie"),
+
+  sendPasswordResetLink: (email: string) =>
+    AxiosInstance.post("/auth/forgot-password/email", { email }),
+
+  completePasswordResetLink: (
+    token: string,
+    password: string,
+    passwordConfirmation: string,
+  ) =>
+    AxiosInstance.post("/auth/forgot-password/email/complete", {
+      token,
+      password,
+      password_confirmation: passwordConfirmation,
+    }),
+
   resendPasswordCode: (resetId: string) =>
     AxiosInstance.post("/auth/forgot-password/resend", { reset_id: resetId }),
 
