@@ -3,6 +3,7 @@
 namespace Tests\Feature\Auth;
 
 use App\Mail\PasswordResetCodeMail;
+use App\Mail\PasswordResetLinkMail;
 use App\Models\Office;
 use App\Models\Role;
 use App\Models\User;
@@ -178,6 +179,102 @@ class PasswordRecoveryTest extends TestCase
             'No FilSched account uses that email or mobile number.',
         );
 
+        Mail::assertNothingSent();
+    }
+
+    public function test_a_resend_api_key_sends_the_password_code_over_http(): void
+    {
+        config([
+            'services.resend.key' => 're_test',
+            'mail.from.address' => 'noreply@filsched.com',
+            'mail.from.name' => 'FilSched',
+        ]);
+        Mail::fake();
+        Http::fake([
+            'https://api.resend.com/emails' => Http::response(['id' => 'email_1'], 200),
+        ]);
+
+        $this->postJson('/api/auth/forgot-password', [
+            'channel' => 'email',
+            'credential' => 'owner@filamer.edu.ph',
+        ])->assertOk();
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.resend.com/emails'
+                && $request->hasHeader('Authorization', 'Bearer re_test')
+                && ($request['to'][0] ?? null) === 'owner@filamer.edu.ph'
+                && $request['subject'] === 'FilSched password code'
+                && str_contains((string) $request['html'], 'ONE-TIME PASSCODE');
+        });
+        Mail::assertNothingSent();
+    }
+
+    public function test_email_verification_sets_a_csrf_cookie(): void
+    {
+        $this->get('/api/auth/forgot-password/csrf-cookie')
+            ->assertNoContent()
+            ->assertCookie('XSRF-TOKEN');
+    }
+
+    public function test_an_email_link_sets_a_new_password_once(): void
+    {
+        Mail::fake();
+        config(['app.frontend_url' => 'https://rnl-events.vercel.app']);
+
+        $this->postJson('/api/auth/forgot-password/email', [
+            'email' => 'Owner@filamer.edu.ph',
+        ])->assertOk();
+
+        $url = null;
+        Mail::assertSent(PasswordResetLinkMail::class, function (PasswordResetLinkMail $mail) use (&$url) {
+            $url = $mail->url;
+
+            return $mail->hasTo('owner@filamer.edu.ph')
+                && str_starts_with($mail->url, 'https://rnl-events.vercel.app/login?reset=');
+        });
+
+        parse_str((string) parse_url((string) $url, PHP_URL_QUERY), $query);
+        $token = (string) ($query['reset'] ?? '');
+
+        $this->postJson('/api/auth/forgot-password/email/complete', [
+            'token' => $token,
+            'password' => 'new-password',
+            'password_confirmation' => 'new-password',
+        ])->assertOk();
+
+        $this->assertTrue(Hash::check('new-password', $this->user->fresh()->password));
+
+        $this->postJson('/api/auth/forgot-password/email/complete', [
+            'token' => $token,
+            'password' => 'another-password',
+            'password_confirmation' => 'another-password',
+        ])->assertStatus(422);
+    }
+
+    public function test_the_reset_link_is_sent_through_the_resend_http_api(): void
+    {
+        config([
+            'services.resend.key' => 're_test',
+            'mail.from.address' => 'noreply@filsched.com',
+            'mail.from.name' => 'FilSched',
+            'app.frontend_url' => 'https://rnl-events.vercel.app',
+        ]);
+        Mail::fake();
+        Http::fake([
+            'https://api.resend.com/emails' => Http::response(['id' => 'email_1'], 200),
+        ]);
+
+        $this->postJson('/api/auth/forgot-password/email', [
+            'email' => 'owner@filamer.edu.ph',
+        ])->assertOk();
+
+        Http::assertSent(function ($request) {
+            return $request->url() === 'https://api.resend.com/emails'
+                && $request->hasHeader('Authorization', 'Bearer re_test')
+                && ($request['to'][0] ?? null) === 'owner@filamer.edu.ph'
+                && $request['subject'] === 'Reset your FilSched password'
+                && str_contains((string) $request['html'], 'https://rnl-events.vercel.app/login?reset=');
+        });
         Mail::assertNothingSent();
     }
 

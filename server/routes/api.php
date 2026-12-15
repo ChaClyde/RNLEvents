@@ -48,6 +48,10 @@ Route::get('/login/booked-events', [EventBookingController::class, 'latestForLog
 Route::prefix('auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/two-factor', [AuthController::class, 'confirmTwoFactor']);
+    Route::post('/forgot-password/email', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'sendLink'])
+        ->middleware('throttle:5,1');
+    Route::post('/forgot-password/email/complete', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'completeLink'])
+        ->middleware('throttle:10,1');
     Route::post('/forgot-password', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'requestCode']);
     Route::post('/forgot-password/resend', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'resend']);
     Route::post('/forgot-password/verify', [\App\Http\Controllers\Api\PasswordRecoveryController::class, 'verify']);

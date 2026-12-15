@@ -3,12 +3,12 @@
 namespace App\Auth;
 
 use App\Mail\AccountVerificationCodeMail;
+use App\Mail\ResendHttpMail;
 use App\Models\Office;
 use App\Models\User;
 use App\Notifications\SystemNotifier;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
@@ -31,7 +31,7 @@ final class AccountRegistration
         $this->assertMailCanSend();
 
         try {
-            Mail::to($email)->send(new AccountVerificationCodeMail($code));
+            app(ResendHttpMail::class)->send($email, new AccountVerificationCodeMail($code));
         } catch (\Throwable $exception) {
             report($exception);
             throw new RuntimeException('The verification code could not be sent. Try again in a moment.', 0, $exception);
@@ -100,6 +100,10 @@ final class AccountRegistration
 
     private function assertMailCanSend(): void
     {
+        if (app(ResendHttpMail::class)->configured()) {
+            return;
+        }
+
         $mailer = (string) config('mail.default');
 
         if ($mailer === 'log') {

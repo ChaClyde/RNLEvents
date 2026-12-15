@@ -3,9 +3,9 @@
 namespace App\Auth;
 
 use App\Mail\PasswordResetCodeMail;
+use App\Mail\ResendHttpMail;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
-use Illuminate\Support\Facades\Mail;
 use RuntimeException;
 
 final class RecoveryMessenger
@@ -18,7 +18,7 @@ final class RecoveryMessenger
     public function send(User $user, string $channel, string $code): void
     {
         if ($channel === 'email') {
-            Mail::to($user->email)->send(new PasswordResetCodeMail($code));
+            app(ResendHttpMail::class)->send($user->email, new PasswordResetCodeMail($code));
 
             return;
         }
